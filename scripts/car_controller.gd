@@ -7,7 +7,7 @@ extends VehicleBody3D
 
 @export var model_scale := 1.0
 @export var model_rotation_y_deg := 0.0
-@export var model_offset_y := 0.0
+@export var model_offset_y := 0.22
 
 var nitro := 100.0
 var throttle_input := 0.0
@@ -17,6 +17,7 @@ var drift_input := false
 var nitro_input := false
 
 var has_custom_model := false
+var wheels: Array[VehicleWheel3D] = []
 var rear_wheels: Array[VehicleWheel3D] = []
 var brake_light_mat: StandardMaterial3D
 var exhaust_flame_left: GPUParticles3D
@@ -41,13 +42,42 @@ func _ready() -> void:
 		nitro_boost = gs.get_nitro_boost()
 
 	mass = 1400.0
+	angular_damp = 2.5
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
-	center_of_mass = Vector3(0.0, -0.45, 0.0)
-	_build_sports_car_mesh()
+	center_of_mass = Vector3(0.0, -0.85, 0.0) # Titik berat rendah agar tidak miring kayak motor
+
 	_setup_wheels()
+	_build_sports_car_mesh()
 	_setup_lights()
 	_setup_particles()
 	_setup_camera()
+
+func _setup_wheels() -> void:
+	var positions: Array[Vector3] = [
+		Vector3(-0.96, 0.32, 1.35),
+		Vector3(0.96, 0.32, 1.35),
+		Vector3(-0.96, 0.32, -1.35),
+		Vector3(0.96, 0.32, -1.35),
+	]
+
+	for i in range(4):
+		var w := VehicleWheel3D.new()
+		w.name = "Wheel_%d" % i
+		w.position = positions[i]
+		w.wheel_radius = 0.34
+		w.wheel_rest_length = 0.16
+		w.suspension_stiffness = 85.0
+		w.damping_compression = 1.6
+		w.damping_relaxation = 2.0
+		w.wheel_roll_influence = 0.05 # Kunci biar bodi nggak gampang miring
+		w.use_as_steering = i < 2
+		w.use_as_traction = i >= 2
+		w.wheel_friction_slip = 2.6
+
+		add_child(w)
+		wheels.append(w)
+		if i >= 2:
+			rear_wheels.append(w)
 
 func _build_sports_car_mesh() -> void:
 	var body_node := Node3D.new()
@@ -74,6 +104,7 @@ func _build_sports_car_mesh() -> void:
 				model.position.y = model_offset_y
 				body_node.add_child(model)
 				has_custom_model = true
+				_attach_glb_wheels_to_physics(model)
 				break
 
 	if not has_custom_model:
@@ -98,37 +129,10 @@ func _build_sports_car_mesh() -> void:
 		cabin.position = Vector3(0.0, 0.9, -0.2)
 		body_node.add_child(cabin)
 
-	var col := CollisionShape3D.new()
-	var c_shape := BoxShape3D.new()
-	c_shape.size = Vector3(1.95, 1.2, 4.4)
-	col.shape = c_shape
-	col.position = Vector3(0.0, 0.65, 0.0)
-	add_child(col)
-
-func _setup_wheels() -> void:
-	var positions: Array[Vector3] = [
-		Vector3(-0.96, 0.32, 1.35),
-		Vector3(0.96, 0.32, 1.35),
-		Vector3(-0.96, 0.32, -1.35),
-		Vector3(0.96, 0.32, -1.35),
-	]
-	var tire_mat := StandardMaterial3D.new()
-	tire_mat.albedo_color = Color(0.08, 0.08, 0.09)
-	tire_mat.roughness = 0.82
-
-	for i in range(4):
-		var w := VehicleWheel3D.new()
-		w.position = positions[i]
-		w.wheel_radius = 0.34
-		w.wheel_rest_length = 0.14
-		w.suspension_stiffness = 62.0
-		w.damping_compression = 1.1
-		w.damping_relaxation = 1.5
-		w.use_as_steering = i < 2
-		w.use_as_traction = i >= 2
-		w.wheel_friction_slip = 2.8
-
-		if not has_custom_model:
+		var tire_mat := StandardMaterial3D.new()
+		tire_mat.albedo_color = Color(0.08, 0.08, 0.09)
+		tire_mat.roughness = 0.82
+		for w in wheels:
 			var w_mesh := MeshInstance3D.new()
 			var cyl := CylinderMesh.new()
 			cyl.top_radius = 0.34
@@ -139,18 +143,63 @@ func _setup_wheels() -> void:
 			w_mesh.material_override = tire_mat
 			w.add_child(w_mesh)
 
-		add_child(w)
-		if i >= 2:
-			rear_wheels.append(w)
+	var col := CollisionShape3D.new()
+	var c_shape := BoxShape3D.new()
+	c_shape.size = Vector3(1.95, 1.2, 4.4)
+	col.shape = c_shape
+	col.position = Vector3(0.0, 0.65, 0.0)
+	add_child(col)
+
+# Cari mesh roda di dalam model .glb lalu tempel ke VehicleWheel3D supaya ikut mutar & belok
+func _attach_glb_wheels_to_physics(root_node: Node) -> void:
+	var wheel_nodes: Array[Node3D] = []
+	_collect_wheel_nodes(root_node, wheel_nodes)
+
+	for wn in wheel_nodes:
+		if not is_instance_valid(wn):
+			continue
+		var global_xform := wn.global_transform
+		var best_wheel: VehicleWheel3D = null
+		var best_dist := 9999.0
+
+		for w in wheels:
+			var d := w.global_position.distance_to(global_xform.origin)
+			if d < best_dist:
+				best_dist = d
+				best_wheel = w
+
+		if best_wheel != null and best_dist < 1.8:
+			var old_parent := wn.get_parent()
+			if old_parent != null:
+				old_parent.remove_child(wn)
+			best_wheel.add_child(wn)
+			wn.global_transform = global_xform
+
+func _collect_wheel_nodes(node: Node, out_list: Array[Node3D]) -> void:
+	if node is Node3D:
+		var lower_name := node.name.to_lower()
+		var is_wheel_name := (
+			lower_name.contains("wheel")
+			or lower_name.contains("tire")
+			or lower_name.contains("tyre")
+			or lower_name.contains("rim")
+		)
+		if is_wheel_name and not lower_name.contains("steer"):
+			out_list.append(node)
+			return
+	for child in node.get_children():
+		_collect_wheel_nodes(child, out_list)
 
 func _setup_lights() -> void:
+	if has_custom_model:
+		return
+
 	brake_light_mat = StandardMaterial3D.new()
 	brake_light_mat.albedo_color = Color(1.0, 0.08, 0.08)
 	brake_light_mat.emission_enabled = true
 	brake_light_mat.emission = Color(1.0, 0.04, 0.04)
 	brake_light_mat.emission_energy_multiplier = 1.2
 
-	# Tetap pasang strip lampu rem tipis di belakang meski pakai model .glb
 	var xs: Array[float] = [-0.62, 0.62]
 	for sx in xs:
 		var tail := MeshInstance3D.new()
@@ -271,7 +320,7 @@ func _configure_smoke_particles(p: GPUParticles3D, pos: Vector3, smoke_tex: Text
 
 func _setup_camera() -> void:
 	cam_rig = Node3D.new()
-	cam_rig.top_level = true # Lepas dari rotasi/getaran bodi mobil
+	cam_rig.top_level = true
 	add_child(cam_rig)
 
 	cam = Camera3D.new()
@@ -299,14 +348,12 @@ func _process(delta: float) -> void:
 	if cam_rig == null:
 		return
 
-	# Auto-center lembut hanya saat tidak sedang disentuh dan mobil bergerak
 	if cam_drag_touch_id == -1:
 		if cam_auto_center_timer > 0.0:
 			cam_auto_center_timer -= delta
 		elif linear_velocity.length() > 4.0:
 			cam_yaw_offset = lerpf(cam_yaw_offset, 0.0, delta * 1.8)
 
-	# Pakai yaw bodi saja (buang roll/pitch guncangan suspensi)
 	var car_yaw := global_transform.basis.get_euler().y
 	var desired_yaw := car_yaw + cam_yaw_offset
 	var target_pivot := global_position + Vector3(0.0, 1.35, 0.0)
@@ -337,7 +384,7 @@ func _physics_process(delta: float) -> void:
 	if Input.is_key_pressed(KEY_SPACE): braking = 1.0
 
 	var drifting := drift_input or (braking > 0.5 and absf(steering) > 0.1)
-	var target_slip := 1.25 if drifting else 2.8
+	var target_slip := 1.25 if drifting else 2.6
 	for w in rear_wheels:
 		w.wheel_friction_slip = lerpf(w.wheel_friction_slip, target_slip, delta * 9.0)
 
@@ -359,6 +406,12 @@ func _physics_process(delta: float) -> void:
 	steering = lerpf(steering, clampf(steer, -1.0, 1.0) * max_steer_angle, delta * 8.0)
 	engine_force = throttle * max_engine_force * force_mult
 	brake = braking * brake_power
+
+	# Batasi kemiringan bodi (anti rebah kayak motor)
+	var e := rotation
+	e.z = clampf(e.z, -0.06, 0.06)
+	e.x = clampf(e.x, -0.10, 0.10)
+	rotation = e
 
 	if brake_light_mat != null:
 		brake_light_mat.emission_energy_multiplier = 4.5 if braking > 0.2 else 1.2
