@@ -9,6 +9,7 @@ extends VehicleBody3D
 @export var turn_speed: float = 2.0
 @export var wheel_radius: float = 0.34
 
+# Variabel yang dipakai scripts/hud.gd
 var steer_input: float = 0.0
 var throttle_input: float = 0.0
 var brake_input: float = 0.0
@@ -36,6 +37,13 @@ var cam_distance: float = 5.8
 var is_dragging_cam: bool = false
 var drag_touch_index: int = -1
 
+const PORSCHE_WHEEL_NAMES: Array = [
+	"Circle.038_1", "Circle_038_1",
+	"Circle.037_2", "Circle_037_2",
+	"Circle.051_37", "Circle_051_37",
+	"Circle.050_51", "Circle_050_51"
+]
+
 func get_speed_kmh() -> float:
 	return absf(current_speed) * 3.6
 
@@ -52,7 +60,7 @@ func _resolve_car_model_path() -> String:
 	return car_model_path
 
 func _ready() -> void:
-	# 1. Kamera Orbit 360°
+	# 1. Kamera orbit 360°
 	cam_pivot = Node3D.new()
 	cam_pivot.position = Vector3(0.0, 1.0, 0.0)
 	add_child(cam_pivot)
@@ -60,11 +68,11 @@ func _ready() -> void:
 	camera = Camera3D.new()
 	camera.position = Vector3(0.0, 0.8, cam_distance)
 	camera.fov = 70.0
-	camera.far = 3000.0
+	camera.far = 3500.0
 	cam_pivot.add_child(camera)
 	camera.make_current()
 
-	# 2. Collision Body Menempel di Tanah
+	# 2. Collision body mobil
 	if not has_node("CollisionShape3D"):
 		var col: CollisionShape3D = CollisionShape3D.new()
 		var box: BoxShape3D = BoxShape3D.new()
@@ -73,8 +81,10 @@ func _ready() -> void:
 		col.position = Vector3(0.0, 0.55, 0.0)
 		add_child(col)
 
-	# 3. Muat Mobil Sesuai GameState
+	# 3. Muat model mobil sesuai pilihan di GameState
 	var model_to_load: String = _resolve_car_model_path()
+	print("[CAR] Memuat model: ", model_to_load)
+
 	var packed: Resource = load(model_to_load)
 	if packed is PackedScene:
 		car_model = (packed as PackedScene).instantiate() as Node3D
@@ -82,34 +92,52 @@ func _ready() -> void:
 		add_child(car_model)
 		_auto_detect_all_wheels(car_model)
 		_setup_front_wheel_pivots()
+	else:
+		push_error("[CAR] Gagal memuat: " + model_to_load)
 
+	# 4. Pasang VFX
 	_setup_underglow_and_lights()
 	_setup_exhaust_flames()
 	_setup_tire_smoke()
 
 func _auto_detect_all_wheels(node: Node) -> void:
-	# Deteksi semua roda otomatis untuk car_2, car_3, & Porsche berdasarkan nama atau tipe mesh
 	if node is Node3D:
-		var lname: String = node.name.to_lower()
-		if "wheel" in lname or "tire" in lname or "roda" in lname or "circle" in lname or "velg" in lname:
+		var raw_name: String = node.name
+		var lname: String = raw_name.to_lower()
+		# Khusus Porsche: pakai nama roda pasti (bukan semua "circle" agar bodi tidak ikut muter)
+		if raw_name in PORSCHE_WHEEL_NAMES:
 			all_wheels.append(node as Node3D)
+			return
+		# Untuk mobil lain (car_2 / car_3): cocokkan kata kunci roda
+		if "wheel" in lname or "tire" in lname or "roda" in lname or "velg" in lname:
+			all_wheels.append(node as Node3D)
+			return
 	for child in node.get_children():
 		_auto_detect_all_wheels(child)
+
+func _get_wheel_center(w: Node3D) -> Vector3:
+	if w is MeshInstance3D:
+		var mi: MeshInstance3D = w as MeshInstance3D
+		if mi.mesh != null:
+			return mi.global_transform * mi.mesh.get_aabb().get_center()
+	return w.global_transform.origin
 
 func _setup_front_wheel_pivots() -> void:
 	if all_wheels.is_empty():
 		return
+
 	var avg_z: float = 0.0
 	for w in all_wheels:
-		avg_z += w.global_position.z
+		avg_z += _get_wheel_center(w).z
 	avg_z /= float(all_wheels.size())
 
 	for w in all_wheels:
-		if w.global_position.z < avg_z: # Bagian depan
+		var center: Vector3 = _get_wheel_center(w)
+		if center.z < avg_z:
 			var pivot: Node3D = Node3D.new()
 			var p: Node = w.get_parent()
 			p.add_child(pivot)
-			pivot.global_transform.origin = w.global_transform.origin
+			pivot.global_transform.origin = center
 			w.reparent(pivot, true)
 			front_wheel_pivots.append(pivot)
 
@@ -128,7 +156,14 @@ func _input(event: InputEvent) -> void:
 		var d: InputEventScreenDrag = event as InputEventScreenDrag
 		if d.index == drag_touch_index:
 			cam_yaw -= d.relative.x * 0.35
-			cam_pitch = clampf(cam_pitch - d.relative.y * 0.25, -35.0, 5.0)
+			cam_pitch = clampf(cam_pitch - d.relative.y * 0.25, -38.0, 5.0)
+	elif event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		var m: InputEventMouseMotion = event as InputEventMouseMotion
+		cam_yaw -= m.relative.x * 0.3
+		cam_pitch = clampf(cam_pitch - m.relative.y * 0.2, -38.0, 5.0)
+		is_dragging_cam = true
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+		is_dragging_cam = false
 
 func _setup_underglow_and_lights() -> void:
 	underglow_light = OmniLight3D.new()
@@ -136,6 +171,7 @@ func _setup_underglow_and_lights() -> void:
 	underglow_light.light_color = Color(1.0, 0.06, 0.1)
 	underglow_light.light_energy = 3.2
 	underglow_light.omni_range = 6.0
+	underglow_light.shadow_enabled = false
 	add_child(underglow_light)
 
 	for side in [-1.0, 1.0]:
@@ -145,6 +181,7 @@ func _setup_underglow_and_lights() -> void:
 		hl.light_energy = 4.0
 		hl.spot_range = 45.0
 		hl.spot_angle = 35.0
+		hl.shadow_enabled = false
 		add_child(hl)
 
 	var tail_light: OmniLight3D = OmniLight3D.new()
@@ -152,6 +189,7 @@ func _setup_underglow_and_lights() -> void:
 	tail_light.light_color = Color(1.0, 0.05, 0.05)
 	tail_light.light_energy = 2.0
 	tail_light.omni_range = 4.0
+	tail_light.shadow_enabled = false
 	add_child(tail_light)
 
 func _setup_exhaust_flames() -> void:
@@ -176,13 +214,6 @@ func _setup_exhaust_flames() -> void:
 		add_child(flame)
 		exhaust_flames.append(flame)
 
-func _setup_tire_smoke() -> void:
-	var smoke_tex: GradientTexture2D = _make_soft_smoke_texture()
-	tire_smoke_left = _create_smoke_emitter(Vector3(-0.8, 0.12, 1.3), smoke_tex)
-	tire_smoke_right = _create_smoke_emitter(Vector3(0.8, 0.12, 1.3), smoke_tex)
-	add_child(tire_smoke_left)
-	add_child(tire_smoke_right)
-
 func _make_soft_smoke_texture() -> GradientTexture2D:
 	var grad: Gradient = Gradient.new()
 	grad.set_color(0, Color(0.7, 0.72, 0.76, 0.4))
@@ -195,6 +226,13 @@ func _make_soft_smoke_texture() -> GradientTexture2D:
 	tex.width = 64
 	tex.height = 64
 	return tex
+
+func _setup_tire_smoke() -> void:
+	var smoke_tex: GradientTexture2D = _make_soft_smoke_texture()
+	tire_smoke_left = _create_smoke_emitter(Vector3(-0.8, 0.12, 1.3), smoke_tex)
+	tire_smoke_right = _create_smoke_emitter(Vector3(0.8, 0.12, 1.3), smoke_tex)
+	add_child(tire_smoke_left)
+	add_child(tire_smoke_right)
 
 func _create_smoke_emitter(pos: Vector3, smoke_tex: Texture2D) -> GPUParticles3D:
 	var p: GPUParticles3D = GPUParticles3D.new()
@@ -263,18 +301,15 @@ func _physics_process(delta: float) -> void:
 	var forward: Vector3 = -global_transform.basis.z
 	global_position += forward * current_speed * delta
 
-	# Menjaga mobil tetap nempel di tanah aspal (Y = 0.0)
-	global_position.y = 0.0
-
 	# Batas map
 	global_position.x = clampf(global_position.x, -2900.0, 2900.0)
 	global_position.z = clampf(global_position.z, -2900.0, 2900.0)
 
-	# Belokkan roda depan
+	# Belokkan pivot roda depan (stabil, tidak oleng)
 	for pv in front_wheel_pivots:
 		pv.rotation = Vector3(0.0, current_steer, 0.0)
 
-	# Putar semua roda mobil apa pun yang terdeteksi
+	# Putar roda pada sumbu lokal X
 	var spin: float = (current_speed / wheel_radius) * delta
 	for w in all_wheels:
 		w.rotate_object_local(Vector3.RIGHT, -spin)
