@@ -19,16 +19,9 @@ func _ready() -> void:
 	_build_ui()
 
 func _build_ui() -> void:
-	# Top-Left Race Stats
 	_build_race_info_panel()
-
-	# Top-Right Minimap
 	_build_minimap()
-
-	# Bottom-Right Speedometer & Controls
 	_build_speedometer_and_controls()
-
-	# Bottom-Left Touch Controls
 	_build_steering_controls()
 
 func _build_race_info_panel() -> void:
@@ -80,6 +73,7 @@ func _build_minimap() -> void:
 	map_canvas = Control.new()
 	map_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
 	panel.add_child(map_canvas)
+	map_canvas.draw.connect(_draw_minimap_pips)
 
 	var title := Label.new()
 	title.text = "Suramadu Bridge"
@@ -92,7 +86,6 @@ func _build_minimap() -> void:
 	panel.add_child(title)
 
 func _build_speedometer_and_controls() -> void:
-	# Circular Speedometer Container
 	var speed_panel := Panel.new()
 	speed_panel.anchor_left = 1.0
 	speed_panel.anchor_right = 1.0
@@ -114,34 +107,35 @@ func _build_speedometer_and_controls() -> void:
 	speed_label.text = "0"
 	speed_label.add_theme_font_size_override("font_size", 48)
 	speed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	speed_label.position = Vector2(50, 80)
+	speed_label.position = Vector2(0, 78)
+	speed_label.size = Vector2(258, 60)
 	speed_panel.add_child(speed_label)
 
 	var kmh_lbl := Label.new()
 	kmh_lbl.text = "KM/H"
 	kmh_lbl.add_theme_font_size_override("font_size", 16)
 	kmh_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	kmh_lbl.position = Vector2(85, 136)
+	kmh_lbl.position = Vector2(0, 138)
+	kmh_lbl.size = Vector2(258, 24)
 	speed_panel.add_child(kmh_lbl)
 
 	gear_label = Label.new()
-	gear_label.text = "4"
+	gear_label.text = "1"
 	gear_label.add_theme_font_size_override("font_size", 22)
 	gear_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	gear_label.position = Vector2(110, 52)
+	gear_label.position = Vector2(0, 48)
+	gear_label.size = Vector2(258, 30)
 	speed_panel.add_child(gear_label)
 
-	# Nitro Progress Bar
 	nitro_bar = ProgressBar.new()
 	nitro_bar.min_value = 0
 	nitro_bar.max_value = 100
 	nitro_bar.value = 100
 	nitro_bar.show_percentage = false
 	nitro_bar.size = Vector2(140, 12)
-	nitro_bar.position = Vector2(58, 175)
+	nitro_bar.position = Vector2(59, 178)
 	speed_panel.add_child(nitro_bar)
 
-	# Touch Action Buttons (GAS, REM, NOS)
 	_make_touch_btn("gas", "GAS", Vector2(-360, -260), Vector2(105, 95), 1.0, 1.0, Color(0.15, 0.65, 0.35, 0.6))
 	_make_touch_btn("brake", "REM", Vector2(-360, -145), Vector2(105, 95), 1.0, 1.0, Color(0.75, 0.15, 0.2, 0.6))
 	_make_touch_btn("nitro", "NOS", Vector2(-485, -145), Vector2(105, 95), 1.0, 1.0, Color(0.15, 0.55, 0.85, 0.6))
@@ -224,20 +218,13 @@ func _process(_delta: float) -> void:
 		nitro_bar.value = car.nitro
 		gear_label.text = str(clamp(int(speed / 45) + 1, 1, 6))
 
-	# Update Minimap
 	map_canvas.queue_redraw()
 
 func _draw_minimap_pips() -> void:
 	if not car or not map_canvas: return
-	var center = Vector2(114, 114)
-	# Garis rute
 	map_canvas.draw_line(Vector2(114, 30), Vector2(114, 190), Color(0.2, 0.7, 0.9, 0.6), 4.0)
-
-	# Posisi 1 (Rival 1 di depan)
 	map_canvas.draw_circle(Vector2(114, 55), 7, Color(1, 0.2, 0.2))
-	# Posisi 2 (Player)
 	map_canvas.draw_circle(Vector2(114, 90), 9, Color(0.1, 0.8, 1.0))
-	# Posisi 3, 4, 5 (Trailing rivals)
 	map_canvas.draw_circle(Vector2(114, 125), 6, Color(0.85, 0.45, 0.1))
 	map_canvas.draw_circle(Vector2(114, 145), 6, Color(0.85, 0.45, 0.1))
 	map_canvas.draw_circle(Vector2(114, 165), 6, Color(0.85, 0.45, 0.1))
