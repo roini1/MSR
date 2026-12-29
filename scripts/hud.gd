@@ -1,3 +1,4 @@
+car = get_parent().get_node_or_null("PlayerCar")
 extends CanvasLayer
 
 var car: Node3D
