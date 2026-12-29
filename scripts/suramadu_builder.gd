@@ -10,7 +10,7 @@ func _ready() -> void:
 
 	_setup_environment()
 	_setup_sunlight()
-	_setup_reflection_probe()
+	# _setup_reflection_probe()
 	_build_sea()
 
 	if is_sandbox:
@@ -23,33 +23,21 @@ func _setup_environment() -> void:
 	var env := Environment.new()
 
 	var sky := Sky.new()
-	var hdr_path := "res://assets/env/night_sky.hdr"
-	if ResourceLoader.exists(hdr_path):
-		var pano := PanoramaSkyMaterial.new()
-		pano.panorama = load(hdr_path)
-		sky.sky_material = pano
-	else:
-		var proc_sky := ProceduralSkyMaterial.new()
-		proc_sky.sky_top_color = Color(0.24, 0.56, 0.92)
-		proc_sky.sky_horizon_color = Color(0.76, 0.86, 0.96)
-		proc_sky.ground_horizon_color = Color(0.55, 0.72, 0.88)
-		proc_sky.ground_bottom_color = Color(0.18, 0.34, 0.52)
-		sky.sky_material = proc_sky
+	var proc_sky := ProceduralSkyMaterial.new()
+	proc_sky.sky_top_color = Color(0.24, 0.56, 0.92)
+	proc_sky.sky_horizon_color = Color(0.76, 0.86, 0.96)
+	proc_sky.ground_horizon_color = Color(0.55, 0.72, 0.88)
+	proc_sky.ground_bottom_color = Color(0.18, 0.34, 0.52)
+	sky.sky_material = proc_sky
 
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.85
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.05
-	env.glow_enabled = true
-	env.glow_intensity = 0.35
-	env.glow_bloom = 0.12
-
-	env.fog_enabled = true
-	env.fog_light_color = Color(0.74, 0.84, 0.95)
-	env.fog_density = 0.00075
-	env.fog_sky_affect = 0.18
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.85, 0.9, 1.0)
+	env.ambient_light_energy = 0.95
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	env.glow_enabled = false
+	env.fog_enabled = false
 
 	world_env.environment = env
 	add_child(world_env)
@@ -57,13 +45,11 @@ func _setup_environment() -> void:
 func _setup_sunlight() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.name = "SunLight"
-	# Datang dari belakang-samping kamera agar bodi belakang mobil terang
-	sun.rotation_degrees = Vector3(-38.0, 145.0, 0.0)
-	sun.light_color = Color(1.0, 0.96, 0.9)
-	sun.light_energy = 1.75
+	sun.rotation_degrees = Vector3(-42.0, 145.0, 0.0)
+	sun.light_color = Color(1.0, 0.97, 0.92)
+	sun.light_energy = 1.6
 	sun.shadow_enabled = true
-	sun.shadow_bias = 0.05
-	sun.directional_shadow_max_distance = 160.0
+	sun.directional_shadow_max_distance = 120.0
 	add_child(sun)
 
 func _setup_reflection_probe() -> void:
