@@ -9,7 +9,6 @@ extends VehicleBody3D
 @export var turn_speed: float = 2.0
 @export var wheel_radius: float = 0.34
 
-# Variabel input sentuh dari HUD (hud.gd)
 var touch_throttle: float = 0.0
 var touch_brake: float = 0.0
 var touch_steer: float = 0.0
@@ -22,7 +21,7 @@ var camera: Camera3D
 var all_wheels: Array[Node3D] = []
 var front_wheel_pivots: Array[Node3D] = []
 
-const WHEEL_NAMES := [
+const WHEEL_NAMES: Array = [
 	"Circle.038_1", "Circle_038_1",
 	"Circle.037_2", "Circle_037_2",
 	"Circle.051_37", "Circle_051_37",
@@ -30,42 +29,36 @@ const WHEEL_NAMES := [
 ]
 
 func _ready() -> void:
-	# 1. Collision supaya mobil menempel di aspal
+	# 1. Buat kamera DULUAN supaya layar dijamin tidak abu-abu
+	camera = Camera3D.new()
+	camera.position = Vector3(0.0, 2.5, 6.2)
+	camera.rotation_degrees = Vector3(-10.0, 0.0, 0.0)
+	camera.far = 2500.0
+	add_child(camera)
+	camera.make_current()
+
+	# 2. Collision
 	if not has_node("CollisionShape3D"):
-		var col := CollisionShape3D.new()
-		var box := BoxShape3D.new()
+		var col: CollisionShape3D = CollisionShape3D.new()
+		var box: BoxShape3D = BoxShape3D.new()
 		box.size = Vector3(1.9, 1.2, 4.3)
 		col.shape = box
-		col.position = Vector3(0, 0.65, 0)
+		col.position = Vector3(0.0, 0.65, 0.0)
 		add_child(col)
 
-	# 2. Muat model 3D Porsche dari assets/cars/player_car.glb
-	var packed := load(car_model_path) as PackedScene
-	if packed:
-		car_model = packed.instantiate() as Node3D
+	# 3. Muat model 3D Porsche
+	var packed: Resource = load(car_model_path)
+	if packed is PackedScene:
+		car_model = (packed as PackedScene).instantiate() as Node3D
 		add_child(car_model)
-		# Jika posisi depan mobil kebalik, aktifkan baris di bawah:
-		# car_model.rotation_degrees.y = 180.0
+		_find_wheels(car_model)
+		_setup_front_pivots()
 	else:
 		push_error("[CAR] Gagal memuat: " + car_model_path)
 
-	# 3. Kamera kejar (chase camera) supaya layar tidak abu-abu
-	camera = Camera3D.new()
-	camera.position = Vector3(0, 2.5, 6.2)
-	camera.rotation_degrees = Vector3(-10.0, 0.0, 0.0)
-	camera.current = true
-	camera.far = 2500.0
-	add_child(camera)
-
-	# 4. Cari & siapkan pivot 4 roda
-	if car_model:
-		_find_wheels(car_model)
-		_setup_front_pivots()
-	print("[CAR] Roda ditemukan: ", all_wheels.size())
-
 func _find_wheels(node: Node) -> void:
 	if node is Node3D and node.name in WHEEL_NAMES:
-		all_wheels.append(node)
+		all_wheels.append(node as Node3D)
 		return
 	for child in node.get_children():
 		_find_wheels(child)
@@ -81,19 +74,18 @@ func _setup_front_pivots() -> void:
 
 	for w in all_wheels:
 		if w.global_position.z < avg_z:
-			var pivot := Node3D.new()
-			var p := w.get_parent()
+			var pivot: Node3D = Node3D.new()
+			var p: Node = w.get_parent()
 			p.add_child(pivot)
 			pivot.global_transform.origin = w.global_transform.origin
 			w.reparent(pivot, true)
 			front_wheel_pivots.append(pivot)
 
 func _physics_process(delta: float) -> void:
-	var throttle := clamp(Input.get_action_strength("ui_up") + touch_throttle, 0.0, 1.0)
-	var brake_in := clamp(Input.get_action_strength("ui_down") + touch_brake, 0.0, 1.0)
-	var steer_in := clamp(Input.get_axis("ui_right", "ui_left") + touch_steer, -1.0, 1.0)
+	var throttle: float = clampf(Input.get_action_strength("ui_up") + touch_throttle, 0.0, 1.0)
+	var brake_in: float = clampf(Input.get_action_strength("ui_down") + touch_brake, 0.0, 1.0)
+	var steer_in: float = clampf(Input.get_axis("ui_right", "ui_left") + touch_steer, -1.0, 1.0)
 
-	# Gas & Rem
 	if throttle > 0.01:
 		current_speed = move_toward(current_speed, max_speed_mps, accel * throttle * delta)
 	elif brake_in > 0.01:
@@ -104,22 +96,19 @@ func _physics_process(delta: float) -> void:
 	else:
 		current_speed = move_toward(current_speed, 0.0, drag * delta)
 
-	# Kemudi
 	current_steer = move_toward(current_steer, steer_in * max_steer_angle, delta * 4.5)
-	if abs(current_speed) > 0.2:
-		var dir_sign := 1.0 if current_speed >= 0.0 else -1.0
-		var speed_factor := clamp(abs(current_speed) / 10.0, 0.2, 1.0)
+	if absf(current_speed) > 0.2:
+		var dir_sign: float = 1.0 if current_speed >= 0.0 else -1.0
+		var speed_factor: float = clampf(absf(current_speed) / 10.0, 0.2, 1.0)
 		rotate_y(current_steer * turn_speed * speed_factor * dir_sign * delta)
 
-	# Gerakkan VehicleBody3D maju/mundur sesuai arah bodi
-	var forward := -global_transform.basis.z
+	var forward: Vector3 = -global_transform.basis.z
 	linear_velocity.x = forward.x * current_speed
 	linear_velocity.z = forward.z * current_speed
 
-	# Belokkan roda depan & putar semua roda
 	for pv in front_wheel_pivots:
 		pv.rotation.y = current_steer
 
-	var spin := (current_speed / wheel_radius) * delta
+	var spin: float = (current_speed / wheel_radius) * delta
 	for w in all_wheels:
 		w.rotate_x(-spin)
