@@ -1,4 +1,3 @@
-car = get_parent().get_node_or_null("PlayerCar")
 extends CanvasLayer
 
 var car: Node3D
@@ -6,10 +5,10 @@ var speed_label: Label
 var nitro_bar: ProgressBar
 
 func _ready() -> void:
+	car = get_parent().get_node_or_null("PlayerCar")
 	_build_ui()
 
 func _build_ui() -> void:
-	# Speedometer kanan bawah
 	speed_label = Label.new()
 	speed_label.text = "0 KM/H"
 	speed_label.add_theme_font_size_override("font_size", 42)
@@ -23,7 +22,6 @@ func _build_ui() -> void:
 	speed_label.offset_bottom = -110
 	add_child(speed_label)
 
-	# Nitro Bar
 	nitro_bar = ProgressBar.new()
 	nitro_bar.min_value = 0
 	nitro_bar.max_value = 100
@@ -39,7 +37,6 @@ func _build_ui() -> void:
 	nitro_bar.offset_bottom = -92
 	add_child(nitro_bar)
 
-	# Tombol Kiri & Kanan
 	_make_btn("<", Vector2(30, -130), Vector2(110, 95), 0.0, 1.0,
 		func(): if car: car.steer_input = 1.0,
 		func(): if car: car.steer_input = 0.0)
@@ -47,7 +44,6 @@ func _build_ui() -> void:
 		func(): if car: car.steer_input = -1.0,
 		func(): if car: car.steer_input = 0.0)
 
-	# Tombol Gas, Drift/Rem, Nitro
 	_make_btn("GAS", Vector2(-120, -230), Vector2(95, 95), 1.0, 1.0,
 		func(): if car: car.throttle_input = 1.0,
 		func(): if car: car.throttle_input = 0.0)
