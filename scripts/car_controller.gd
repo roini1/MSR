@@ -150,47 +150,9 @@ func _build_sports_car_mesh() -> void:
 	col.position = Vector3(0.0, 0.65, 0.0)
 	add_child(col)
 
-# Cari mesh roda di dalam model .glb lalu reparent ke VehicleWheel3D dengan posisi presisi
-func _attach_glb_wheels_to_physics(root_node: Node) -> void:
-	var wheel_nodes: Array[Node3D] = []
-	_collect_wheel_nodes(root_node, wheel_nodes)
-
-	for wn in wheel_nodes:
-		if not is_instance_valid(wn):
-			continue
-		var global_xform := wn.global_transform
-		var best_wheel: VehicleWheel3D = null
-		var best_dist := 9999.0
-
-		for w in wheels:
-			var d := w.global_position.distance_to(global_xform.origin)
-			if d < best_dist:
-				best_dist = d
-				best_wheel = w
-
-		if best_wheel != null and best_dist < 2.2:
-			wn.reparent(best_wheel, true)
-			wn.position = Vector3.ZERO
-
-func _collect_wheel_nodes(node: Node, out_list: Array[Node3D]) -> void:
-	if node is Node3D:
-		var lower_name := node.name.to_lower()
-		var is_wheel_name := (
-			lower_name.contains("wheel")
-			or lower_name.contains("tire")
-			or lower_name.contains("tyre")
-			or lower_name.contains("rim")
-			or lower_name.contains("roue")
-			or lower_name.contains("velg")
-			or lower_name.contains("ban")
-			or lower_name.contains("hub")
-			or lower_name in ["fl", "fr", "rl", "rr"]
-		)
-		if is_wheel_name and not lower_name.contains("steer"):
-			out_list.append(node)
-			return
-	for child in node.get_children():
-		_collect_wheel_nodes(child, out_list)
+func _attach_glb_wheels_to_physics(_root_node: Node) -> void:
+	# Biarkan roda tetap di dalam VisualBody agar posisinya 100% pas di rumah roda dan tidak melayang
+	pass
 
 func _setup_lights() -> void:
 	if has_custom_model:
