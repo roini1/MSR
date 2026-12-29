@@ -5,13 +5,9 @@ extends VehicleBody3D
 @export var brake_power := 160.0
 @export var nitro_boost := 1.75
 
-# Setel 3 angka ini setelah tes APK pertama kalau ukuran/arah/tinggi .glb belum pas
 @export var model_scale := 1.0
 @export var model_rotation_y_deg := 0.0
 @export var model_offset_y := 0.0
-
-# Aktifkan hanya kalau nanti pindah lagi ke suasana malam
-@export var night_lights := false
 
 var nitro := 100.0
 var throttle_input := 0.0
@@ -28,10 +24,25 @@ var exhaust_flame_right: GPUParticles3D
 var drift_smoke_left: GPUParticles3D
 var drift_smoke_right: GPUParticles3D
 
+# Kamera orbit terpisah (anti guncang saat belok)
+var cam_rig: Node3D
+var cam: Camera3D
+var cam_yaw_offset := 0.0
+var cam_pitch_deg := -10.0
+var cam_distance := 6.2
+var cam_drag_touch_id := -1
+var cam_auto_center_timer := 0.0
+
 func _ready() -> void:
+	if Engine.has_singleton("GameState") or get_node_or_null("/root/GameState") != null:
+		var gs := get_node("/root/GameState")
+		max_engine_force = gs.get_engine_force()
+		max_steer_angle = gs.get_steer_angle()
+		nitro_boost = gs.get_nitro_boost()
+
 	mass = 1400.0
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
-	center_of_mass = Vector3(0.0, -0.42, 0.0)
+	center_of_mass = Vector3(0.0, -0.45, 0.0)
 	_build_sports_car_mesh()
 	_setup_wheels()
 	_setup_lights()
@@ -43,11 +54,16 @@ func _build_sports_car_mesh() -> void:
 	body_node.name = "VisualBody"
 	add_child(body_node)
 
-	# Cek assets/cars/ dulu, lalu otomatis cek assets/env/ kalau file belum dipindah
 	var glb_candidates: Array[String] = [
 		"res://assets/cars/player_car.glb",
-		"res://assets/env/player_car.glb",
+		"res://assets/env/player_car.glb"
 	]
+	if get_node_or_null("/root/GameState") != null:
+		var car_info: Dictionary = get_node("/root/GameState").get_selected_car()
+		glb_candidates.clear()
+		for p in car_info["paths"]:
+			glb_candidates.append(str(p))
+
 	for glb_path in glb_candidates:
 		if ResourceLoader.exists(glb_path):
 			var car_scene := load(glb_path) as PackedScene
@@ -58,51 +74,29 @@ func _build_sports_car_mesh() -> void:
 				model.position.y = model_offset_y
 				body_node.add_child(model)
 				has_custom_model = true
-				print("Loaded car model: " + glb_path)
 				break
 
 	if not has_custom_model:
 		var mat_body := StandardMaterial3D.new()
-		mat_body.albedo_color = Color(0.65, 0.68, 0.72)
+		mat_body.albedo_color = Color(0.75, 0.78, 0.82)
 		mat_body.metallic = 0.82
 		mat_body.roughness = 0.22
 
-		var mat_carbon := StandardMaterial3D.new()
-		mat_carbon.albedo_color = Color(0.12, 0.12, 0.13)
-		mat_carbon.metallic = 0.65
-		mat_carbon.roughness = 0.35
-
 		var base := MeshInstance3D.new()
 		var base_mesh := BoxMesh.new()
-		base_mesh.size = Vector3(1.95, 0.45, 4.4)
+		base_mesh.size = Vector3(1.95, 0.48, 4.4)
 		base.mesh = base_mesh
 		base.material_override = mat_body
-		base.position = Vector3(0.0, 0.4, 0.0)
+		base.position = Vector3(0.0, 0.42, 0.0)
 		body_node.add_child(base)
 
 		var cabin := MeshInstance3D.new()
 		var cab_mesh := BoxMesh.new()
-		cab_mesh.size = Vector3(1.5, 0.6, 2.3)
+		cab_mesh.size = Vector3(1.5, 0.56, 2.2)
 		cabin.mesh = cab_mesh
 		cabin.material_override = mat_body
 		cabin.position = Vector3(0.0, 0.9, -0.2)
 		body_node.add_child(cabin)
-
-		var spoiler_strut := MeshInstance3D.new()
-		var s_strut_mesh := BoxMesh.new()
-		s_strut_mesh.size = Vector3(1.5, 0.35, 0.1)
-		spoiler_strut.mesh = s_strut_mesh
-		spoiler_strut.material_override = mat_carbon
-		spoiler_strut.position = Vector3(0.0, 0.8, -2.0)
-		body_node.add_child(spoiler_strut)
-
-		var spoiler_wing := MeshInstance3D.new()
-		var s_wing_mesh := BoxMesh.new()
-		s_wing_mesh.size = Vector3(1.85, 0.05, 0.35)
-		spoiler_wing.mesh = s_wing_mesh
-		spoiler_wing.material_override = mat_carbon
-		spoiler_wing.position = Vector3(0.0, 0.98, -2.0)
-		body_node.add_child(spoiler_wing)
 
 	var col := CollisionShape3D.new()
 	var c_shape := BoxShape3D.new()
@@ -126,15 +120,14 @@ func _setup_wheels() -> void:
 		var w := VehicleWheel3D.new()
 		w.position = positions[i]
 		w.wheel_radius = 0.34
-		w.wheel_rest_length = 0.15
-		w.suspension_stiffness = 50.0
-		w.damping_compression = 0.9
-		w.damping_relaxation = 1.3
+		w.wheel_rest_length = 0.14
+		w.suspension_stiffness = 62.0
+		w.damping_compression = 1.1
+		w.damping_relaxation = 1.5
 		w.use_as_steering = i < 2
 		w.use_as_traction = i >= 2
-		w.wheel_friction_slip = 2.6
+		w.wheel_friction_slip = 2.8
 
-		# Sembunyikan roda silinder kalau file .glb sudah memiliki roda sendiri
 		if not has_custom_model:
 			var w_mesh := MeshInstance3D.new()
 			var cyl := CylinderMesh.new()
@@ -151,117 +144,182 @@ func _setup_wheels() -> void:
 			rear_wheels.append(w)
 
 func _setup_lights() -> void:
-	var xs: Array[float] = [-0.65, 0.65]
-
-	if night_lights:
-		var underglow := OmniLight3D.new()
-		underglow.light_color = Color(1.0, 0.05, 0.1)
-		underglow.light_energy = 2.5
-		underglow.omni_range = 6.0
-		underglow.position = Vector3(0.0, 0.15, 0.0)
-		add_child(underglow)
-
-		for sx in xs:
-			var head := SpotLight3D.new()
-			head.light_color = Color(0.9, 0.95, 1.0)
-			head.light_energy = 4.0
-			head.spot_range = 45.0
-			head.spot_angle = 35.0
-			head.position = Vector3(sx, 0.6, 2.15)
-			head.rotation_degrees.y = 180.0
-			add_child(head)
-
 	brake_light_mat = StandardMaterial3D.new()
-	brake_light_mat.albedo_color = Color(0.95, 0.08, 0.08)
+	brake_light_mat.albedo_color = Color(1.0, 0.08, 0.08)
 	brake_light_mat.emission_enabled = true
-	brake_light_mat.emission = Color(1.0, 0.05, 0.05)
-	brake_light_mat.emission_energy_multiplier = 0.8
+	brake_light_mat.emission = Color(1.0, 0.04, 0.04)
+	brake_light_mat.emission_energy_multiplier = 1.2
 
-	if not has_custom_model:
-		for sx in xs:
-			var tail := MeshInstance3D.new()
-			var t_mesh := BoxMesh.new()
-			t_mesh.size = Vector3(0.35, 0.12, 0.06)
-			tail.mesh = t_mesh
-			tail.material_override = brake_light_mat
-			tail.position = Vector3(sx, 0.6, -2.18)
-			add_child(tail)
+	# Tetap pasang strip lampu rem tipis di belakang meski pakai model .glb
+	var xs: Array[float] = [-0.62, 0.62]
+	for sx in xs:
+		var tail := MeshInstance3D.new()
+		var t_mesh := BoxMesh.new()
+		t_mesh.size = Vector3(0.32, 0.1, 0.05)
+		tail.mesh = t_mesh
+		tail.material_override = brake_light_mat
+		tail.position = Vector3(sx, 0.72, -2.18)
+		add_child(tail)
+
+func _make_soft_smoke_texture() -> GradientTexture2D:
+	var grad := Gradient.new()
+	grad.colors = PackedColorArray([
+		Color(1.0, 1.0, 1.0, 0.55),
+		Color(0.92, 0.92, 0.94, 0.22),
+		Color(0.88, 0.88, 0.9, 0.0)
+	])
+	grad.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+
+	var tex := GradientTexture2D.new()
+	tex.gradient = grad
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(0.5, 0.0)
+	tex.width = 64
+	tex.height = 64
+	return tex
 
 func _setup_particles() -> void:
 	exhaust_flame_left = GPUParticles3D.new()
 	exhaust_flame_right = GPUParticles3D.new()
-	_configure_exhaust_particles(exhaust_flame_left, Vector3(-0.55, 0.32, -2.22))
-	_configure_exhaust_particles(exhaust_flame_right, Vector3(0.55, 0.32, -2.22))
+	_configure_exhaust_particles(exhaust_flame_left, Vector3(-0.55, 0.34, -2.2))
+	_configure_exhaust_particles(exhaust_flame_right, Vector3(0.55, 0.34, -2.2))
 	add_child(exhaust_flame_left)
 	add_child(exhaust_flame_right)
 
 	drift_smoke_left = GPUParticles3D.new()
 	drift_smoke_right = GPUParticles3D.new()
-	_configure_smoke_particles(drift_smoke_left, Vector3(-0.96, 0.15, -1.35))
-	_configure_smoke_particles(drift_smoke_right, Vector3(0.96, 0.15, -1.35))
+	var smoke_tex := _make_soft_smoke_texture()
+	_configure_smoke_particles(drift_smoke_left, Vector3(-0.92, 0.14, -1.35), smoke_tex)
+	_configure_smoke_particles(drift_smoke_right, Vector3(0.92, 0.14, -1.35), smoke_tex)
 	add_child(drift_smoke_left)
 	add_child(drift_smoke_right)
 
 func _configure_exhaust_particles(p: GPUParticles3D, pos: Vector3) -> void:
 	p.position = pos
 	p.emitting = false
-	p.amount = 24
-	p.lifetime = 0.15
+	p.amount = 20
+	p.lifetime = 0.14
 
 	var mat := ParticleProcessMaterial.new()
-	mat.direction = Vector3(0.0, 0.1, -1.0)
-	mat.spread = 15.0
-	mat.initial_velocity_min = 12.0
-	mat.initial_velocity_max = 18.0
-	mat.color = Color(0.15, 0.55, 1.0, 0.9)
+	mat.direction = Vector3(0.0, 0.05, -1.0)
+	mat.spread = 12.0
+	mat.initial_velocity_min = 10.0
+	mat.initial_velocity_max = 16.0
+	mat.color = Color(0.18, 0.58, 1.0, 0.9)
 	p.process_material = mat
 
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.28, 0.28)
 	var pass_mat := StandardMaterial3D.new()
 	pass_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	pass_mat.vertex_color_use_as_albedo = true
+	pass_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	pass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pass_mat.albedo_texture = _make_soft_smoke_texture()
+	pass_mat.vertex_color_use_as_albedo = true
+	quad.material = pass_mat
+	p.draw_pass_1 = quad
 
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.09
-	mesh.height = 0.18
-	mesh.radial_segments = 6
-	mesh.rings = 3
-	mesh.material = pass_mat
-	p.draw_pass_1 = mesh
-
-func _configure_smoke_particles(p: GPUParticles3D, pos: Vector3) -> void:
+func _configure_smoke_particles(p: GPUParticles3D, pos: Vector3, smoke_tex: Texture2D) -> void:
 	p.position = pos
 	p.emitting = false
-	p.amount = 36
-	p.lifetime = 0.6
+	p.amount = 38
+	p.lifetime = 0.85
 
 	var mat := ParticleProcessMaterial.new()
-	mat.direction = Vector3(0.0, 1.0, -0.5)
-	mat.spread = 35.0
-	mat.initial_velocity_min = 2.0
-	mat.initial_velocity_max = 5.0
-	mat.color = Color(0.9, 0.9, 0.92, 0.42)
+	mat.direction = Vector3(0.0, 0.85, -0.4)
+	mat.spread = 28.0
+	mat.initial_velocity_min = 0.9
+	mat.initial_velocity_max = 2.4
+	mat.gravity = Vector3(0.0, 0.6, 0.0)
+	mat.damping_min = 1.2
+	mat.damping_max = 2.2
+	mat.scale_min = 0.7
+	mat.scale_max = 1.35
+
+	var scale_curve := Curve.new()
+	scale_curve.add_point(Vector2(0.0, 0.45))
+	scale_curve.add_point(Vector2(0.4, 1.15))
+	scale_curve.add_point(Vector2(1.0, 1.85))
+	var scale_tex := CurveTexture.new()
+	scale_tex.curve = scale_curve
+	mat.scale_curve = scale_tex
+
+	var alpha_grad := Gradient.new()
+	alpha_grad.colors = PackedColorArray([
+		Color(0.95, 0.95, 0.96, 0.0),
+		Color(0.92, 0.92, 0.94, 0.55),
+		Color(0.9, 0.9, 0.92, 0.0)
+	])
+	alpha_grad.offsets = PackedFloat32Array([0.0, 0.18, 1.0])
+	var color_ramp := GradientTexture1D.new()
+	color_ramp.gradient = alpha_grad
+	mat.color_ramp = color_ramp
 	p.process_material = mat
 
+	var quad := QuadMesh.new()
+	quad.size = Vector2(1.15, 1.15)
 	var pass_mat := StandardMaterial3D.new()
-	pass_mat.vertex_color_use_as_albedo = true
+	pass_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pass_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	pass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.25
-	mesh.height = 0.5
-	mesh.radial_segments = 6
-	mesh.rings = 3
-	mesh.material = pass_mat
-	p.draw_pass_1 = mesh
+	pass_mat.albedo_texture = smoke_tex
+	pass_mat.vertex_color_use_as_albedo = true
+	pass_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	quad.material = pass_mat
+	p.draw_pass_1 = quad
 
 func _setup_camera() -> void:
-	var cam := Camera3D.new()
-	cam.position = Vector3(0.0, 2.2, -5.8)
-	cam.rotation_degrees = Vector3(-10.0, 180.0, 0.0)
-	cam.fov = 72.0
-	add_child(cam)
+	cam_rig = Node3D.new()
+	cam_rig.top_level = true # Lepas dari rotasi/getaran bodi mobil
+	add_child(cam_rig)
+
+	cam = Camera3D.new()
+	cam.fov = 68.0
+	cam_rig.add_child(cam)
 	cam.make_current()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		if event.pressed and cam_drag_touch_id == -1:
+			cam_drag_touch_id = event.index
+		elif not event.pressed and event.index == cam_drag_touch_id:
+			cam_drag_touch_id = -1
+			cam_auto_center_timer = 1.8
+	elif event is InputEventScreenDrag and event.index == cam_drag_touch_id:
+		cam_yaw_offset -= event.relative.x * 0.0065
+		cam_pitch_deg = clampf(cam_pitch_deg - event.relative.y * 0.15, -35.0, -4.0)
+		cam_auto_center_timer = 2.0
+	elif event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		cam_yaw_offset -= event.relative.x * 0.0065
+		cam_pitch_deg = clampf(cam_pitch_deg - event.relative.y * 0.15, -35.0, -4.0)
+		cam_auto_center_timer = 2.0
+
+func _process(delta: float) -> void:
+	if cam_rig == null:
+		return
+
+	# Auto-center lembut hanya saat tidak sedang disentuh dan mobil bergerak
+	if cam_drag_touch_id == -1:
+		if cam_auto_center_timer > 0.0:
+			cam_auto_center_timer -= delta
+		elif linear_velocity.length() > 4.0:
+			cam_yaw_offset = lerpf(cam_yaw_offset, 0.0, delta * 1.8)
+
+	# Pakai yaw bodi saja (buang roll/pitch guncangan suspensi)
+	var car_yaw := global_transform.basis.get_euler().y
+	var desired_yaw := car_yaw + cam_yaw_offset
+	var target_pivot := global_position + Vector3(0.0, 1.35, 0.0)
+
+	cam_rig.global_position = cam_rig.global_position.lerp(target_pivot, clampf(delta * 10.0, 0.0, 1.0))
+	var current_yaw := cam_rig.rotation.y
+	cam_rig.rotation.y = lerp_angle(current_yaw, desired_yaw, clampf(delta * 8.0, 0.0, 1.0))
+	cam_rig.rotation.x = 0.0
+	cam_rig.rotation.z = 0.0
+
+	var pitch_rad := deg_to_rad(cam_pitch_deg)
+	cam.position = Vector3(0.0, -sin(pitch_rad) * cam_distance * 0.85, -cos(pitch_rad) * cam_distance)
+	cam.look_at(cam_rig.global_position + Vector3(0.0, 0.2, 0.0), Vector3.UP)
 
 func get_speed_kmh() -> int:
 	return int(linear_velocity.length() * 3.6)
@@ -279,13 +337,13 @@ func _physics_process(delta: float) -> void:
 	if Input.is_key_pressed(KEY_SPACE): braking = 1.0
 
 	var drifting := drift_input or (braking > 0.5 and absf(steering) > 0.1)
-	var target_slip := 1.1 if drifting else 2.6
+	var target_slip := 1.25 if drifting else 2.8
 	for w in rear_wheels:
 		w.wheel_friction_slip = lerpf(w.wheel_friction_slip, target_slip, delta * 9.0)
 
-	var is_moving_fast := linear_velocity.length() > 6.0
-	drift_smoke_left.emitting = drifting and is_moving_fast
-	drift_smoke_right.emitting = drifting and is_moving_fast
+	var is_moving_fast := linear_velocity.length() > 4.5
+	drift_smoke_left.emitting = (drifting or braking > 0.35) and is_moving_fast
+	drift_smoke_right.emitting = (drifting or braking > 0.35) and is_moving_fast
 
 	var force_mult := 1.0
 	if nitro_input and nitro > 0.0 and throttle > 0.0:
@@ -303,4 +361,4 @@ func _physics_process(delta: float) -> void:
 	brake = braking * brake_power
 
 	if brake_light_mat != null:
-		brake_light_mat.emission_energy_multiplier = 2.8 if braking > 0.2 else 0.8
+		brake_light_mat.emission_energy_multiplier = 4.5 if braking > 0.2 else 1.2
