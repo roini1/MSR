@@ -133,7 +133,7 @@ func _build_suramadu_bridge() -> void:
 		b_box.size = Vector3(0.8, 1.35, road_length)
 		b_mesh.mesh = b_box
 		b_mesh.material_override = barrier_mat
-		b_body.position = Vector3(side * (road_width * 0.5 + 0.4), 0.675, 0.0)
+		b_body.position = Vector3(float(side) * (road_width * 0.5 + 0.4), 0.675, 0.0)
 		b_body.add_child(b_mesh)
 
 		var b_col := CollisionShape3D.new()
@@ -155,7 +155,7 @@ func _build_suramadu_bridge() -> void:
 func _build_end_barriers(barrier_mat: StandardMaterial3D) -> void:
 	var half_len := road_length * 0.5
 	for end_dir in [-1.0, 1.0]:
-		var z_pos := end_dir * (half_len - 1.0)
+		var z_pos: float = float(end_dir) * (half_len - 1.0)
 		var wall := StaticBody3D.new()
 		wall.position = Vector3(0.0, 1.5, z_pos)
 
@@ -184,7 +184,7 @@ func _build_end_barriers(barrier_mat: StandardMaterial3D) -> void:
 		var p_box := BoxMesh.new()
 		p_box.size = Vector3(0.9, 9.0, 0.9)
 		post.mesh = p_box
-		post.position = Vector3(side * (road_width * 0.5 + 0.4), 4.5, gate_z)
+		post.position = Vector3(float(side) * (road_width * 0.5 + 0.4), 4.5, gate_z)
 		post.material_override = gate_mat
 		add_child(post)
 
@@ -233,7 +233,7 @@ func _build_suramadu_pylons(mat: StandardMaterial3D) -> void:
 			var t_box := BoxMesh.new()
 			t_box.size = Vector3(2.4, 72.0, 3.2)
 			tower.mesh = t_box
-			tower.position = Vector3(side * (road_width * 0.5 + 2.0), 22.0, pz)
+			tower.position = Vector3(float(side) * (road_width * 0.5 + 2.0), 22.0, pz)
 			tower.material_override = mat
 			add_child(tower)
 
