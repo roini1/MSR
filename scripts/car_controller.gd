@@ -1,7 +1,7 @@
 extends VehicleBody3D
 
 @export var car_model_path: String = "res://assets/cars/player_car.glb"
-@export var max_speed_mps: float = 55.0   # ~198 KM/H
+@export var max_speed_mps: float = 55.0   # ~265 KM/H
 @export var accel: float = 20.0
 @export var brake_decel: float = 30.0
 @export var drag: float = 4.5
@@ -31,7 +31,6 @@ var tire_smoke_right: GPUParticles3D
 var all_wheels: Array[Node3D] = []
 var front_wheel_pivots: Array[Node3D] = []
 
-# Variabel kamera orbit 360°
 var cam_yaw: float = 0.0
 var cam_pitch: float = -10.0
 var cam_distance: float = 6.0
@@ -48,6 +47,16 @@ const WHEEL_NAMES: Array = [
 func get_speed_kmh() -> float:
 	return absf(current_speed) * 3.6
 
+func _resolve_car_model_path() -> String:
+	if has_node("/root/GameState"):
+		var gs: Node = get_node("/root/GameState")
+		for prop in ["selected_car_path", "car_path", "selected_car", "current_car_path"]:
+			if prop in gs:
+				var val: String = str(gs.get(prop))
+				if val != "" and val.ends_with(".glb") and ResourceLoader.exists(val):
+					return val
+	return car_model_path
+
 func _ready() -> void:
 	# 1. Buat pivot + kamera orbit 360°
 	cam_pivot = Node3D.new()
@@ -57,7 +66,7 @@ func _ready() -> void:
 	camera = Camera3D.new()
 	camera.position = Vector3(0.0, 0.9, cam_distance)
 	camera.fov = 70.0
-	camera.far = 3000.0
+	camera.far = 3500.0
 	cam_pivot.add_child(camera)
 	camera.make_current()
 
@@ -70,12 +79,9 @@ func _ready() -> void:
 		col.position = Vector3(0.0, 0.65, 0.0)
 		add_child(col)
 
-	# 3. Cek jika GameState punya pilihan mobil lain
-	var model_to_load: String = car_model_path
-	if has_node("/root/GameState"):
-		var gs: Node = get_node("/root/GameState")
-		if "selected_car_path" in gs and str(gs.get("selected_car_path")) != "":
-			model_to_load = str(gs.get("selected_car_path"))
+	# 3. Muat model mobil sesuai pilihan GameState
+	var model_to_load: String = _resolve_car_model_path()
+	print("[CAR] Memuat model: ", model_to_load)
 
 	var packed: Resource = load(model_to_load)
 	if packed is PackedScene:
@@ -93,11 +99,9 @@ func _ready() -> void:
 	_setup_tire_smoke()
 
 func _input(event: InputEvent) -> void:
-	# Orbit kamera 360° dengan sentuhan drag di layar
 	if event is InputEventScreenTouch:
 		var t: InputEventScreenTouch = event as InputEventScreenTouch
 		if t.pressed and drag_touch_index == -1:
-			# Abaikan area pojok bawah tombol HUD (sekitar 30% bawah)
 			var vp_size: Vector2 = get_viewport().get_visible_rect().size
 			if t.position.y < vp_size.y * 0.72:
 				drag_touch_index = t.index
@@ -226,21 +230,29 @@ func _find_wheels(node: Node) -> void:
 	for child in node.get_children():
 		_find_wheels(child)
 
+func _get_wheel_center(w: Node3D) -> Vector3:
+	if w is MeshInstance3D:
+		var mi: MeshInstance3D = w as MeshInstance3D
+		if mi.mesh != null:
+			return mi.global_transform * mi.mesh.get_aabb().get_center()
+	return w.global_transform.origin
+
 func _setup_front_pivots() -> void:
 	if all_wheels.is_empty():
 		return
 
 	var avg_z: float = 0.0
 	for w in all_wheels:
-		avg_z += w.global_position.z
+		avg_z += _get_wheel_center(w).z
 	avg_z /= float(all_wheels.size())
 
 	for w in all_wheels:
-		if w.global_position.z < avg_z:
+		var center: Vector3 = _get_wheel_center(w)
+		if center.z < avg_z:
 			var pivot: Node3D = Node3D.new()
 			var p: Node = w.get_parent()
 			p.add_child(pivot)
-			pivot.global_transform.origin = w.global_transform.origin
+			pivot.global_transform.origin = center
 			w.reparent(pivot, true)
 			front_wheel_pivots.append(pivot)
 
@@ -279,14 +291,20 @@ func _physics_process(delta: float) -> void:
 	var forward: Vector3 = -global_transform.basis.z
 	global_position += forward * current_speed * delta
 
-	for pv in front_wheel_pivots:
-		pv.rotation.y = current_steer
+	# Pembatas supaya tidak jatuh ke ruang kosong di luar pulau / jembatan
+	global_position.x = clampf(global_position.x, -2900.0, 2900.0)
+	global_position.z = clampf(global_position.z, -2900.0, 2900.0)
 
+	# Belokkan pivot roda depan (stabil, tidak oleng)
+	for pv in front_wheel_pivots:
+		pv.rotation = Vector3(0.0, current_steer, 0.0)
+
+	# Putar roda pada sumbu lokal X
 	var spin: float = (current_speed / wheel_radius) * delta
 	for w in all_wheels:
-		w.rotate_x(-spin)
+		w.rotate_object_local(Vector3.RIGHT, -spin)
 
-	# Asap hanya muncul halus saat drift / rem kencang
+	# Asap halus saat drift / rem kencang
 	var drifting: bool = (absf(current_speed) > 10.0 and absf(current_steer) > 0.14) or (drift_input and absf(current_speed) > 8.0)
 	tire_smoke_left.emitting = drifting
 	tire_smoke_right.emitting = drifting
@@ -296,7 +314,6 @@ func _physics_process(delta: float) -> void:
 		if nos_active:
 			f.scale = Vector3(1.0, randf_range(0.75, 1.4), 1.0)
 
-	# Update kamera orbit 360°
 	if not is_dragging_cam and absf(current_speed) > 3.0:
 		cam_yaw = lerpf(cam_yaw, -current_steer * 18.0, delta * 2.0)
 		cam_pitch = lerpf(cam_pitch, -10.0, delta * 2.0)
