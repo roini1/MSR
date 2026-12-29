@@ -1,7 +1,7 @@
 extends VehicleBody3D
 
 @export var car_model_path: String = "res://assets/cars/player_car.glb"
-@export var max_speed_mps: float = 55.0   # ~265 KM/H
+@export var max_speed_mps: float = 55.0
 @export var accel: float = 20.0
 @export var brake_decel: float = 30.0
 @export var drag: float = 4.5
@@ -9,7 +9,6 @@ extends VehicleBody3D
 @export var turn_speed: float = 2.0
 @export var wheel_radius: float = 0.34
 
-# Variabel yang dipakai scripts/hud.gd
 var steer_input: float = 0.0
 var throttle_input: float = 0.0
 var brake_input: float = 0.0
@@ -58,7 +57,6 @@ func _resolve_car_model_path() -> String:
 	return car_model_path
 
 func _ready() -> void:
-	# 1. Buat pivot + kamera orbit 360°
 	cam_pivot = Node3D.new()
 	cam_pivot.position = Vector3(0.0, 1.1, 0.0)
 	add_child(cam_pivot)
@@ -70,7 +68,6 @@ func _ready() -> void:
 	cam_pivot.add_child(camera)
 	camera.make_current()
 
-	# 2. Collision mobil
 	if not has_node("CollisionShape3D"):
 		var col: CollisionShape3D = CollisionShape3D.new()
 		var box: BoxShape3D = BoxShape3D.new()
@@ -79,10 +76,7 @@ func _ready() -> void:
 		col.position = Vector3(0.0, 0.65, 0.0)
 		add_child(col)
 
-	# 3. Muat model mobil sesuai pilihan GameState
 	var model_to_load: String = _resolve_car_model_path()
-	print("[CAR] Memuat model: ", model_to_load)
-
 	var packed: Resource = load(model_to_load)
 	if packed is PackedScene:
 		car_model = (packed as PackedScene).instantiate() as Node3D
@@ -90,10 +84,7 @@ func _ready() -> void:
 		add_child(car_model)
 		_find_wheels(car_model)
 		_setup_front_pivots()
-	else:
-		push_error("[CAR] Gagal memuat: " + model_to_load)
 
-	# 4. Pasang VFX
 	_setup_underglow_and_lights()
 	_setup_exhaust_flames()
 	_setup_tire_smoke()
@@ -291,20 +282,17 @@ func _physics_process(delta: float) -> void:
 	var forward: Vector3 = -global_transform.basis.z
 	global_position += forward * current_speed * delta
 
-	# Pembatas supaya tidak jatuh ke ruang kosong di luar pulau / jembatan
+	# Guard anti-out of bounds
 	global_position.x = clampf(global_position.x, -2900.0, 2900.0)
 	global_position.z = clampf(global_position.z, -2900.0, 2900.0)
 
-	# Belokkan pivot roda depan (stabil, tidak oleng)
 	for pv in front_wheel_pivots:
 		pv.rotation = Vector3(0.0, current_steer, 0.0)
 
-	# Putar roda pada sumbu lokal X
 	var spin: float = (current_speed / wheel_radius) * delta
 	for w in all_wheels:
 		w.rotate_object_local(Vector3.RIGHT, -spin)
 
-	# Asap halus saat drift / rem kencang
 	var drifting: bool = (absf(current_speed) > 10.0 and absf(current_steer) > 0.14) or (drift_input and absf(current_speed) > 8.0)
 	tire_smoke_left.emitting = drifting
 	tire_smoke_right.emitting = drifting
