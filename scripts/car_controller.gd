@@ -22,7 +22,7 @@ var drift_smoke_right: GPUParticles3D
 func _ready() -> void:
 	mass = 1400.0
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
-	center_of_mass = Vector3(0, -0.42, 0)
+	center_of_mass = Vector3(0.0, -0.42, 0.0)
 	_build_sports_car_mesh()
 	_setup_wheels()
 	_setup_lights()
@@ -30,7 +30,6 @@ func _ready() -> void:
 	_setup_camera()
 
 func _build_sports_car_mesh() -> void:
-	# Bodi Utama (Widebody Tuner Coupe)
 	var body_node := Node3D.new()
 	body_node.name = "VisualBody"
 	add_child(body_node)
@@ -45,31 +44,28 @@ func _build_sports_car_mesh() -> void:
 	mat_carbon.metallic = 0.8
 	mat_carbon.roughness = 0.35
 
-	# Sasis bawah
 	var base := MeshInstance3D.new()
 	var base_mesh := BoxMesh.new()
 	base_mesh.size = Vector3(1.95, 0.45, 4.4)
 	base.mesh = base_mesh
 	base.material_override = mat_body
-	base.position = Vector3(0, 0.4, 0)
+	base.position = Vector3(0.0, 0.4, 0.0)
 	body_node.add_child(base)
 
-	# Kap & Atap (Cabin)
 	var cabin := MeshInstance3D.new()
 	var cab_mesh := BoxMesh.new()
 	cab_mesh.size = Vector3(1.5, 0.6, 2.3)
 	cabin.mesh = cab_mesh
 	cabin.material_override = mat_body
-	cabin.position = Vector3(0, 0.9, -0.2)
+	cabin.position = Vector3(0.0, 0.9, -0.2)
 	body_node.add_child(cabin)
 
-	# Wing / Spoiler GT Carbon di belakang
 	var spoiler_strut := MeshInstance3D.new()
 	var s_strut_mesh := BoxMesh.new()
 	s_strut_mesh.size = Vector3(1.5, 0.35, 0.1)
 	spoiler_strut.mesh = s_strut_mesh
 	spoiler_strut.material_override = mat_carbon
-	spoiler_strut.position = Vector3(0, 0.8, -2.0)
+	spoiler_strut.position = Vector3(0.0, 0.8, -2.0)
 	body_node.add_child(spoiler_strut)
 
 	var spoiler_wing := MeshInstance3D.new()
@@ -77,19 +73,18 @@ func _build_sports_car_mesh() -> void:
 	s_wing_mesh.size = Vector3(1.85, 0.05, 0.35)
 	spoiler_wing.mesh = s_wing_mesh
 	spoiler_wing.material_override = mat_carbon
-	spoiler_wing.position = Vector3(0, 0.98, -2.0)
+	spoiler_wing.position = Vector3(0.0, 0.98, -2.0)
 	body_node.add_child(spoiler_wing)
 
-	# Collider
 	var col := CollisionShape3D.new()
 	var c_shape := BoxShape3D.new()
 	c_shape.size = Vector3(1.95, 1.2, 4.4)
 	col.shape = c_shape
-	col.position = Vector3(0, 0.65, 0)
+	col.position = Vector3(0.0, 0.65, 0.0)
 	add_child(col)
 
 func _setup_wheels() -> void:
-	var positions := [
+	var positions: Array[Vector3] = [
 		Vector3(-0.96, 0.32, 1.35),
 		Vector3(0.96, 0.32, 1.35),
 		Vector3(-0.96, 0.32, -1.35),
@@ -126,15 +121,13 @@ func _setup_wheels() -> void:
 			rear_wheels.append(w)
 
 func _setup_lights() -> void:
-	# Underglow Neon Merah (NFS Style)
 	var underglow := OmniLight3D.new()
 	underglow.light_color = Color(1.0, 0.05, 0.1)
 	underglow.light_energy = 5.0
 	underglow.omni_range = 7.0
-	underglow.position = Vector3(0, 0.15, 0)
+	underglow.position = Vector3(0.0, 0.15, 0.0)
 	add_child(underglow)
 
-	# Headlights
 	for sx in [-0.65, 0.65]:
 		var head := SpotLight3D.new()
 		head.light_color = Color(0.9, 0.95, 1.0)
@@ -145,7 +138,6 @@ func _setup_lights() -> void:
 		head.rotation_degrees.y = 180.0
 		add_child(head)
 
-	# Brake lights
 	brake_light_mat = StandardMaterial3D.new()
 	brake_light_mat.albedo_color = Color(1.0, 0.05, 0.05)
 	brake_light_mat.emission_enabled = true
@@ -161,7 +153,6 @@ func _setup_lights() -> void:
 		add_child(tail)
 
 func _setup_particles() -> void:
-	# Api Knalpot (Nitro Exhaust Flames)
 	exhaust_flame_left = GPUParticles3D.new()
 	exhaust_flame_right = GPUParticles3D.new()
 	_configure_exhaust_particles(exhaust_flame_left, Vector3(-0.55, 0.32, -2.22))
@@ -169,7 +160,6 @@ func _setup_particles() -> void:
 	add_child(exhaust_flame_left)
 	add_child(exhaust_flame_right)
 
-	# Asap Ban Drift
 	drift_smoke_left = GPUParticles3D.new()
 	drift_smoke_right = GPUParticles3D.new()
 	_configure_smoke_particles(drift_smoke_left, Vector3(-0.96, 0.15, -1.35))
@@ -183,11 +173,11 @@ func _configure_exhaust_particles(p: GPUParticles3D, pos: Vector3) -> void:
 	p.amount = 25
 	p.lifetime = 0.15
 	var mat := ParticleProcessMaterial.new()
-	mat.direction = Vector3(0, 0.1, -1)
+	mat.direction = Vector3(0.0, 0.1, -1.0)
 	mat.spread = 15.0
 	mat.initial_velocity_min = 12.0
 	mat.initial_velocity_max = 18.0
-	mat.color = Color(0.1, 0.5, 1.0) # Blue nitrous flame
+	mat.color = Color(0.1, 0.5, 1.0)
 	p.process_material = mat
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(0.12, 0.12, 0.12)
@@ -199,7 +189,7 @@ func _configure_smoke_particles(p: GPUParticles3D, pos: Vector3) -> void:
 	p.amount = 40
 	p.lifetime = 0.6
 	var mat := ParticleProcessMaterial.new()
-	mat.direction = Vector3(0, 1, -0.5)
+	mat.direction = Vector3(0.0, 1.0, -0.5)
 	mat.spread = 35.0
 	mat.initial_velocity_min = 2.0
 	mat.initial_velocity_max = 5.0
@@ -211,11 +201,11 @@ func _configure_smoke_particles(p: GPUParticles3D, pos: Vector3) -> void:
 
 func _setup_camera() -> void:
 	var cam := Camera3D.new()
-	cam.position = Vector3(0, 2.2, -5.6)
-	cam.rotation_degrees = Vector3(-10, 180, 0)
+	cam.position = Vector3(0.0, 2.2, -5.6)
+	cam.rotation_degrees = Vector3(-10.0, 180.0, 0.0)
 	cam.fov = 74.0
-	cam.current = true
 	add_child(cam)
+	cam.make_current()
 
 func get_speed_kmh() -> int:
 	return int(linear_velocity.length() * 3.6)
@@ -232,29 +222,27 @@ func _physics_process(delta: float) -> void:
 	var braking := brake_input
 	if Input.is_key_pressed(KEY_SPACE): braking = 1.0
 
-	var drifting := drift_input or (braking > 0.5 and abs(steering) > 0.1)
+	var drifting := drift_input or (braking > 0.5 and absf(steering) > 0.1)
 	var target_slip := 1.1 if drifting else 2.6
 	for w in rear_wheels:
-		w.wheel_friction_slip = lerp(w.wheel_friction_slip, target_slip, delta * 9.0)
+		w.wheel_friction_slip = lerpf(w.wheel_friction_slip, target_slip, delta * 9.0)
 
-	# Drift smoke
-	var is_moving_fast = linear_velocity.length() > 6.0
+	var is_moving_fast := linear_velocity.length() > 6.0
 	drift_smoke_left.emitting = drifting and is_moving_fast
 	drift_smoke_right.emitting = drifting and is_moving_fast
 
-	# Nitro logic & exhaust flames
 	var force_mult := 1.0
 	if nitro_input and nitro > 0.0 and throttle > 0.0:
 		force_mult = nitro_boost
-		nitro = max(0.0, nitro - delta * 25.0)
+		nitro = maxf(0.0, nitro - delta * 25.0)
 		exhaust_flame_left.emitting = true
 		exhaust_flame_right.emitting = true
 	else:
-		nitro = min(100.0, nitro + delta * 8.0)
+		nitro = minf(100.0, nitro + delta * 8.0)
 		exhaust_flame_left.emitting = false
 		exhaust_flame_right.emitting = false
 
-	steering = lerp(steering, clamp(steer, -1.0, 1.0) * max_steer_angle, delta * 8.0)
+	steering = lerpf(steering, clampf(steer, -1.0, 1.0) * max_steer_angle, delta * 8.0)
 	engine_force = throttle * max_engine_force * force_mult
 	brake = braking * brake_power
 
