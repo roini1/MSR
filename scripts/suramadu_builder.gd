@@ -2,10 +2,11 @@ extends Node3D
 
 @export var road_length := 600.0
 @export var road_width := 18.0
-@export var lamp_spacing := 28.0
+@export var lamp_spacing := 36.0
 
 func _ready() -> void:
 	_setup_environment()
+	_setup_moonlight()
 	_build_road()
 	_build_guardrails()
 	_build_streetlamps()
@@ -16,10 +17,10 @@ func _ready() -> void:
 func _setup_environment() -> void:
 	var env := Environment.new()
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.015, 0.025, 0.07)
-	sky_mat.sky_horizon_color = Color(0.06, 0.08, 0.16)
-	sky_mat.ground_bottom_color = Color(0.01, 0.015, 0.03)
-	sky_mat.ground_horizon_color = Color(0.04, 0.06, 0.12)
+	sky_mat.sky_top_color = Color(0.06, 0.1, 0.24)
+	sky_mat.sky_horizon_color = Color(0.22, 0.28, 0.45)
+	sky_mat.ground_bottom_color = Color(0.04, 0.06, 0.12)
+	sky_mat.ground_horizon_color = Color(0.14, 0.18, 0.32)
 
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
@@ -27,25 +28,35 @@ func _setup_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.05
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.35
+	env.tonemap_exposure = 1.35
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.38, 0.45, 0.65)
+	env.ambient_light_energy = 0.9
 
-	# Bloom / Glow agar lampu jembatan, lampu rem, & underglow berpendar
+	# Glow secukupnya agar tidak silau
 	env.glow_enabled = true
-	env.glow_intensity = 0.85
-	env.glow_bloom = 0.25
+	env.glow_intensity = 0.55
+	env.glow_bloom = 0.18
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 
+func _setup_moonlight() -> void:
+	var moon := DirectionalLight3D.new()
+	moon.light_color = Color(0.72, 0.82, 1.0)
+	moon.light_energy = 1.45
+	moon.rotation_degrees = Vector3(-42.0, -35.0, 0.0)
+	moon.shadow_enabled = false
+	add_child(moon)
+
 func _build_road() -> void:
 	var body := StaticBody3D.new()
 	var mesh_inst := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(road_width, road_length)
+	plane.subdivide_depth = 30
 	mesh_inst.mesh = plane
 
 	var shader := load("res://shaders/wet_asphalt.gdshader")
@@ -53,6 +64,8 @@ func _build_road() -> void:
 		var mat := ShaderMaterial.new()
 		mat.shader = shader
 		mat.set_shader_parameter("uv_scale", road_length / 10.0)
+		mat.set_shader_parameter("asphalt_color", Color(0.16, 0.17, 0.2, 1.0))
+		mat.set_shader_parameter("wetness", 0.72)
 		mesh_inst.material_override = mat
 
 	var col := CollisionShape3D.new()
@@ -67,9 +80,9 @@ func _build_road() -> void:
 
 func _build_guardrails() -> void:
 	var rail_mat := StandardMaterial3D.new()
-	rail_mat.albedo_color = Color(0.28, 0.3, 0.35)
-	rail_mat.metallic = 0.7
-	rail_mat.roughness = 0.35
+	rail_mat.albedo_color = Color(0.55, 0.58, 0.65)
+	rail_mat.metallic = 0.5
+	rail_mat.roughness = 0.4
 
 	for side in [-1.0, 1.0]:
 		var body := StaticBody3D.new()
@@ -91,17 +104,18 @@ func _build_guardrails() -> void:
 
 func _build_streetlamps() -> void:
 	var pole_mat := StandardMaterial3D.new()
-	pole_mat.albedo_color = Color(0.15, 0.16, 0.2)
-	pole_mat.metallic = 0.8
+	pole_mat.albedo_color = Color(0.35, 0.38, 0.45)
+	pole_mat.metallic = 0.6
 
 	var bulb_mat := StandardMaterial3D.new()
-	bulb_mat.albedo_color = Color(1.0, 0.82, 0.55)
+	bulb_mat.albedo_color = Color(1.0, 0.88, 0.62)
 	bulb_mat.emission_enabled = true
-	bulb_mat.emission = Color(1.0, 0.75, 0.4)
-	bulb_mat.emission_energy_multiplier = 4.5
+	bulb_mat.emission = Color(1.0, 0.82, 0.48)
+	bulb_mat.emission_energy_multiplier = 3.2
 
-	var z := -road_length * 0.5 + 15.0
-	while z < road_length * 0.5 - 15.0:
+	var z := -road_length * 0.5 + 20.0
+	var idx := 0
+	while z < road_length * 0.5 - 20.0:
 		for side in [-1.0, 1.0]:
 			var pole := MeshInstance3D.new()
 			var p_mesh := CylinderMesh.new()
@@ -121,24 +135,26 @@ func _build_streetlamps() -> void:
 			bulb.position = Vector3(side * (road_width * 0.5 - 0.6), 7.5, z)
 			add_child(bulb)
 
-			var light := OmniLight3D.new()
-			light.light_color = Color(1.0, 0.78, 0.48)
-			light.light_energy = 2.6
-			light.omni_range = 24.0
-			light.position = bulb.position + Vector3(0.0, -0.3, 0.0)
-			add_child(light)
+			if idx % 2 == 0:
+				var light := OmniLight3D.new()
+				light.light_color = Color(1.0, 0.82, 0.52)
+				light.light_energy = 3.0
+				light.omni_range = 30.0
+				light.position = bulb.position + Vector3(0.0, -0.3, 0.0)
+				add_child(light)
 		z += lamp_spacing
+		idx += 1
 
 func _build_suramadu_pylons() -> void:
 	var pylon_mat := StandardMaterial3D.new()
-	pylon_mat.albedo_color = Color(0.85, 0.88, 0.92)
+	pylon_mat.albedo_color = Color(0.88, 0.9, 0.95)
 	pylon_mat.roughness = 0.5
 
 	var neon_mat := StandardMaterial3D.new()
 	neon_mat.albedo_color = Color(1.0, 0.2, 0.25)
 	neon_mat.emission_enabled = true
 	neon_mat.emission = Color(1.0, 0.15, 0.2)
-	neon_mat.emission_energy_multiplier = 3.5
+	neon_mat.emission_energy_multiplier = 2.8
 
 	for pz in [-120.0, 120.0]:
 		for side in [-1.0, 1.0]:
@@ -150,7 +166,6 @@ func _build_suramadu_pylons() -> void:
 			tower.position = Vector3(side * (road_width * 0.5 + 2.2), 20.0, pz)
 			add_child(tower)
 
-		# Palang atas khas Suramadu + lampu aksen merah
 		var beam := MeshInstance3D.new()
 		var b_mesh := BoxMesh.new()
 		b_mesh.size = Vector3(road_width + 6.6, 2.5, 2.4)
@@ -167,9 +182,9 @@ func _build_water() -> void:
 	water.position.y = -12.0
 
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.015, 0.03, 0.06)
-	mat.roughness = 0.12
-	mat.metallic = 0.65
+	mat.albedo_color = Color(0.04, 0.08, 0.18)
+	mat.roughness = 0.15
+	mat.metallic = 0.6
 	water.material_override = mat
 	add_child(water)
 
@@ -177,6 +192,6 @@ func _setup_reflection_probe() -> void:
 	var probe := ReflectionProbe.new()
 	probe.size = Vector3(road_width + 16.0, 24.0, road_length)
 	probe.position = Vector3(0.0, 6.0, 0.0)
-	probe.intensity = 1.15
+	probe.intensity = 1.25
 	probe.update_mode = ReflectionProbe.UPDATE_ONCE
 	add_child(probe)
