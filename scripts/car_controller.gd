@@ -29,7 +29,7 @@ const WHEEL_NAMES: Array = [
 ]
 
 func _ready() -> void:
-	# 1. Buat kamera DULUAN supaya layar dijamin tidak abu-abu
+	# 1. Buat kamera duluan supaya layar dijamin tidak abu-abu
 	camera = Camera3D.new()
 	camera.position = Vector3(0.0, 2.5, 6.2)
 	camera.rotation_degrees = Vector3(-10.0, 0.0, 0.0)
@@ -37,7 +37,7 @@ func _ready() -> void:
 	add_child(camera)
 	camera.make_current()
 
-	# 2. Collision
+	# 2. Collision supaya mobil menempel di aspal
 	if not has_node("CollisionShape3D"):
 		var col: CollisionShape3D = CollisionShape3D.new()
 		var box: BoxShape3D = BoxShape3D.new()
@@ -46,10 +46,11 @@ func _ready() -> void:
 		col.position = Vector3(0.0, 0.65, 0.0)
 		add_child(col)
 
-	# 3. Muat model 3D Porsche
+	# 3. Muat model 3D Porsche (diputar 180 derajat agar menghadap depan)
 	var packed: Resource = load(car_model_path)
 	if packed is PackedScene:
 		car_model = (packed as PackedScene).instantiate() as Node3D
+		car_model.rotation_degrees.y = 180.0
 		add_child(car_model)
 		_find_wheels(car_model)
 		_setup_front_pivots()
@@ -86,6 +87,7 @@ func _physics_process(delta: float) -> void:
 	var brake_in: float = clampf(Input.get_action_strength("ui_down") + touch_brake, 0.0, 1.0)
 	var steer_in: float = clampf(Input.get_axis("ui_right", "ui_left") + touch_steer, -1.0, 1.0)
 
+	# Gas & Rem
 	if throttle > 0.01:
 		current_speed = move_toward(current_speed, max_speed_mps, accel * throttle * delta)
 	elif brake_in > 0.01:
@@ -96,16 +98,19 @@ func _physics_process(delta: float) -> void:
 	else:
 		current_speed = move_toward(current_speed, 0.0, drag * delta)
 
+	# Kemudi
 	current_steer = move_toward(current_steer, steer_in * max_steer_angle, delta * 4.5)
 	if absf(current_speed) > 0.2:
 		var dir_sign: float = 1.0 if current_speed >= 0.0 else -1.0
 		var speed_factor: float = clampf(absf(current_speed) / 10.0, 0.2, 1.0)
 		rotate_y(current_steer * turn_speed * speed_factor * dir_sign * delta)
 
+	# Gerakkan mobil maju/mundur sesuai arah bodi
 	var forward: Vector3 = -global_transform.basis.z
 	linear_velocity.x = forward.x * current_speed
 	linear_velocity.z = forward.z * current_speed
 
+	# Belokkan roda depan & putar keempat roda
 	for pv in front_wheel_pivots:
 		pv.rotation.y = current_steer
 
