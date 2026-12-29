@@ -62,9 +62,9 @@ func _setup_reflection_probe() -> void:
 
 func _make_asphalt_material(uv_scale: Vector3) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
-	var albedo_path := "res://assets/textures/asphalt_diff_1k.jpg"
-	var normal_path := "res://assets/textures/asphalt_nor_gl_1k.jpg"
-	var rough_path := "res://assets/textures/asphalt_rough_1k.jpg"
+	var albedo_path := "res://assets/textures/asphalt_albedo.jpg"
+	var normal_path := "res://assets/textures/aspalt_normal.jpg"
+	var rough_path := "res://assets/textures/asphalt_roughness.jpg"
 
 	if ResourceLoader.exists(albedo_path):
 		mat.albedo_texture = load(albedo_path)
