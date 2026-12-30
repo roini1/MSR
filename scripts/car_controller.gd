@@ -1,18 +1,18 @@
 extends CharacterBody3D
 ## Madura Street Racing - Vehicle Controller (Godot 4.3)
-## player_car.glb auto-load, 180° fix, touch-drag orbit camera, anti-wobble wheels.
+## Fix: Smart wheel spin (keyword + 3D corner fallback), bright clearcoat car visuals, touch-drag orbit camera.
 
 const CAR_MODEL_CANDIDATES: Array[String] = [
 	"res://assets/cars/player_car.glb",
 	"res://assets/models/player_car.glb",
 	"res://assets/player_car.glb",
 	"res://player_car.glb",
-	"res://assets/cars/car_2.glb",
+	"res://assets/cars/player_car.gltf",
 	"res://assets/models/player_car.gltf",
 	"res://assets/player_car.gltf",
 ]
 
-@export var model_yaw_offset_deg: float = 180.0  # Ubah ke 0 kalau nanti malah kebalik lagi
+@export var model_yaw_offset_deg: float = 180.0
 @export var max_speed: float = 72.0
 @export var reverse_speed: float = 18.0
 @export var accel_rate: float = 28.0
@@ -24,7 +24,6 @@ const CAR_MODEL_CANDIDATES: Array[String] = [
 @export var gravity: float = 26.0
 @export var wheel_radius: float = 0.34
 
-# Pengaturan kamera orbit geser layar
 @export var cam_sensitivity: float = 0.25
 @export var cam_min_pitch_deg: float = -35.0
 @export var cam_max_pitch_deg: float = -4.0
@@ -42,12 +41,10 @@ var _current_speed: float = 0.0
 var _steer_angle: float = 0.0
 var _wheel_spin_angle: float = 0.0
 
-# Status kamera orbit
 var _cam_yaw: float = 0.0
 var _cam_pitch: float = -10.0
 var _cam_touch_id: int = -1
 
-# Input & status kompatibel penuh dengan hud.gd
 var throttle_input: float = 0.0
 var brake_input: float = 0.0
 var steer_input: float = 0.0
@@ -62,8 +59,15 @@ func _ready() -> void:
 	_ensure_car_model()
 	_ensure_camera()
 	if car_model != null:
-		_setup_wheels_from_model(car_model)
-		_upgrade_car_visuals()
+		# Tunggu 1 frame agar global_transform semua child model sudah terhitung akurat
+		call_deferred("_post_model_setup")
+
+
+func _post_model_setup() -> void:
+	if car_model == null:
+		return
+	_setup_wheels_from_model(car_model)
+	_upgrade_car_visuals()
 
 
 func _ensure_collision() -> void:
@@ -154,7 +158,7 @@ func _ensure_car_model() -> void:
 	body.mesh = bm
 	body.position = Vector3(0.0, 0.62, 0.0)
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_color = Color(0.85, 0.12, 0.12)
+	mat.albedo_color = Color(0.88, 0.14, 0.14)
 	body.material_override = mat
 	car_model.add_child(body)
 
@@ -177,16 +181,13 @@ func _ensure_camera() -> void:
 		follow_cam.position = Vector3(0.0, 0.85, 5.8)
 		follow_cam.rotation_degrees = Vector3(-4.0, 0.0, 0.0)
 		follow_cam.fov = 66.0
-		follow_cam.far = 5500.0
+		follow_cam.far = 6500.0
 		follow_cam_pivot.add_child(follow_cam)
 
 	follow_cam_pivot.rotation_degrees = Vector3(_cam_pitch, _cam_yaw, 0.0)
 	follow_cam.make_current()
 
 
-# ==============================================================================
-# KAMERA ORBIT GESER JARI (AREA KOSONG LAYAR)
-# ==============================================================================
 func _unhandled_input(event: InputEvent) -> void:
 	if not vehicle_active or follow_cam_pivot == null:
 		return
@@ -194,7 +195,6 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var touch: InputEventScreenTouch = event as InputEventScreenTouch
 		if touch.pressed:
-			# Abaikan area bawah (tombol gas/setir) dan pojok atas (MENU/KELUAR)
 			var vp_size: Vector2 = get_viewport().get_visible_rect().size
 			var in_bottom_controls: bool = touch.position.y > vp_size.y * 0.62
 			var in_top_buttons: bool = touch.position.y < vp_size.y * 0.22 and (touch.position.x < vp_size.x * 0.25 or touch.position.x > vp_size.x * 0.78)
@@ -212,49 +212,120 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 # ==============================================================================
-# SETUP BAN ANTI-OLENG (AABB CENTER)
+# DETEKSI BAN GANDA: KEYWORD (3 LEVEL PARENT) + FALLBACK POSISI 3D (SKETCHFAB)
 # ==============================================================================
+func _collect_all_meshes(node: Node, out: Array[MeshInstance3D]) -> void:
+	if node is MeshInstance3D:
+		var mi: MeshInstance3D = node as MeshInstance3D
+		if mi.mesh != null:
+			out.append(mi)
+	for child in node.get_children():
+		_collect_all_meshes(child, out)
+
+
+func _has_wheel_keyword(mi: MeshInstance3D, root: Node) -> bool:
+	var cur: Node = mi
+	for _depth in range(4):
+		if cur == null or cur == root:
+			break
+		var k: String = cur.name.to_lower()
+		if (
+			"wheel" in k or "tire" in k or "tyre" in k or "rim" in k or
+			"ban" in k or "roda" in k or "velg" in k or "hub" in k
+		):
+			if not ("steer" in k and "wheel" in k):
+				return true
+		cur = cur.get_parent()
+	return false
+
+
 func _setup_wheels_from_model(model_root: Node3D) -> void:
 	front_steer_pivots.clear()
 	front_spin_pivots.clear()
 	rear_spin_pivots.clear()
 
-	var wheel_meshes: Array[MeshInstance3D] = []
-	_find_wheel_meshes(model_root, wheel_meshes)
-	if wheel_meshes.is_empty():
+	var all_meshes: Array[MeshInstance3D] = []
+	_collect_all_meshes(model_root, all_meshes)
+	if all_meshes.is_empty():
 		return
 
-	var avg_z: float = 0.0
-	var centers: Array[Vector3] = []
+	# Hitung bounding box total mobil di ruang lokal PlayerCar
+	var min_p: Vector3 = Vector3(1e9, 1e9, 1e9)
+	var max_p: Vector3 = Vector3(-1e9, -1e9, -1e9)
+	for mi in all_meshes:
+		var aabb_world: AABB = (global_transform.affine_inverse() * mi.global_transform) * mi.mesh.get_aabb()
+		min_p = min_p.min(aabb_world.position)
+		max_p = max_p.max(aabb_world.position + aabb_world.size)
+
+	var car_size: Vector3 = max_p - min_p
+	var car_center: Vector3 = (min_p + max_p) * 0.5
+
+	# 1. Cari lewat nama (keyword hingga 3 parent ke atas)
+	var wheel_meshes: Array[MeshInstance3D] = []
+	for mi in all_meshes:
+		if _has_wheel_keyword(mi, model_root):
+			wheel_meshes.append(mi)
+
+	# 2. Fallback: kalau model Sketchfab pakai nama generik (Object_0, dll)
+	if wheel_meshes.size() < 4:
+		wheel_meshes.clear()
+		for mi in all_meshes:
+			var local_box: AABB = (global_transform.affine_inverse() * mi.global_transform) * mi.mesh.get_aabb()
+			var c: Vector3 = local_box.get_center()
+			var s: Vector3 = local_box.size
+			var near_bottom: bool = c.y < min_p.y + car_size.y * 0.45
+			var near_side: bool = absf(c.x - car_center.x) > car_size.x * 0.24
+			var near_ends: bool = absf(c.z - car_center.z) > car_size.z * 0.18
+			var wheel_like_size: bool = s.y > 0.25 and s.y < 1.05 and s.z > 0.25 and s.z < 1.05 and s.x < 0.65
+			if near_bottom and near_side and near_ends and wheel_like_size:
+				wheel_meshes.append(mi)
+
+	if wheel_meshes.is_empty():
+		print("MSR: Tidak ada mesh ban terdeteksi.")
+		return
+
+	# Kelompokkan mesh ban menjadi 4 sudut (FL, FR, RL, RR) agar velg + ban berputar bareng
+	var buckets: Dictionary = {
+		"FL": [], "FR": [], "RL": [], "RR": []
+	}
 	for mi in wheel_meshes:
-		var local_box: AABB = mi.mesh.get_aabb()
-		var center_world: Vector3 = mi.global_transform * local_box.get_center()
-		centers.append(center_world)
-		avg_z += center_world.z
-	avg_z /= float(wheel_meshes.size())
+		var local_box: AABB = (global_transform.affine_inverse() * mi.global_transform) * mi.mesh.get_aabb()
+		var c: Vector3 = local_box.get_center()
+		var is_front: bool = c.z < car_center.z
+		var is_left: bool = c.x < car_center.x
+		var key: String = ("F" if is_front else "R") + ("L" if is_left else "R")
+		(buckets[key] as Array).append(mi)
 
-	for i in range(wheel_meshes.size()):
-		var mi: MeshInstance3D = wheel_meshes[i]
-		var center_world: Vector3 = centers[i]
-		var is_front: bool = center_world.z < avg_z
+	for key in ["FL", "FR", "RL", "RR"]:
+		var group: Array = buckets[key]
+		if group.is_empty():
+			continue
 
-		var orig_global: Transform3D = mi.global_transform
-		var orig_parent: Node = mi.get_parent()
+		var avg_world: Vector3 = Vector3.ZERO
+		for m_obj in group:
+			var mi: MeshInstance3D = m_obj as MeshInstance3D
+			avg_world += mi.global_transform * mi.mesh.get_aabb().get_center()
+		avg_world /= float(group.size())
 
+		var is_front: bool = key.begins_with("F")
 		var steer_pivot: Node3D = Node3D.new()
-		steer_pivot.name = ("WheelF_Steer_" if is_front else "WheelR_Steer_") + str(i)
+		steer_pivot.name = "WheelPivot_Steer_" + key
 		add_child(steer_pivot)
-		steer_pivot.global_position = center_world
+		steer_pivot.global_position = avg_world
 		steer_pivot.global_basis = global_basis
 
 		var spin_pivot: Node3D = Node3D.new()
-		spin_pivot.name = ("WheelF_Spin_" if is_front else "WheelR_Spin_") + str(i)
+		spin_pivot.name = "WheelPivot_Spin_" + key
 		steer_pivot.add_child(spin_pivot)
 
-		if orig_parent != null:
-			orig_parent.remove_child(mi)
-		spin_pivot.add_child(mi)
-		mi.global_transform = orig_global
+		for m_obj in group:
+			var mi: MeshInstance3D = m_obj as MeshInstance3D
+			var orig_global: Transform3D = mi.global_transform
+			var orig_parent: Node = mi.get_parent()
+			if orig_parent != null:
+				orig_parent.remove_child(mi)
+			spin_pivot.add_child(mi)
+			mi.global_transform = orig_global
 
 		if is_front:
 			front_steer_pivots.append(steer_pivot)
@@ -262,28 +333,24 @@ func _setup_wheels_from_model(model_root: Node3D) -> void:
 		else:
 			rear_spin_pivots.append(spin_pivot)
 
-
-func _find_wheel_meshes(node: Node, out: Array[MeshInstance3D]) -> void:
-	if node is MeshInstance3D:
-		var mi: MeshInstance3D = node as MeshInstance3D
-		if mi.mesh != null:
-			var n: String = mi.name.to_lower()
-			var pn: String = mi.get_parent().name.to_lower() if mi.get_parent() != null else ""
-			var key: String = n + " " + pn
-			if (
-				"wheel" in key or "tire" in key or "tyre" in key or "rim" in key or
-				"ban" in key or "roda" in key or "velg" in key
-			):
-				if not ("steer" in key and "wheel" in key):
-					out.append(mi)
-	for child in node.get_children():
-		_find_wheel_meshes(child, out)
+	print("MSR: Wheel pivots siap -> depan: ", front_spin_pivots.size(), ", belakang: ", rear_spin_pivots.size())
 
 
 func _upgrade_car_visuals() -> void:
 	if car_model == null:
 		return
 	_apply_clearcoat_recursive(car_model)
+
+	# Rim/Fill light lembut di atas mobil supaya bodi tidak pernah hitam pekat di Android
+	if find_child("CarRimLight", true, false) == null:
+		var rim: OmniLight3D = OmniLight3D.new()
+		rim.name = "CarRimLight"
+		rim.position = Vector3(0.0, 2.8, 2.2)
+		rim.light_color = Color(0.75, 0.88, 1.0)
+		rim.light_energy = 3.2
+		rim.omni_range = 8.5
+		rim.shadow_enabled = false
+		add_child(rim)
 
 	if find_child("Headlight_L", true, false) == null:
 		for side in [-0.68, 0.68]:
@@ -292,11 +359,11 @@ func _upgrade_car_visuals() -> void:
 			head.position = Vector3(side, 0.68, -2.05)
 			head.rotation_degrees = Vector3(-7.0, 0.0, 0.0)
 			head.light_color = Color(1.0, 0.94, 0.82)
-			head.light_energy = 14.0
-			head.spot_range = 65.0
-			head.spot_angle = 36.0
-			head.spot_attenuation = 1.15
-			head.shadow_enabled = true
+			head.light_energy = 16.0
+			head.spot_range = 70.0
+			head.spot_angle = 38.0
+			head.spot_attenuation = 1.1
+			head.shadow_enabled = false
 			add_child(head)
 
 	if find_child("TailLightBounce", true, false) == null:
@@ -304,8 +371,8 @@ func _upgrade_car_visuals() -> void:
 		tail_glow.name = "TailLightBounce"
 		tail_glow.position = Vector3(0.0, 0.58, 2.45)
 		tail_glow.light_color = Color(1.0, 0.08, 0.06)
-		tail_glow.light_energy = 4.2
-		tail_glow.omni_range = 9.0
+		tail_glow.light_energy = 5.0
+		tail_glow.omni_range = 10.0
 		add_child(tail_glow)
 
 
@@ -322,11 +389,13 @@ func _apply_clearcoat_recursive(node: Node) -> void:
 						n_low.contains("tire") or n_low.contains("tyre") or
 						n_low.contains("ban") or n_low.contains("interior")
 					):
+						# Cegah warna bodi terlalu gelap di layar HP
+						if sm.albedo_color.v < 0.25 and sm.metallic > 0.35:
+							sm.albedo_color = sm.albedo_color.lightened(0.18)
 						sm.clearcoat_enabled = true
 						sm.clearcoat = 1.0
-						sm.clearcoat_roughness = 0.06
-						if sm.metallic > 0.25 or n_low.contains("body") or n_low.contains("paint") or n_low.contains("car"):
-							sm.roughness = minf(sm.roughness, 0.22)
+						sm.clearcoat_roughness = 0.08
+						sm.roughness = minf(sm.roughness, 0.28)
 					mi.set_surface_override_material(s, sm)
 	for child in node.get_children():
 		_apply_clearcoat_recursive(child)
@@ -397,10 +466,8 @@ func _update_wheel_visuals(delta: float, forward_speed: float, target_steer_rad:
 
 	for sp in front_steer_pivots:
 		sp.rotation = Vector3(0.0, _steer_angle, 0.0)
-
 	for spin in front_spin_pivots:
 		spin.rotation = Vector3(-_wheel_spin_angle, 0.0, 0.0)
-
 	for spin in rear_spin_pivots:
 		spin.rotation = Vector3(-_wheel_spin_angle, 0.0, 0.0)
 
