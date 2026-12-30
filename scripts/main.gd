@@ -1,6 +1,6 @@
 extends Node3D
 ## Madura Street Racing - Main Scene Controller (Godot 4.3)
-## Menghubungkan Environment, CarController, HUD, dan mode Keluar/Masuk Mobil.
+## Menghubungkan Environment, CarController, HUD, Hujan Malam, dan mode Keluar/Masuk Mobil.
 
 const HUD_SCRIPT_PATH: String = "res://scripts/hud.gd"
 const BUILDER_SCRIPT_PATH: String = "res://scripts/suramadu_builder.gd"
@@ -17,6 +17,7 @@ var is_driving: bool = true
 var player_cam_pivot: Node3D = null
 var player_cam: Camera3D = null
 var btn_enter_car: Button = null
+var rain_particles: GPUParticles3D = null
 var walk_speed: float = 6.5
 
 
@@ -25,6 +26,7 @@ func _ready() -> void:
 	_find_or_create_car()
 	_find_or_create_hud()
 	_connect_hud_signals()
+	_setup_rain_fx()
 
 
 func _find_or_create_world() -> void:
@@ -83,10 +85,60 @@ func _find_or_create_hud() -> void:
 func _connect_hud_signals() -> void:
 	if hud == null:
 		return
+
 	if hud.has_signal("exit_requested") and not hud.is_connected("exit_requested", _on_exit_car_requested):
 		hud.connect("exit_requested", _on_exit_car_requested)
 	if hud.has_signal("menu_requested") and not hud.is_connected("menu_requested", _on_menu_requested):
 		hud.connect("menu_requested", _on_menu_requested)
+
+	# Fallback langsung cari Button "KELUAR" di dalam HUD & pastikan bisa diklik
+	for node in hud.find_children("*", "Button", true, false):
+		var btn: Button = node as Button
+		if btn == null:
+			continue
+		var label_txt: String = btn.text.to_upper().strip_edges()
+		var n_low: String = btn.name.to_lower()
+		if label_txt == "KELUAR" or "exit" in n_low or "keluar" in n_low:
+			btn.mouse_filter = Control.MOUSE_FILTER_STOP
+			btn.disabled = false
+			btn.z_index = 100
+			if not btn.pressed.is_connected(_on_exit_car_requested):
+				btn.pressed.connect(_on_exit_car_requested)
+		elif label_txt == "MENU" or "menu" in n_low:
+			btn.mouse_filter = Control.MOUSE_FILTER_STOP
+			btn.z_index = 100
+			if not btn.pressed.is_connected(_on_menu_requested):
+				btn.pressed.connect(_on_menu_requested)
+
+
+func _setup_rain_fx() -> void:
+	rain_particles = GPUParticles3D.new()
+	rain_particles.name = "NightRain"
+	rain_particles.amount = 1400
+	rain_particles.lifetime = 0.85
+	rain_particles.preprocess = 0.5
+	rain_particles.visibility_aabb = AABB(Vector3(-35, -15, -35), Vector3(70, 35, 70))
+
+	var pmat: ParticleProcessMaterial = ParticleProcessMaterial.new()
+	pmat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pmat.emission_box_extents = Vector3(26.0, 1.0, 26.0)
+	pmat.direction = Vector3(0.0, -1.0, 0.12)
+	pmat.spread = 3.0
+	pmat.initial_velocity_min = 24.0
+	pmat.initial_velocity_max = 30.0
+	pmat.gravity = Vector3(0.0, -12.0, 0.0)
+	rain_particles.process_material = pmat
+
+	var drop: BoxMesh = BoxMesh.new()
+	drop.size = Vector3(0.015, 0.72, 0.015)
+	var dmat: StandardMaterial3D = StandardMaterial3D.new()
+	dmat.albedo_color = Color(0.75, 0.85, 1.0, 0.34)
+	dmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	drop.material = dmat
+	rain_particles.draw_pass_1 = drop
+
+	add_child(rain_particles)
 
 
 func _find_existing_player() -> CharacterBody3D:
@@ -147,7 +199,6 @@ func _create_fallback_player() -> CharacterBody3D:
 func _setup_enter_button() -> void:
 	if btn_enter_car != null:
 		return
-	var layer: CanvasLayer = hud if hud != null else self as CanvasLayer
 	btn_enter_car = Button.new()
 	btn_enter_car.text = "MASUK MOBIL"
 	btn_enter_car.anchor_left = 1.0
@@ -160,6 +211,7 @@ func _setup_enter_button() -> void:
 	btn_enter_car.offset_bottom = 124.0
 	btn_enter_car.mouse_filter = Control.MOUSE_FILTER_STOP
 	btn_enter_car.focus_mode = Control.FOCUS_NONE
+	btn_enter_car.z_index = 100
 	btn_enter_car.visible = false
 	btn_enter_car.pressed.connect(_on_enter_car_requested)
 	if hud != null:
@@ -172,10 +224,7 @@ func _setup_enter_button() -> void:
 
 
 func _on_exit_car_requested() -> void:
-	if car == null:
-		return
-
-	if not is_driving:
+	if car == null or not is_driving:
 		return
 
 	is_driving = false
@@ -244,6 +293,11 @@ func _on_menu_requested() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	# Hujan malam selalu mengikuti target aktif
+	if rain_particles != null and car != null:
+		var target: Node3D = car if is_driving or player_on_foot == null else player_on_foot
+		rain_particles.global_position = target.global_position + Vector3(0.0, 14.0, 0.0)
+
 	# Gerakan jalan kaki sederhana saat pemain keluar dari mobil
 	if is_driving or player_on_foot == null or not player_on_foot.visible:
 		return
