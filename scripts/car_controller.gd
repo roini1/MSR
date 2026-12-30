@@ -2,7 +2,7 @@ extends CharacterBody3D
 ## Madura Street Racing - Vehicle Controller (Godot 4.3)
 ## Fixed: Front wheel wobble (AABB pivot), Rear wheel spin (Z-split), Clearcoat + Lights.
 
-const DEFAULT_CAR_MODEL_PATH: String = "res://assets/cars/porsche_911_930.glb"
+const DEFAULT_CAR_MODEL_PATH: String = "res://assets/cars/player_car.glb"
 
 @export var max_speed: float = 72.0         # ~259 km/h
 @export var reverse_speed: float = 18.0
