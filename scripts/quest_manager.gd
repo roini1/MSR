@@ -1,0 +1,62 @@
+extends Node3D
+
+signal quest_updated
+
+var cash_rp: int = 100000
+var main_quests: Array[Dictionary] = []
+var side_quests: Array[Dictionary] = []
+var checkpoint_markers: Dictionary = {} # quest_id -> Node3D
+
+func accept_quest(q: Dictionary) -> void:
+	var qid: String = str(q.get("id", ""))
+	if qid == "":
+		return
+	for ex in main_quests + side_quests:
+		if str(ex.get("id", "")) == qid:
+			return
+
+	var entry: Dictionary = q.duplicate()
+	entry["done"] = false
+	if str(q.get("type", "side")) == "main":
+		main_quests.append(entry)
+	else:
+		side_quests.append(entry)
+
+	_spawn_checkpoint(qid, q.get("target", Vector3.ZERO))
+	quest_updated.emit()
+
+func _spawn_checkpoint(qid: String, pos: Vector3) -> void:
+	var beam: MeshInstance3D = MeshInstance3D.new()
+	var cyl: CylinderMesh = CylinderMesh.new()
+	cyl.top_radius = 2.2
+	cyl.bottom_radius = 2.2
+	cyl.height = 18.0
+	beam.mesh = cyl
+
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.albedo_color = Color(0.25, 0.90, 0.45, 0.35)
+	mat.emission_enabled = true
+	mat.emission = Color(0.20, 0.95, 0.45)
+	mat.emission_energy_multiplier = 2.0
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	beam.material_override = mat
+	beam.position = pos + Vector3(0.0, 9.0, 0.0)
+	add_child(beam)
+	checkpoint_markers[qid] = beam
+
+func check_player_or_car_pos(world_pos: Vector3) -> void:
+	for arr in [main_quests, side_quests]:
+		for q in arr:
+			if bool(q.get("done", false)):
+				continue
+			var target: Vector3 = q.get("target", Vector3.ZERO)
+			if Vector2(world_pos.x, world_pos.z).distance_to(Vector2(target.x, target.z)) <= 12.0:
+				q["done"] = true
+				cash_rp += int(q.get("reward", 0))
+				var qid: String = str(q.get("id", ""))
+				if checkpoint_markers.has(qid):
+					var m: Node3D = checkpoint_markers[qid] as Node3D
+					if is_instance_valid(m):
+						m.queue_free()
+					checkpoint_markers.erase(qid)
+				quest_updated.emit()
