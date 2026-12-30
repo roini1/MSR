@@ -16,6 +16,9 @@ const HOUSE_1_PATH: String = "res://assets/env/house_1.glb"
 const HOUSE_2_PATH: String = "res://assets/env/house_2.glb"
 const PALM_PATH: String = "res://assets/env/palm_trees.glb"
 
+const NPC_SCRIPT_PATH: String = "res://scripts/npc_actor.gd"
+const QUEST_MANAGER_SCRIPT_PATH: String = "res://scripts/quest_manager.gd"
+
 # Dimensi Suramadu panjang: Surabaya (+200) -> Jembatan -> Madura (-3400)
 const TRACK_START_Z: float = 200.0
 const TRACK_LENGTH: float = 3600.0
@@ -41,12 +44,14 @@ var house_1_scene: PackedScene
 var house_2_scene: PackedScene
 var palm_scene: PackedScene
 
+var quest_manager: Node3D = null
 var finish_triggered: bool = false
 
 func _ready() -> void:
 	_setup_environment()
 	_setup_materials()
 	_preload_models()
+	_setup_quest_manager()
 
 	var mode: String = "suramadu"
 	if has_node("/root/GameState"):
@@ -58,6 +63,16 @@ func _ready() -> void:
 		_build_madura_sandbox()
 	else:
 		_build_suramadu_bridge()
+
+func _setup_quest_manager() -> void:
+	if not ResourceLoader.exists(QUEST_MANAGER_SCRIPT_PATH):
+		return
+	var qm_script: GDScript = load(QUEST_MANAGER_SCRIPT_PATH) as GDScript
+	if qm_script == null:
+		return
+	quest_manager = qm_script.new() as Node3D
+	quest_manager.name = "QuestManager"
+	add_child(quest_manager)
 
 func _setup_environment() -> void:
 	var world_env: WorldEnvironment = WorldEnvironment.new()
@@ -331,12 +346,9 @@ func _build_bridge_multimesh_details(z_start: float, z_end: float, road_width: f
 		add_child(mmi)
 
 func _spawn_island_approach(center_z: float, length_z: float, island_name: String, is_madura: bool) -> void:
-	# Daratan luas menyambung tepat di ujung dek jembatan (permukaan y = 0.0)
 	_make_box(Vector3(2800.0, 26.0, length_z), Vector3(0.0, -13.02, center_z), land_mat, true)
-	# Jalan penghubung utama
 	_make_box(Vector3(TRACK_WIDTH + 6.0, 0.16, length_z), Vector3(0.0, -0.06, center_z), asphalt_mat, true)
 
-	# Bangunan kota sederhana (siluet Surabaya / rumah Bangkalan Madura)
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 99 if is_madura else 42
 	var bldg_mat: StandardMaterial3D = concrete_mat.duplicate() as StandardMaterial3D
@@ -349,7 +361,6 @@ func _spawn_island_approach(center_z: float, length_z: float, island_name: Strin
 		var bw: float = rng.randf_range(14.0, 32.0)
 		_make_box(Vector3(bw, bh, bw), Vector3(bx, bh * 0.5, bz), bldg_mat, false)
 
-	# Pohon kelapa & rumah di sisi dekat jalan untuk Pulau Madura
 	if is_madura and palm_scene != null:
 		var z_p: float = center_z + length_z * 0.42
 		var idx: int = 0
@@ -419,14 +430,12 @@ func _build_suramadu_bridge() -> void:
 	var z_end: float = TRACK_START_Z - TRACK_LENGTH
 	var deck_center_z: float = TRACK_START_Z - TRACK_LENGTH * 0.5
 
-	# Laut Selat Madura sangat luas
 	var sea_mat: StandardMaterial3D = StandardMaterial3D.new()
 	sea_mat.albedo_color = Color(0.015, 0.045, 0.11)
 	sea_mat.roughness = 0.18
 	sea_mat.metallic = 0.65
 	_make_box(Vector3(9000.0, 1.0, 9000.0), Vector3(0.0, SEA_LEVEL_Y, deck_center_z), sea_mat, false)
 
-	# Dek aspal utama
 	_make_box(Vector3(TRACK_WIDTH, 0.4, TRACK_LENGTH), Vector3(0.0, -0.2, deck_center_z), asphalt_mat, true)
 	_make_box(Vector3(TRACK_WIDTH + 2.8, 1.4, TRACK_LENGTH), Vector3(0.0, -1.1, deck_center_z), concrete_mat, false)
 	_make_box(Vector3(0.24, 0.02, TRACK_LENGTH), Vector3(-TRACK_WIDTH * 0.5 + 0.75, 0.015, deck_center_z), yellow_line_mat, false)
@@ -452,7 +461,6 @@ func _build_suramadu_bridge() -> void:
 		z_lamp -= 68.0
 		lamp_idx += 1
 
-	# Pulau Surabaya (Selatan) & Pulau Madura (Utara) tersambung langsung!
 	_spawn_island_approach(TRACK_START_Z + 700.0, 1400.0, "SURABAYA", false)
 	_spawn_island_approach(z_end - 800.0, 1600.0, "PULAU MADURA", true)
 
@@ -509,12 +517,46 @@ func _spawn_scaled_model(scene: PackedScene, pos: Vector3, rot_y_deg: float, tar
 	else:
 		inst.position = pos
 
+func _spawn_sandbox_npcs() -> void:
+	if not ResourceLoader.exists(NPC_SCRIPT_PATH):
+		return
+	var npc_script: GDScript = load(NPC_SCRIPT_PATH) as GDScript
+	if npc_script == null:
+		return
+
+	# NPC Main Quest: Balapan
+	var npc_main: Node3D = npc_script.new() as Node3D
+	npc_main.position = Vector3(-12.0, 0.0, -25.0)
+	npc_main.set("npc_name", "Bang Raka")
+	npc_main.set("quest_id", "mq_balap_suramadu")
+	npc_main.set("quest_type", "main")
+	npc_main.set("quest_title", "Raja Jalanan Madura")
+	npc_main.set("quest_desc", "Kebut mobilmu sampai ujung simpang utara!")
+	npc_main.set("dialogue_text", "Berani buktiin mobilmu? Kebut sampai ujung simpang utara! Hadiah Rp150.000!")
+	npc_main.set("reward_rp", 150000)
+	npc_main.set("target_pos", Vector3(0.0, 0.0, -720.0))
+	npc_main.set("shirt_color", Color(0.92, 0.65, 0.12))
+	add_child(npc_main)
+
+	# NPC Side Quest: Antar barang
+	var npc_side: Node3D = npc_script.new() as Node3D
+	npc_side.position = Vector3(12.0, 0.0, -60.0)
+	npc_side.set("npc_name", "Cak Asep")
+	npc_side.set("quest_id", "sq_antar_paket")
+	npc_side.set("quest_type", "side")
+	npc_side.set("quest_title", "Antar sparepart ke Drift Plaza")
+	npc_side.set("quest_desc", "Antar paket ban & busi ke Drift Plaza.")
+	npc_side.set("dialogue_text", "Tolong antar paket ban & busi ini ke Drift Plaza ya, upahnya Rp45.000.")
+	npc_side.set("reward_rp", 45000)
+	npc_side.set("target_pos", Vector3(140.0, 0.0, -320.0))
+	npc_side.set("shirt_color", Color(0.18, 0.58, 0.88))
+	add_child(npc_side)
+
 func _build_madura_sandbox() -> void:
 	# Daratan Madura luas 2.4km x 2.4km
 	_make_box(Vector3(2400.0, 1.0, 2400.0), Vector3(0.0, -0.52, -250.0), land_mat, true)
 
 	var w: float = 16.0
-	# Jaringan jalan grid + loop keliling (bukan lurus saja!)
 	var z_roads: Array[float] = [100.0, -180.0, -460.0, -740.0]
 	var x_roads: Array[float] = [-280.0, 0.0, 280.0]
 
@@ -547,3 +589,6 @@ func _build_madura_sandbox() -> void:
 		_spawn_street_lamp(Vector3(10.0, 0.0, zl - 20.0), -1.0, false)
 		zl -= 65.0
 		li += 1
+
+	# Munculkan NPC Main Quest & Side Quest
+	_spawn_sandbox_npcs()
