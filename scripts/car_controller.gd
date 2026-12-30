@@ -311,89 +311,69 @@ func _setup_wheels_now() -> void:
 	front_wheel_pivots.clear()
 	wheel_spin_pivots.clear()
 
-	var candidates := _collect_wheel_nodes(car_model)
-	if candidates.size() < 4:
-		push_warning("[CAR] Hanya %d kandidat roda terdeteksi; model akan ditampilkan tanpa animasi pivot roda." % candidates.size())
+	# The Porsche GLB has four wheel ROOT nodes whose origins are already at
+	# the wheel hubs. Their exported rotations contain unwanted toe/camber
+	# offsets, so do not estimate a centroid or rotate the imported hierarchy.
+	# Create pivots from the authored wheel-root origins and align their axle
+	# to local X (the actual wheel meshes are circular in local Y/Z).
+	var wheel_specs: Array[Dictionary] = [
+		{"name": "Circle.037_2", "front": true},
+		{"name": "Circle.051_37", "front": true},
+		{"name": "Circle.038_1", "front": false},
+		{"name": "Circle.050_51", "front": false}
+	]
+
+	var wheel_nodes: Array[Node3D] = []
+	for spec in wheel_specs:
+		var wheel_node := car_model.find_child(str(spec["name"]), true, false) as Node3D
+		if wheel_node == null:
+			push_warning("[CAR] Porsche wheel node missing: " + str(spec["name"]))
+			wheels_ready = true
+			return
+		wheel_nodes.append(wheel_node)
+
+	# Validate all four wheel nodes before changing any of their hierarchy.
+	if wheel_nodes.size() != 4:
 		wheels_ready = true
 		return
 
-	var whole_bounds := _get_mesh_aabb_in_car_space(car_model)
-	if whole_bounds.size != Vector3.ZERO and (whole_bounds.position.y < -0.06 or whole_bounds.position.y > 0.14):
-		car_model.position.y -= whole_bounds.position.y
-
-	var wheel_data: Array[Dictionary] = []
-	var average_z := 0.0
-	for wheel_node in candidates:
-		var bounds := _get_mesh_aabb_in_car_space(wheel_node)
-		var hub := _get_exact_wheel_hub_local(wheel_node, bounds.get_center())
-		wheel_data.append({
-			"node": wheel_node,
-			"center": hub,
-			"bounds": bounds,
-			"volume": bounds.size.x * bounds.size.y * bounds.size.z
-		})
-		average_z += hub.z
-
-	average_z /= float(wheel_data.size())
-
-	var groups: Dictionary = {"FL": [], "FR": [], "RL": [], "RR": []}
-	for item in wheel_data:
-		var hub: Vector3 = item["center"]
-		var key := ("F" if hub.z < average_z else "R") + ("L" if hub.x < 0.0 else "R")
-		(groups[key] as Array).append(item)
-
-	var measured_radii: Array[float] = []
-	for key in ["FL", "FR", "RL", "RR"]:
-		var group: Array = groups[key]
-		if group.is_empty():
-			push_warning("[CAR] Wheel group kosong: " + key)
+	var measured_radius := 0.0
+	var radius_count := 0
+	for i in range(wheel_specs.size()):
+		var wheel_node: Node3D = wheel_nodes[i]
+		var original_parent := wheel_node.get_parent() as Node3D
+		if original_parent == null:
 			continue
 
-		# Average all wheel-part centers in this corner, rather than choosing
-		# one largest mesh whose center may be offset from the wheel hub.
-		var pivot_position := Vector3.ZERO
-		for item in group:
-			pivot_position += item["center"] as Vector3
-		pivot_position /= float(group.size())
-
-		var radius_total := 0.0
-		for item in group:
-			var bounds: AABB = item["bounds"]
-			radius_total += maxf(bounds.size.y, bounds.size.z) * 0.5
-		measured_radii.append(radius_total / float(group.size()))
+		var original_transform: Transform3D = wheel_node.transform
+		var preserved_scale: Vector3 = original_transform.basis.get_scale()
+		var wheel_bounds := _get_mesh_aabb_in_car_space(wheel_node)
+		if wheel_bounds.size != Vector3.ZERO:
+			measured_radius += maxf(wheel_bounds.size.y, wheel_bounds.size.z) * 0.5
+			radius_count += 1
 
 		var steering_pivot := Node3D.new()
-		steering_pivot.name = "Steer_" + key
-		steering_pivot.position = pivot_position
-		wheel_rig.add_child(steering_pivot)
+		steering_pivot.name = "Steer_" + str(spec["name"])
+		steering_pivot.transform = Transform3D(Basis.IDENTITY, original_transform.origin)
+		original_parent.add_child(steering_pivot)
 
 		var spin_pivot := Node3D.new()
-		spin_pivot.name = "Spin_" + key
+		spin_pivot.name = "Spin_" + str(spec["name"])
 		steering_pivot.add_child(spin_pivot)
 
-		for item in group:
-			var wheel_node: Node3D = item["node"]
-			if not is_instance_valid(wheel_node):
-				continue
-			var old_transform := _get_local_transform(wheel_node)
-			var old_parent := wheel_node.get_parent()
-			if old_parent != null:
-				old_parent.remove_child(wheel_node)
-			spin_pivot.add_child(wheel_node)
-			wheel_node.transform = Transform3D(Basis.IDENTITY, -pivot_position) * old_transform
+		original_parent.remove_child(wheel_node)
+		spin_pivot.add_child(wheel_node)
+		wheel_node.transform = Transform3D(Basis.IDENTITY.scaled(preserved_scale), Vector3.ZERO)
 
 		wheel_spin_pivots.append(spin_pivot)
-		if key.begins_with("F"):
+		if bool(spec["front"]):
 			front_wheel_pivots.append(steering_pivot)
 
-	if not measured_radii.is_empty():
-		var radius_sum := 0.0
-		for radius in measured_radii:
-			radius_sum += radius
-		wheel_radius = clampf(radius_sum / float(measured_radii.size()), 0.24, 0.60)
+	if radius_count > 0:
+		wheel_radius = clampf(measured_radius / float(radius_count), 0.28, 0.52)
 
 	wheels_ready = true
-
+	print("[CAR] Porsche wheel pivots initialized from GLB hub nodes; count=", wheel_spin_pivots.size())
 
 func _setup_effects() -> void:
 	_setup_underglow_and_lights()

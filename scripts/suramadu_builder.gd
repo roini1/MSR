@@ -159,7 +159,7 @@ func _setup_materials() -> void:
 		a_shader_mat.set_shader_parameter("normal_tex", load(ASPHALT_NOR) as Texture2D)
 		a_shader_mat.set_shader_parameter("uv_scale", 0.18)
 		# Pantulan dibuat lebih halus supaya aspal lembap, bukan seperti cermin.
-		a_shader_mat.set_shader_parameter("wetness", 0.24)
+		a_shader_mat.set_shader_parameter("wetness", 0.86)
 		asphalt_mat = a_shader_mat
 	else:
 		var a_fb: StandardMaterial3D = StandardMaterial3D.new()
@@ -172,8 +172,8 @@ func _setup_materials() -> void:
 			a_fb.normal_scale = 1.0
 		if ResourceLoader.exists(ASPHALT_ROUGH):
 			a_fb.roughness_texture = load(ASPHALT_ROUGH) as Texture2D
-		a_fb.roughness = 0.44
-		a_fb.metallic = 0.08
+		a_fb.roughness = 0.22
+		a_fb.metallic = 0.04
 		a_fb.uv1_triplanar = true
 		a_fb.uv1_world_triplanar = true
 		a_fb.uv1_scale = Vector3(0.18, 0.18, 0.18)
@@ -406,6 +406,55 @@ func _spawn_overhead_sign(z_pos: float, road_width: float, text_label: String, p
 	lbl.position = Vector3(0.0, 9.8, z_pos + 0.48)
 	add_child(lbl)
 
+
+func _build_bridge_guardrail_details(deck_center_z: float, z_start: float, z_end: float) -> void:
+	# Slim steel handrails and regularly spaced posts add scale and depth to
+	# the concrete parapets without introducing hundreds of separate bodies.
+	var rail_material: StandardMaterial3D = steel_mat.duplicate() as StandardMaterial3D
+	rail_material.albedo_color = Color(0.34, 0.38, 0.43)
+	rail_material.metallic = 0.82
+	rail_material.roughness = 0.28
+
+	var post_mesh: CylinderMesh = CylinderMesh.new()
+	post_mesh.top_radius = 0.035
+	post_mesh.bottom_radius = 0.055
+	post_mesh.height = 0.92
+	post_mesh.radial_segments = 8
+
+	var post_positions: Array[Vector3] = []
+	var z: float = z_start - 8.0
+	while z > z_end + 8.0:
+		post_positions.append(Vector3(0.0, 1.23, z))
+		z -= 12.0
+
+	for side in [-1.0, 1.0]:
+		var x: float = side * (TRACK_WIDTH * 0.5 + 0.55)
+		var rail: MeshInstance3D = MeshInstance3D.new()
+		var rail_mesh: CylinderMesh = CylinderMesh.new()
+		rail_mesh.top_radius = 0.065
+		rail_mesh.bottom_radius = 0.065
+		rail_mesh.height = TRACK_LENGTH
+		rail_mesh.radial_segments = 10
+		rail.mesh = rail_mesh
+		rail.material_override = rail_material
+		rail.position = Vector3(x, 1.55, deck_center_z)
+		rail.rotation_degrees.x = 90.0
+		add_child(rail)
+
+		var mm: MultiMesh = MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = post_mesh
+		mm.instance_count = post_positions.size()
+		for i in range(post_positions.size()):
+			var post_position: Vector3 = post_positions[i]
+			post_position.x = x
+			mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, post_position))
+		var posts: MultiMeshInstance3D = MultiMeshInstance3D.new()
+		posts.multimesh = mm
+		posts.material_override = rail_material
+		add_child(posts)
+
+
 func _build_suramadu_bridge() -> void:
 	var z_end: float = TRACK_START_Z - TRACK_LENGTH
 	var deck_center_z: float = TRACK_START_Z - TRACK_LENGTH * 0.5
@@ -429,6 +478,7 @@ func _build_suramadu_bridge() -> void:
 		var bx: float = side * (TRACK_WIDTH * 0.5 + 0.55)
 		_make_box(Vector3(1.1, 0.45, TRACK_LENGTH), Vector3(bx, 0.225, deck_center_z), concrete_mat, true)
 		_make_box(Vector3(0.65, 0.65, TRACK_LENGTH), Vector3(bx, 0.72, deck_center_z), concrete_mat, true)
+	_build_bridge_guardrail_details(deck_center_z, TRACK_START_Z, z_end)
 	_build_bridge_multimesh_details(TRACK_START_Z, z_end, TRACK_WIDTH)
 	for pz in PYLON_Z_LIST:
 		_spawn_suramadu_pylon(pz)
@@ -774,6 +824,105 @@ func _spawn_sandbox_grass() -> void:
 	add_child(grass_node)
 
 
+
+func _spawn_sandbox_rice_field(center: Vector2, dimensions: Vector2, seed_value: int) -> void:
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = seed_value
+
+	var water_mesh: PlaneMesh = PlaneMesh.new()
+	water_mesh.size = dimensions
+	var water_material: StandardMaterial3D = StandardMaterial3D.new()
+	water_material.albedo_color = Color(0.045, 0.095, 0.085)
+	water_material.roughness = 0.17
+	water_material.metallic = 0.08
+	water_material.metallic_specular = 0.92
+	var water: MeshInstance3D = MeshInstance3D.new()
+	water.name = "RicePaddyWater"
+	water.mesh = water_mesh
+	water.material_override = water_material
+	water.position = Vector3(center.x, -0.006, center.y)
+	add_child(water)
+
+	# Raised earthen berms around the flooded field.
+	var berm_material: StandardMaterial3D = land_mat.duplicate() as StandardMaterial3D
+	for side in [-1.0, 1.0]:
+		_make_box(Vector3(dimensions.x + 1.0, 0.13, 0.72), Vector3(center.x, 0.035, center.y + side * (dimensions.y * 0.5)), berm_material, false)
+		_make_box(Vector3(0.72, 0.13, dimensions.y), Vector3(center.x + side * (dimensions.x * 0.5), 0.035, center.y), berm_material, false)
+
+	# Dense low rice seedlings as one MultiMesh, not individual scene nodes.
+	var stalk: CylinderMesh = CylinderMesh.new()
+	stalk.top_radius = 0.012
+	stalk.bottom_radius = 0.026
+	stalk.height = 0.46
+	stalk.radial_segments = 4
+	var transforms: Array[Transform3D] = []
+	var colors: Array[Color] = []
+	var x: float = -dimensions.x * 0.43
+	while x <= dimensions.x * 0.43:
+		var z: float = -dimensions.y * 0.42
+		while z <= dimensions.y * 0.42:
+			if rng.randf() > 0.12:
+				var scale_y: float = rng.randf_range(0.68, 1.18)
+				var yaw: float = rng.randf_range(-0.18, 0.18)
+				var basis: Basis = Basis(Vector3.UP, yaw).scaled(Vector3(1.0, scale_y, 1.0))
+				transforms.append(Transform3D(basis, Vector3(center.x + x, 0.20, center.y + z)))
+				var tint: float = rng.randf_range(0.84, 1.14)
+				colors.append(Color(0.58 * tint, 0.78 * tint, 0.36 * tint))
+			z += 4.8
+		x += 4.8
+
+	if not transforms.is_empty():
+		var multi: MultiMesh = MultiMesh.new()
+		multi.transform_format = MultiMesh.TRANSFORM_3D
+		multi.use_colors = true
+		multi.mesh = stalk
+		multi.instance_count = transforms.size()
+		for i in range(transforms.size()):
+			multi.set_instance_transform(i, transforms[i])
+			multi.set_instance_color(i, colors[i])
+		var crop_material: StandardMaterial3D = StandardMaterial3D.new()
+		crop_material.albedo_color = Color(0.55, 0.75, 0.32)
+		crop_material.roughness = 0.94
+		crop_material.vertex_color_use_as_albedo = true
+		var crop: MultiMeshInstance3D = MultiMeshInstance3D.new()
+		crop.name = "RiceSeedlings"
+		crop.multimesh = multi
+		crop.material_override = crop_material
+		add_child(crop)
+
+
+func _build_sandbox_realism_details() -> void:
+	# Raised pedestrian shoulders, concrete curbs and drainage grooves.
+	var sidewalk_material: StandardMaterial3D = concrete_mat.duplicate() as StandardMaterial3D
+	sidewalk_material.albedo_color = Color(0.36, 0.38, 0.39)
+	sidewalk_material.roughness = 0.91
+	var gutter_material: StandardMaterial3D = StandardMaterial3D.new()
+	gutter_material.albedo_color = Color(0.045, 0.055, 0.06)
+	gutter_material.roughness = 0.88
+
+	for road_x in [-280.0, 0.0, 280.0]:
+		for side in [-1.0, 1.0]:
+			_make_box(Vector3(2.2, 0.12, 860.0), Vector3(road_x + side * 9.35, 0.035, -320.0), sidewalk_material, false)
+			_make_box(Vector3(0.22, 0.20, 860.0), Vector3(road_x + side * 8.12, 0.08, -320.0), concrete_mat, false)
+			_make_box(Vector3(0.16, 0.025, 860.0), Vector3(road_x + side * 10.42, 0.102, -320.0), gutter_material, false)
+
+	for road_z in [100.0, -180.0, -460.0, -740.0]:
+		for side in [-1.0, 1.0]:
+			_make_box(Vector3(580.0, 0.12, 2.2), Vector3(0.0, 0.035, road_z + side * 9.35), sidewalk_material, false)
+			_make_box(Vector3(580.0, 0.20, 0.22), Vector3(0.0, 0.08, road_z + side * 8.12), concrete_mat, false)
+			_make_box(Vector3(580.0, 0.025, 0.16), Vector3(0.0, 0.102, road_z + side * 10.42), gutter_material, false)
+
+	# Rural Madura paddy plots make the open sandbox blocks read as landscape,
+	# instead of a flat green plane filled with repeated bushes only.
+	var plots: Array[Vector2] = [
+		Vector2(-140.0, 40.0), Vector2(140.0, 40.0),
+		Vector2(-140.0, -320.0), Vector2(140.0, -320.0),
+		Vector2(-140.0, -600.0), Vector2(140.0, -600.0)
+	]
+	for i in range(plots.size()):
+		_spawn_sandbox_rice_field(plots[i], Vector2(142.0, 104.0), 7300 + i * 19)
+
+
 func _build_madura_sandbox() -> void:
 	_make_box(Vector3(2400.0, 1.0, 2400.0), Vector3(0.0, -0.52, -250.0), land_mat, true)
 	var w: float = 16.0
@@ -783,6 +932,7 @@ func _build_madura_sandbox() -> void:
 		_make_box(Vector3(580.0, 0.12, w), Vector3(0.0, -0.035, zr), asphalt_mat, true)
 	_make_box(Vector3(110.0, 0.10, 110.0), Vector3(140.0, -0.045, -320.0), asphalt_mat, true)
 	_build_sandbox_road_details()
+	_build_sandbox_realism_details()
 
 	var indo_colors: Array[Color] = [
 		Color(0.88, 0.83, 0.72),
@@ -805,7 +955,7 @@ func _build_madura_sandbox() -> void:
 				else:
 					_spawn_custom_indo_house(Vector3(hx, 0.0, z_row), rot_y, indo_colors[idx % indo_colors.size()])
 
-				var tree_x: float = side * house_rng.randf_range(17.5, 22.0)
+				var tree_x := side * house_rng.randf_range(17.5, 22.0)
 				if palm_scene != null and idx % 3 == 0:
 					_spawn_fitted_environment_model(palm_scene, Vector3(tree_x, 0.0, z_row - 11.0), house_rng.randf_range(0.0, 360.0), 6.0, 9.5)
 				else:
