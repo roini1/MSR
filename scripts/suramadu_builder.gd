@@ -563,9 +563,10 @@ func _populate_dense_foliage() -> void:
 			var jz: float = z + rng.randf_range(-8.0, 8.0)
 			if not _is_on_sandbox_road(jx, jz):
 				var roll: float = rng.randf()
-				if roll < 0.65:
-					var bs: float = rng.randf_range(0.75, 1.65)
-					bush_xfs.append(Transform3D(Basis.IDENTITY.scaled(Vector3(bs * 1.25, bs * 0.65, bs * 1.25)), Vector3(jx, bs * 0.25, jz)))
+				if roll < 0.58:
+					# Semak dibuat lebih rendah dan kecil agar tidak tampak seperti bola besar.
+					var bs: float = rng.randf_range(0.48, 1.05)
+					bush_xfs.append(Transform3D(Basis.IDENTITY.scaled(Vector3(bs * 1.35, bs * 0.72, bs * 1.15)), Vector3(jx, bs * 0.20, jz)))
 				if placed_trees < 140 and roll > 0.66:
 					if roll > 0.84:
 						_spawn_procedural_coconut(Vector3(jx, 0.0, jz), rng.randf_range(0.85, 1.22))
@@ -578,8 +579,10 @@ func _populate_dense_foliage() -> void:
 		var mm: MultiMesh = MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		var sph: SphereMesh = SphereMesh.new()
-		sph.radius = 1.15
-		sph.height = 1.65
+		sph.radius = 0.72
+		sph.height = 1.12
+		sph.radial_segments = 9
+		sph.rings = 5
 		mm.mesh = sph
 		mm.instance_count = bush_xfs.size()
 		for i in range(bush_xfs.size()):
@@ -672,6 +675,105 @@ func _build_sandbox_road_details() -> void:
 		add_child(dash_node)
 
 
+
+func _collect_environment_mesh_bounds(node: Node, parent_transform: Transform3D, result: Array) -> void:
+	var current_transform := parent_transform
+	if node is Node3D:
+		current_transform = parent_transform * (node as Node3D).transform
+
+	if node is MeshInstance3D:
+		var mesh_instance := node as MeshInstance3D
+		if mesh_instance.mesh != null:
+			var mesh_bounds: AABB = mesh_instance.mesh.get_aabb() * current_transform
+			if not bool(result[1]):
+				result[0] = mesh_bounds
+				result[1] = true
+			else:
+				var previous_bounds: AABB = result[0]
+				result[0] = previous_bounds.merge(mesh_bounds)
+
+	for child in node.get_children():
+		_collect_environment_mesh_bounds(child, current_transform, result)
+
+
+func _spawn_fitted_environment_model(scene: PackedScene, world_position: Vector3, yaw_degrees: float, target_width: float, target_height: float) -> Node3D:
+	if scene == null:
+		return null
+
+	var instance := scene.instantiate() as Node3D
+	if instance == null:
+		return null
+
+	var bounds_result: Array = [AABB(), false]
+	_collect_environment_mesh_bounds(instance, Transform3D.IDENTITY, bounds_result)
+
+	if bool(bounds_result[1]):
+		var bounds: AABB = bounds_result[0]
+		var horizontal_size := maxf(bounds.size.x, bounds.size.z)
+		if horizontal_size > 0.001 and bounds.size.y > 0.001:
+			var scale_factor := minf(target_width / horizontal_size, target_height / bounds.size.y)
+			instance.scale = Vector3.ONE * scale_factor
+			var center_x := bounds.position.x + bounds.size.x * 0.5
+			var center_z := bounds.position.z + bounds.size.z * 0.5
+			instance.position = world_position - Vector3(center_x * scale_factor, bounds.position.y * scale_factor, center_z * scale_factor)
+		else:
+			instance.position = world_position
+	else:
+		instance.position = world_position
+
+	instance.rotation_degrees.y = yaw_degrees
+	add_child(instance)
+	return instance
+
+
+func _spawn_sandbox_grass() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3407
+
+	var grass_mesh := CylinderMesh.new()
+	grass_mesh.top_radius = 0.006
+	grass_mesh.bottom_radius = 0.028
+	grass_mesh.height = 0.48
+	grass_mesh.radial_segments = 3
+	grass_mesh.rings = 1
+
+	var grass_material := StandardMaterial3D.new()
+	grass_material.albedo_color = Color(0.25, 0.38, 0.15)
+	grass_material.roughness = 0.98
+	grass_material.vertex_color_use_as_albedo = true
+
+	var transforms: Array[Transform3D] = []
+	var instance_colors: Array[Color] = []
+	var attempts := 0
+	while transforms.size() < 1350 and attempts < 4200:
+		attempts += 1
+		var x := rng.randf_range(-460.0, 460.0)
+		var z := rng.randf_range(-835.0, 175.0)
+		if _is_on_sandbox_road(x, z):
+			continue
+		var blade_height := rng.randf_range(0.55, 1.35)
+		var yaw := rng.randf_range(0.0, TAU)
+		var basis := Basis(Vector3.UP, yaw).scaled(Vector3(1.0, blade_height, 1.0))
+		transforms.append(Transform3D(basis, Vector3(x, blade_height * 0.22, z)))
+		var tint := rng.randf_range(0.82, 1.12)
+		instance_colors.append(Color(tint * 0.88, tint, tint * 0.76, 1.0))
+
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.use_colors = true
+	multimesh.mesh = grass_mesh
+	multimesh.instance_count = transforms.size()
+	for i in range(transforms.size()):
+		multimesh.set_instance_transform(i, transforms[i])
+		multimesh.set_instance_color(i, instance_colors[i])
+
+	var grass_node := MultiMeshInstance3D.new()
+	grass_node.name = "SandboxGrassBlades"
+	grass_node.multimesh = multimesh
+	grass_node.material_override = grass_material
+	add_child(grass_node)
+
+
 func _build_madura_sandbox() -> void:
 	_make_box(Vector3(2400.0, 1.0, 2400.0), Vector3(0.0, -0.52, -250.0), land_mat, true)
 	var w: float = 16.0
@@ -690,15 +792,27 @@ func _build_madura_sandbox() -> void:
 	]
 	var idx: int = 0
 	var z_row: float = 65.0
+	var house_rng := RandomNumberGenerator.new()
+	house_rng.seed = 90210
 	while z_row >= -705.0:
 		if absf(z_row - (-180.0)) > 24.0 and absf(z_row - (-460.0)) > 24.0:
 			for side in [-1.0, 1.0]:
-				var hx: float = side * 24.0
+				var hx: float = side * house_rng.randf_range(27.0, 34.0)
 				var rot_y: float = 90.0 if side < 0.0 else -90.0
-				_spawn_custom_indo_house(Vector3(hx, 0.0, z_row), rot_y, indo_colors[idx % indo_colors.size()])
-				_spawn_banana_tree(Vector3(side * 14.5, 0.0, z_row - 10.0), 1.05)
+				var chosen_house: PackedScene = house_1_scene if idx % 2 == 0 else house_2_scene
+				if chosen_house != null:
+					_spawn_fitted_environment_model(chosen_house, Vector3(hx, 0.0, z_row), rot_y, 12.0, 8.2)
+				else:
+					_spawn_custom_indo_house(Vector3(hx, 0.0, z_row), rot_y, indo_colors[idx % indo_colors.size()])
+
+				var tree_x := side * house_rng.randf_range(17.5, 22.0)
+				if palm_scene != null and idx % 3 == 0:
+					_spawn_fitted_environment_model(palm_scene, Vector3(tree_x, 0.0, z_row - 11.0), house_rng.randf_range(0.0, 360.0), 6.0, 9.5)
+				else:
+					_spawn_banana_tree(Vector3(tree_x, 0.0, z_row - 11.0), house_rng.randf_range(0.85, 1.15))
 				idx += 1
-		z_row -= 36.0
+		z_row -= house_rng.randf_range(39.0, 47.0)
+	_spawn_sandbox_grass()
 	_populate_dense_foliage()
 	var zl: float = 80.0
 	var li: int = 0

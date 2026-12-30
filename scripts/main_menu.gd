@@ -1,258 +1,435 @@
 extends Control
-## Madura Street Racing - Main Menu (Desain Modern Malam + Suramadu)
+## Madura Street Racing - Main Menu
+## Uses the full-screen Suramadu/Porsche illustration as the background.
+## Transparent hit areas make the illustrated PLAY / GARAGE / SETTINGS / EXIT buttons functional.
 
-const MENU_BG_PATHS: Array[String] = [
-	"res://assets/ui/main_menu_bg.png",
-	"res://assets/ui/main_menu_bg.jpg",
-	"res://assets/main_menu_bg.png"
-]
-const LOADING_SCENE_PATH: String = "res://scenes/loading_screen.tscn"
+const MENU_ART_PATH := "res://assets/ui/main_menu_bg.png"
+const LOADING_SCENE_PATH := "res://scenes/loading_screen.tscn"
+const GAME_SCENE_PATH := "res://scenes/main.tscn"
+const ART_SIZE := Vector2(1672.0, 941.0)
 
-var selected_mode: String = "sandbox"
-var mode_btn_suramadu: Button
-var mode_btn_sandbox: Button
+var selected_mode: String = "suramadu"
+
+var background_rect: TextureRect
+var mode_label: Label
+var mode_suramadu_btn: Button
+var mode_sandbox_btn: Button
+var garage_panel: PanelContainer
 var settings_panel: PanelContainer
 
-func _ready() -> void:
-	_build_background()
-	_build_header_and_title()
-	_build_menu_buttons()
-	_build_footer()
-	_build_settings_popup()
+var garage_car_label: Label
+var garage_index_label: Label
+var engine_bar: ProgressBar
+var handling_bar: ProgressBar
+var nitro_bar: ProgressBar
+var engine_btn: Button
+var handling_btn: Button
+var nitro_btn: Button
 
-func _make_slanted_style(bg_col: Color, border_col: Color, skew_val: float = 0.22) -> StyleBoxFlat:
-	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = bg_col
-	sb.border_color = border_col
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(6)
-	sb.skew = Vector2(-skew_val, 0.0)
-	sb.content_margin_left = 26
-	sb.content_margin_right = 20
-	sb.content_margin_top = 10
-	sb.content_margin_bottom = 10
-	return sb
+var play_hotspot: Button
+var garage_hotspot: Button
+var settings_hotspot: Button
+var exit_hotspot: Button
+
+
+func _ready() -> void:
+	if get_node_or_null("/root/GameState") != null:
+		selected_mode = str(GameState.selected_mode)
+	_build_background()
+	_build_hotspots()
+	_build_mode_selector()
+	_build_garage_panel()
+	_build_settings_panel()
+	_layout_hotspots()
+	resized.connect(_layout_hotspots)
+	_refresh_ui()
+
+
+func _make_panel_style(bg: Color, border: Color, radius: int = 16) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = bg
+	style.border_color = border
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(radius)
+	style.content_margin_left = 18
+	style.content_margin_right = 18
+	style.content_margin_top = 14
+	style.content_margin_bottom = 14
+	return style
+
+
+func _make_label(value: String, font_size: int, color: Color = Color.WHITE) -> Label:
+	var label := Label.new()
+	label.text = value
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return label
+
 
 func _build_background() -> void:
-	var bg_rect: ColorRect = ColorRect.new()
-	bg_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg_rect.color = Color(0.03, 0.05, 0.09, 1.0)
-	add_child(bg_rect)
+	var fallback := ColorRect.new()
+	fallback.color = Color(0.018, 0.026, 0.045, 1.0)
+	fallback.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fallback.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(fallback)
 
-	# Muat gambar background menu jika pengguna menaruh res://assets/ui/main_menu_bg.png
-	for p in MENU_BG_PATHS:
-		if ResourceLoader.exists(p):
-			var tex_rect: TextureRect = TextureRect.new()
-			tex_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-			tex_rect.texture = load(p) as Texture2D
-			tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-			add_child(tex_rect)
-			break
-
-	# Vignette gelap di sisi kiri agar tombol & logo terbaca jelas
-	var grad: Gradient = Gradient.new()
-	grad.set_color(0, Color(0.02, 0.03, 0.06, 0.85))
-	grad.set_color(1, Color(0.02, 0.03, 0.06, 0.12))
-	var gtex: GradientTexture2D = GradientTexture2D.new()
-	gtex.gradient = grad
-	gtex.fill_from = Vector2(0.0, 0.5)
-	gtex.fill_to = Vector2(0.65, 0.5)
-	var overlay: TextureRect = TextureRect.new()
-	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	overlay.texture = gtex
-	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(overlay)
-
-func _build_header_and_title() -> void:
-	# Tagline kanan atas: "Madura Never Stops"
-	var motto: Label = Label.new()
-	motto.text = "Madura\nNever Stops"
-	motto.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	motto.offset_left = -210.0
-	motto.offset_right = -36.0
-	motto.offset_top = 26.0
-	motto.offset_bottom = 86.0
-	motto.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	motto.add_theme_font_size_override("font_size", 20)
-	motto.add_theme_color_override("font_color", Color(0.96, 0.96, 0.98))
-	add_child(motto)
-
-	var motto_line: ColorRect = ColorRect.new()
-	motto_line.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	motto_line.offset_left = -165.0
-	motto_line.offset_right = -36.0
-	motto_line.offset_top = 86.0
-	motto_line.offset_bottom = 89.0
-	motto_line.color = Color(0.92, 0.14, 0.16, 1.0)
-	add_child(motto_line)
-
-	# Blok Judul Utama Kiri Atas
-	var title_box: VBoxContainer = VBoxContainer.new()
-	title_box.position = Vector2(58, 52)
-	title_box.add_theme_constant_override("separation", -8)
-	add_child(title_box)
-
-	var t1: Label = Label.new()
-	t1.text = "MADURA"
-	t1.add_theme_font_size_override("font_size", 68)
-	t1.add_theme_color_override("font_color", Color(0.97, 0.97, 0.99))
-	t1.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.65))
-	t1.add_theme_constant_override("shadow_offset_x", 4)
-	t1.add_theme_constant_override("shadow_offset_y", 4)
-	title_box.add_child(t1)
-
-	var row2: HBoxContainer = HBoxContainer.new()
-	row2.add_theme_constant_override("separation", 12)
-	title_box.add_child(row2)
-
-	var t2: Label = Label.new()
-	t2.text = "STREET"
-	t2.add_theme_font_size_override("font_size", 46)
-	t2.add_theme_color_override("font_color", Color(0.90, 0.92, 0.95))
-	row2.add_child(t2)
-
-	var t3: Label = Label.new()
-	t3.text = "RACING"
-	t3.add_theme_font_size_override("font_size", 46)
-	t3.add_theme_color_override("font_color", Color(0.95, 0.14, 0.16))
-	row2.add_child(t3)
-
-	var sub: Label = Label.new()
-	sub.text = "—  DRIVE YOUR OWN STORY  —"
-	sub.add_theme_font_size_override("font_size", 14)
-	sub.add_theme_color_override("font_color", Color(0.84, 0.86, 0.90))
-	title_box.add_child(sub)
-
-func _create_menu_button(label_text: String, is_primary: bool) -> Button:
-	var btn: Button = Button.new()
-	btn.text = label_text
-	btn.custom_minimum_size = Vector2(270, 56)
-	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	btn.add_theme_font_size_override("font_size", 22)
-	btn.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0))
-
-	if is_primary:
-		btn.add_theme_stylebox_override("normal", _make_slanted_style(Color(0.76, 0.06, 0.09, 0.95), Color(1.0, 0.28, 0.28, 1.0)))
-		btn.add_theme_stylebox_override("hover", _make_slanted_style(Color(0.90, 0.10, 0.12, 1.0), Color(1.0, 0.45, 0.45, 1.0)))
-		btn.add_theme_stylebox_override("pressed", _make_slanted_style(Color(0.55, 0.04, 0.06, 1.0), Color(1.0, 0.20, 0.20, 1.0)))
+	if ResourceLoader.exists(MENU_ART_PATH):
+		background_rect = TextureRect.new()
+		background_rect.texture = load(MENU_ART_PATH) as Texture2D
+		background_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		background_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		background_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		background_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(background_rect)
 	else:
-		btn.add_theme_stylebox_override("normal", _make_slanted_style(Color(0.06, 0.07, 0.10, 0.82), Color(0.28, 0.30, 0.36, 0.65)))
-		btn.add_theme_stylebox_override("hover", _make_slanted_style(Color(0.14, 0.16, 0.22, 0.92), Color(0.90, 0.22, 0.24, 0.90)))
-		btn.add_theme_stylebox_override("pressed", _make_slanted_style(Color(0.10, 0.11, 0.14, 0.95), Color(0.90, 0.16, 0.18, 1.0)))
-	return btn
+		_build_fallback_branding()
 
-func _build_menu_buttons() -> void:
-	var btn_box: VBoxContainer = VBoxContainer.new()
-	btn_box.position = Vector2(68, 252)
-	btn_box.add_theme_constant_override("separation", 12)
-	add_child(btn_box)
 
-	# Tombol PLAY (merah menyala sesuai mockup)
-	var btn_play: Button = _create_menu_button("▶   PLAY", true)
-	btn_play.pressed.connect(_on_play_pressed)
-	btn_box.add_child(btn_play)
+func _build_fallback_branding() -> void:
+	var title := _make_label("MADURA", 58, Color(0.96, 0.97, 1.0))
+	title.position = Vector2(48, 38)
+	add_child(title)
 
-	# Tombol GARAGE
-	var btn_garage: Button = _create_menu_button("⌂   GARAGE", false)
-	btn_garage.pressed.connect(_on_garage_pressed)
-	btn_box.add_child(btn_garage)
+	var subtitle := _make_label("STREET RACING", 34, Color(0.94, 0.16, 0.19))
+	subtitle.position = Vector2(52, 102)
+	add_child(subtitle)
 
-	# Tombol SETTINGS
-	var btn_settings: Button = _create_menu_button("⚙   SETTINGS", false)
-	btn_settings.pressed.connect(_on_settings_pressed)
-	btn_box.add_child(btn_settings)
+	var tagline := _make_label("DRIVE YOUR OWN STORY", 14, Color(0.78, 0.83, 0.91))
+	tagline.position = Vector2(56, 154)
+	add_child(tagline)
 
-	# Tombol EXIT
-	var btn_exit: Button = _create_menu_button("↪   EXIT", false)
-	btn_exit.pressed.connect(_on_exit_pressed)
-	btn_box.add_child(btn_exit)
 
-	# Pemilih Mode (kecil rapi di bawah tombol)
-	var mode_row: HBoxContainer = HBoxContainer.new()
-	mode_row.add_theme_constant_override("separation", 10)
-	btn_box.add_child(mode_row)
+func _make_hotspot(tooltip: String, callback: Callable) -> Button:
+	var button := Button.new()
+	button.text = ""
+	button.tooltip_text = tooltip
+	button.focus_mode = Control.FOCUS_NONE
+	button.mouse_filter = Control.MOUSE_FILTER_STOP
+	button.add_theme_stylebox_override("normal", _transparent_style(Color(0.0, 0.0, 0.0, 0.0)))
+	button.add_theme_stylebox_override("hover", _transparent_style(Color(0.92, 0.08, 0.12, 0.20)))
+	button.add_theme_stylebox_override("pressed", _transparent_style(Color(0.92, 0.08, 0.12, 0.32)))
+	button.pressed.connect(callback)
+	add_child(button)
+	return button
 
-	mode_btn_sandbox = Button.new()
-	mode_btn_sandbox.text = "SANDBOX"
-	mode_btn_sandbox.custom_minimum_size = Vector2(128, 34)
-	mode_btn_sandbox.pressed.connect(func(): _select_mode("sandbox"))
-	mode_row.add_child(mode_btn_sandbox)
 
-	mode_btn_suramadu = Button.new()
-	mode_btn_suramadu.text = "SURAMADU"
-	mode_btn_suramadu.custom_minimum_size = Vector2(128, 34)
-	mode_btn_suramadu.pressed.connect(func(): _select_mode("suramadu"))
-	mode_row.add_child(mode_btn_suramadu)
+func _transparent_style(color: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = color
+	style.border_color = Color(1.0, 0.15, 0.17, 0.0)
+	style.set_border_width_all(0)
+	style.set_corner_radius_all(10)
+	return style
 
-	_select_mode("sandbox")
+
+func _build_hotspots() -> void:
+	# The positions are measured against the supplied 1672x941 menu illustration.
+	play_hotspot = _make_hotspot("PLAY", _on_play_pressed)
+	garage_hotspot = _make_hotspot("GARAGE", _on_garage_pressed)
+	settings_hotspot = _make_hotspot("SETTINGS", _on_settings_pressed)
+	exit_hotspot = _make_hotspot("EXIT", _on_exit_pressed)
+
+
+func _layout_hotspots() -> void:
+	if not is_instance_valid(play_hotspot):
+		return
+
+	var view_size := size
+	if view_size.x <= 0.0 or view_size.y <= 0.0:
+		return
+
+	# Match TextureRect KEEP_ASPECT_COVERED so the transparent click areas stay
+	# exactly above the labels in the illustration on both 16:9 and ultrawide screens.
+	var scale_factor := maxf(view_size.x / ART_SIZE.x, view_size.y / ART_SIZE.y)
+	var rendered_size := ART_SIZE * scale_factor
+	var crop := (rendered_size - view_size) * 0.5
+
+	_set_image_rect(play_hotspot, Rect2(82.0, 405.0, 378.0, 80.0), scale_factor, crop, view_size)
+	_set_image_rect(garage_hotspot, Rect2(72.0, 491.0, 366.0, 72.0), scale_factor, crop, view_size)
+	_set_image_rect(settings_hotspot, Rect2(65.0, 564.0, 354.0, 70.0), scale_factor, crop, view_size)
+	_set_image_rect(exit_hotspot, Rect2(62.0, 637.0, 352.0, 72.0), scale_factor, crop, view_size)
+
+
+func _set_image_rect(control: Control, image_rect: Rect2, factor: float, crop: Vector2, view_size: Vector2) -> void:
+	var top_left := (image_rect.position * factor - crop) / view_size
+	var bottom_right := ((image_rect.position + image_rect.size) * factor - crop) / view_size
+	control.anchor_left = clampf(top_left.x, 0.0, 1.0)
+	control.anchor_top = clampf(top_left.y, 0.0, 1.0)
+	control.anchor_right = clampf(bottom_right.x, 0.0, 1.0)
+	control.anchor_bottom = clampf(bottom_right.y, 0.0, 1.0)
+	control.offset_left = 0.0
+	control.offset_top = 0.0
+	control.offset_right = 0.0
+	control.offset_bottom = 0.0
+
+
+func _build_mode_selector() -> void:
+	var mode_box := PanelContainer.new()
+	mode_box.anchor_left = 0.76
+	mode_box.anchor_top = 0.16
+	mode_box.anchor_right = 0.98
+	mode_box.anchor_bottom = 0.25
+	mode_box.add_theme_stylebox_override(
+		"panel",
+		_make_panel_style(Color(0.015, 0.025, 0.045, 0.78), Color(0.45, 0.54, 0.68, 0.60), 12)
+	)
+	add_child(mode_box)
+
+	var row := VBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	mode_box.add_child(row)
+
+	mode_label = _make_label("SELECT MODE", 9, Color(0.70, 0.78, 0.89))
+	row.add_child(mode_label)
+
+	var buttons := HBoxContainer.new()
+	buttons.add_theme_constant_override("separation", 6)
+	row.add_child(buttons)
+
+	mode_suramadu_btn = Button.new()
+	mode_suramadu_btn.text = "SURAMADU"
+	mode_suramadu_btn.custom_minimum_size = Vector2(100, 30)
+	mode_suramadu_btn.pressed.connect(func(): _select_mode("suramadu"))
+	buttons.add_child(mode_suramadu_btn)
+
+	mode_sandbox_btn = Button.new()
+	mode_sandbox_btn.text = "SANDBOX"
+	mode_sandbox_btn.custom_minimum_size = Vector2(92, 30)
+	mode_sandbox_btn.pressed.connect(func(): _select_mode("sandbox"))
+	buttons.add_child(mode_sandbox_btn)
+
+
+func _style_mode_button(button: Button, active: bool) -> void:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.82, 0.07, 0.10, 0.92) if active else Color(0.05, 0.08, 0.13, 0.86)
+	style.border_color = Color(1.0, 0.30, 0.32, 0.9) if active else Color(0.35, 0.43, 0.55, 0.75)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(8)
+	button.add_theme_stylebox_override("normal", style)
+	button.add_theme_color_override("font_color", Color.WHITE)
+	button.add_theme_font_size_override("font_size", 10)
+
 
 func _select_mode(mode: String) -> void:
 	selected_mode = mode
-	if has_node("/root/GameState"):
-		get_node("/root/GameState").set("selected_mode", mode)
-	var active_col: Color = Color(0.95, 0.22, 0.22)
-	var inactive_col: Color = Color(0.75, 0.78, 0.84)
-	mode_btn_sandbox.add_theme_color_override("font_color", active_col if mode == "sandbox" else inactive_col)
-	mode_btn_suramadu.add_theme_color_override("font_color", active_col if mode == "suramadu" else inactive_col)
+	if get_node_or_null("/root/GameState") != null:
+		GameState.selected_mode = mode
+	_refresh_ui()
 
-func _build_footer() -> void:
-	var footer: Label = Label.new()
-	footer.text = "SURAMADU BRIDGE\nMADURA - INDONESIA"
-	footer.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	footer.offset_left = 48.0
-	footer.offset_top = -62.0
-	footer.offset_right = 320.0
-	footer.offset_bottom = -16.0
-	footer.add_theme_font_size_override("font_size", 12)
-	footer.add_theme_color_override("font_color", Color(0.75, 0.78, 0.84, 0.9))
-	add_child(footer)
 
-func _build_settings_popup() -> void:
+func _build_garage_panel() -> void:
+	garage_panel = PanelContainer.new()
+	garage_panel.visible = false
+	garage_panel.z_index = 30
+	garage_panel.anchor_left = 0.5
+	garage_panel.anchor_top = 0.5
+	garage_panel.anchor_right = 0.5
+	garage_panel.anchor_bottom = 0.5
+	garage_panel.offset_left = -245
+	garage_panel.offset_top = -205
+	garage_panel.offset_right = 245
+	garage_panel.offset_bottom = 205
+	garage_panel.add_theme_stylebox_override(
+		"panel",
+		_make_panel_style(Color(0.025, 0.04, 0.065, 0.98), Color(0.90, 0.18, 0.20, 0.90), 18)
+	)
+	add_child(garage_panel)
+
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 10)
+	garage_panel.add_child(column)
+
+	var heading := HBoxContainer.new()
+	column.add_child(heading)
+
+	var title := _make_label("GARAGE  /  PERFORMANCE", 18, Color(1.0, 0.77, 0.28))
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heading.add_child(title)
+
+	var close := Button.new()
+	close.text = "CLOSE"
+	close.pressed.connect(func(): garage_panel.hide())
+	heading.add_child(close)
+
+	garage_car_label = _make_label("PORSCHE 911 (930)", 18)
+	garage_car_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(garage_car_label)
+
+	garage_index_label = _make_label("CAR 1 / 1", 10, Color(0.65, 0.74, 0.86))
+	garage_index_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(garage_index_label)
+
+	var selector := HBoxContainer.new()
+	selector.alignment = BoxContainer.ALIGNMENT_CENTER
+	column.add_child(selector)
+
+	var previous := Button.new()
+	previous.text = "◀"
+	previous.custom_minimum_size = Vector2(54, 38)
+	previous.pressed.connect(func(): _change_car(-1))
+	selector.add_child(previous)
+
+	var next := Button.new()
+	next.text = "▶"
+	next.custom_minimum_size = Vector2(54, 38)
+	next.pressed.connect(func(): _change_car(1))
+	selector.add_child(next)
+
+	engine_bar = _create_stat_bar(column, "ENGINE", 6200.0, Color(0.95, 0.30, 0.24))
+	handling_bar = _create_stat_bar(column, "HANDLING", 0.70, Color(0.20, 0.65, 0.96))
+	nitro_bar = _create_stat_bar(column, "NITRO", 2.6, Color(1.0, 0.72, 0.22))
+
+	engine_btn = Button.new()
+	engine_btn.pressed.connect(func():
+		if get_node_or_null("/root/GameState") != null:
+			GameState.engine_level = (GameState.engine_level + 1) % 6
+			_refresh_ui()
+	)
+	column.add_child(engine_btn)
+
+	handling_btn = Button.new()
+	handling_btn.pressed.connect(func():
+		if get_node_or_null("/root/GameState") != null:
+			GameState.handling_level = (GameState.handling_level + 1) % 6
+			_refresh_ui()
+	)
+	column.add_child(handling_btn)
+
+	nitro_btn = Button.new()
+	nitro_btn.pressed.connect(func():
+		if get_node_or_null("/root/GameState") != null:
+			GameState.nitro_level = (GameState.nitro_level + 1) % 6
+			_refresh_ui()
+	)
+	column.add_child(nitro_btn)
+
+
+func _create_stat_bar(parent: VBoxContainer, title: String, max_value: float, color: Color) -> ProgressBar:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	parent.add_child(row)
+
+	var label := _make_label(title, 10, Color(0.70, 0.78, 0.88))
+	label.custom_minimum_size.x = 90
+	row.add_child(label)
+
+	var bar := ProgressBar.new()
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.max_value = max_value
+	bar.show_percentage = false
+	bar.custom_minimum_size.y = 12
+	var back := StyleBoxFlat.new()
+	back.bg_color = Color(0.10, 0.13, 0.19)
+	back.set_corner_radius_all(6)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = color
+	fill.set_corner_radius_all(6)
+	bar.add_theme_stylebox_override("background", back)
+	bar.add_theme_stylebox_override("fill", fill)
+	row.add_child(bar)
+	return bar
+
+
+func _build_settings_panel() -> void:
 	settings_panel = PanelContainer.new()
 	settings_panel.visible = false
-	settings_panel.set_anchors_preset(Control.PRESET_CENTER)
-	settings_panel.offset_left = -200.0
-	settings_panel.offset_right = 200.0
-	settings_panel.offset_top = -120.0
-	settings_panel.offset_bottom = 120.0
+	settings_panel.z_index = 31
+	settings_panel.anchor_left = 0.5
+	settings_panel.anchor_top = 0.5
+	settings_panel.anchor_right = 0.5
+	settings_panel.anchor_bottom = 0.5
+	settings_panel.offset_left = -210
+	settings_panel.offset_top = -125
+	settings_panel.offset_right = 210
+	settings_panel.offset_bottom = 125
+	settings_panel.add_theme_stylebox_override(
+		"panel",
+		_make_panel_style(Color(0.025, 0.04, 0.065, 0.98), Color(0.90, 0.18, 0.20, 0.90), 18)
+	)
 	add_child(settings_panel)
 
-	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 12)
-	settings_panel.add_child(vb)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 12)
+	settings_panel.add_child(column)
 
-	var lbl: Label = Label.new()
-	lbl.text = "PENGATURAN"
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.add_theme_font_size_override("font_size", 20)
-	vb.add_child(lbl)
+	var title := _make_label("SETTINGS", 20, Color(1.0, 0.77, 0.28))
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(title)
 
-	var q_lbl: Label = Label.new()
-	q_lbl.text = "Grafis: Mobile High (Wet Asphalt + Glow)"
-	q_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vb.add_child(q_lbl)
+	var info := _make_label("MOBILE GRAPHICS PROFILE\nLandscape • Touch controls • Dynamic lighting", 12, Color(0.78, 0.84, 0.92))
+	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(info)
 
-	var close_btn: Button = Button.new()
-	close_btn.text = "TUTUP"
-	close_btn.pressed.connect(func(): settings_panel.visible = false)
-	vb.add_child(close_btn)
+	var close := Button.new()
+	close.text = "CLOSE"
+	close.pressed.connect(func(): settings_panel.hide())
+	column.add_child(close)
+
 
 func _on_play_pressed() -> void:
-	var loading_script: GDScript = load("res://scripts/loading_screen.gd") as GDScript
-	if loading_script != null:
-		loading_script.target_scene_path = "res://scenes/main.tscn"
-		loading_script.target_label = "MEMUAT " + selected_mode.to_upper() + "..."
+	if get_node_or_null("/root/GameState") != null:
+		GameState.selected_mode = selected_mode
+
 	if ResourceLoader.exists(LOADING_SCENE_PATH):
+		var loading_script := load("res://scripts/loading_screen.gd") as GDScript
+		if loading_script != null:
+			loading_script.target_scene_path = GAME_SCENE_PATH
+			loading_script.target_label = "MEMUAT " + selected_mode.to_upper() + "..."
 		get_tree().change_scene_to_file(LOADING_SCENE_PATH)
+	elif ResourceLoader.exists(GAME_SCENE_PATH):
+		get_tree().change_scene_to_file(GAME_SCENE_PATH)
 	else:
-		get_tree().change_scene_to_file("res://scenes/main.tscn")
+		push_error("Main scene tidak ditemukan: " + GAME_SCENE_PATH)
+
 
 func _on_garage_pressed() -> void:
-	settings_panel.visible = true
+	garage_panel.visible = not garage_panel.visible
+	if garage_panel.visible:
+		settings_panel.hide()
+	_refresh_ui()
+
 
 func _on_settings_pressed() -> void:
 	settings_panel.visible = not settings_panel.visible
+	if settings_panel.visible:
+		garage_panel.hide()
+
 
 func _on_exit_pressed() -> void:
 	get_tree().quit()
+
+
+func _change_car(direction: int) -> void:
+	if get_node_or_null("/root/GameState") == null:
+		return
+	var count: int = GameState.car_catalog.size()
+	if count <= 0:
+		return
+	GameState.selected_car_index = posmod(GameState.selected_car_index + direction, count)
+	_refresh_ui()
+
+
+func _refresh_ui() -> void:
+	if get_node_or_null("/root/GameState") == null:
+		return
+
+	if is_instance_valid(mode_suramadu_btn):
+		_style_mode_button(mode_suramadu_btn, selected_mode == "suramadu")
+		_style_mode_button(mode_sandbox_btn, selected_mode == "sandbox")
+
+	var car: Dictionary = GameState.get_selected_car()
+	var car_name := str(car.get("name", "UNKNOWN CAR"))
+
+	if is_instance_valid(garage_car_label):
+		garage_car_label.text = car_name
+		garage_index_label.text = "CAR %d / %d" % [
+			int(GameState.selected_car_index) + 1,
+			maxi(GameState.car_catalog.size(), 1)
+		]
+		engine_bar.value = GameState.get_engine_force()
+		handling_bar.value = GameState.get_steer_angle()
+		nitro_bar.value = GameState.get_nitro_boost()
+		engine_btn.text = "UPGRADE ENGINE   •   LV %d / 5" % int(GameState.engine_level)
+		handling_btn.text = "UPGRADE HANDLING   •   LV %d / 5" % int(GameState.handling_level)
+		nitro_btn.text = "UPGRADE NITRO   •   LV %d / 5" % int(GameState.nitro_level)
