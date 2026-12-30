@@ -17,10 +17,10 @@ const HOUSE_1_PATH: String = "res://assets/env/house_1.glb"
 const HOUSE_2_PATH: String = "res://assets/env/house_2.glb"
 const PALM_PATH: String = "res://assets/env/palm_trees.glb"
 
-# Setelan cepat posisi jembatan
-const BRIDGE_SCALE: float = 1.0
-const BRIDGE_ROT_Y: float = 0.0
-const BRIDGE_POS_OFFSET: Vector3 = Vector3(0.0, 0.0, 0.0)
+# Skala, rotasi, dan posisi agar mobil langsung menapak di aspal jembatan
+const BRIDGE_SCALE: Vector3 = Vector3(12.0, 12.0, 12.0)
+const BRIDGE_ROT_Y: float = 0.0 # Ubah ke 90.0 atau -90.0 jika arah jembatan melintang
+const BRIDGE_POS_OFFSET: Vector3 = Vector3(0.0, -1.2, -180.0)
 
 var asphalt_mat: StandardMaterial3D
 var concrete_mat: StandardMaterial3D
@@ -43,7 +43,7 @@ func _ready() -> void:
 		if raw_mode != null:
 			mode = str(raw_mode).to_lower().strip_edges()
 
-	print("[BUILDER] Mode aktif: ", mode)
+	print("[BUILDER] Mode terpilih: ", mode)
 
 	if "sandbox" in mode or "madura" in mode:
 		_build_madura_sandbox()
@@ -66,24 +66,24 @@ func _setup_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 1.15
+	env.ambient_light_energy = 1.1
 	env.ambient_light_color = Color(0.55, 0.65, 0.85)
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.1
+	env.tonemap_exposure = 1.15
 	env.glow_enabled = true
-	env.glow_intensity = 0.45
-	env.glow_bloom = 0.12
+	env.glow_intensity = 0.5
+	env.glow_bloom = 0.14
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.03, 0.06, 0.14)
-	env.fog_density = 0.0005
+	env.fog_light_color = Color(0.04, 0.07, 0.15)
+	env.fog_density = 0.0006
 
 	world_env.environment = env
 	add_child(world_env)
 
 	var moon: DirectionalLight3D = DirectionalLight3D.new()
 	moon.rotation_degrees = Vector3(-45.0, -35.0, 0.0)
-	moon.light_color = Color(0.68, 0.78, 1.0)
-	moon.light_energy = 1.0
+	moon.light_color = Color(0.65, 0.76, 1.0)
+	moon.light_energy = 0.9
 	moon.shadow_enabled = false
 	add_child(moon)
 
@@ -92,14 +92,14 @@ func _setup_materials() -> void:
 	if ResourceLoader.exists(ASPHALT_DIFF):
 		asphalt_mat.albedo_texture = load(ASPHALT_DIFF) as Texture2D
 	else:
-		asphalt_mat.albedo_color = Color(0.14, 0.15, 0.17)
+		asphalt_mat.albedo_color = Color(0.12, 0.13, 0.15)
 	if ResourceLoader.exists(ASPHALT_NOR):
 		asphalt_mat.normal_enabled = true
 		asphalt_mat.normal_texture = load(ASPHALT_NOR) as Texture2D
-		asphalt_mat.normal_scale = 0.9
+		asphalt_mat.normal_scale = 0.95
 	if ResourceLoader.exists(ASPHALT_ROUGH):
 		asphalt_mat.roughness_texture = load(ASPHALT_ROUGH) as Texture2D
-	asphalt_mat.roughness = 0.65
+	asphalt_mat.roughness = 0.62
 	asphalt_mat.uv1_scale = Vector3(6.0, 90.0, 1.0)
 
 	concrete_mat = StandardMaterial3D.new()
@@ -234,19 +234,23 @@ func _add_collision_recursive(node: Node) -> void:
 		_add_collision_recursive(child)
 
 func _build_suramadu_bridge() -> void:
-	# Lantai aspal pengaman BER-COLLISION di y = 0 agar mobil tidak jatuh ke void
-	_make_static_box(Vector3(6000.0, 1.0, 6000.0), Vector3(0.0, -0.5, 0.0), asphalt_mat, true)
+	# Laut biru tua di bawah jembatan
+	var sea_mat: StandardMaterial3D = StandardMaterial3D.new()
+	sea_mat.albedo_color = Color(0.02, 0.05, 0.14)
+	sea_mat.roughness = 0.2
+	sea_mat.metallic = 0.5
+	_make_static_box(Vector3(6000.0, 1.0, 6000.0), Vector3(0.0, -22.0, 0.0), sea_mat, false)
 
 	if ResourceLoader.exists(SURAMADU_MODEL_PATH):
 		var packed: PackedScene = load(SURAMADU_MODEL_PATH) as PackedScene
 		if packed != null:
 			var inst: Node3D = packed.instantiate() as Node3D
-			inst.scale = Vector3.ONE * BRIDGE_SCALE
+			inst.scale = BRIDGE_SCALE
 			inst.rotation_degrees.y = BRIDGE_ROT_Y
 			inst.position = BRIDGE_POS_OFFSET
 			add_child(inst)
 			_add_collision_recursive(inst)
-			print("[BUILDER] Berhasil memuat: ", SURAMADU_MODEL_PATH)
+			print("[BUILDER] Memuat Jembatan Suramadu 3D, skala: ", BRIDGE_SCALE, " pos: ", BRIDGE_POS_OFFSET)
 	else:
 		push_error("[BUILDER] File tidak ditemukan: " + SURAMADU_MODEL_PATH)
 
@@ -254,11 +258,11 @@ func _build_madura_sandbox() -> void:
 	var road_len: float = 1200.0
 	var road_width: float = 16.0
 
-	# Daratan Madura luas & BER-COLLISION
+	# Daratan Madura
 	var ground_mat: StandardMaterial3D = concrete_mat.duplicate() as StandardMaterial3D
-	ground_mat.albedo_color = Color(0.14, 0.18, 0.12)
+	ground_mat.albedo_color = Color(0.13, 0.17, 0.11)
 	ground_mat.uv1_scale = Vector3(120.0, 120.0, 1.0)
-	_make_static_box(Vector3(4000.0, 1.0, 4000.0), Vector3(0.0, -0.52, -road_len * 0.3), ground_mat, true)
+	_make_static_box(Vector3(1600.0, 1.0, 1600.0), Vector3(0.0, -0.52, -road_len * 0.3), ground_mat, true)
 
 	# Jalan aspal PBR
 	_make_static_box(Vector3(road_width, 0.1, road_len), Vector3(0.0, -0.05, -road_len * 0.45), asphalt_mat, true)
