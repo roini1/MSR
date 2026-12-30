@@ -1,6 +1,15 @@
 extends Node3D
 ## Madura Street Racing - Ultra Realistic World & Madura Island Builder (Godot 4.3)
 ## Mode: MAX VISUAL (SDFGI + SSR + SSAO + SSIL + Volumetric Fog + Shader Laut & Aspal Basah)
+## Termasuk: Jembatan Suramadu 1:1 (5.438m, 30m lebar, tanjakan 35m, pylon 146m, jalur motor terpisah)
+
+const SURAMADU_LENGTH: float = 5438.0
+const SURAMADU_START_Z: float = 300.0
+const SURAMADU_END_Z: float = -5138.0
+const SURAMADU_WIDTH: float = 30.0
+const PYLON_1_Z: float = -2202.0   # Jarak antar pylon = 434m (bentang utama asli)
+const PYLON_2_Z: float = -2636.0
+const MAIN_DECK_HEIGHT: float = 35.0
 
 var is_sandbox: bool = false
 var noise: FastNoiseLite
@@ -42,7 +51,6 @@ func _detect_sandbox_mode() -> bool:
 func _setup_ultra_environment() -> void:
 	var env: Environment = Environment.new()
 
-	# Langit Malam Tropis Realistis (tidak hitam pekat, ada glow horizon kota Surabaya/Madura)
 	var sky_mat: ProceduralSkyMaterial = ProceduralSkyMaterial.new()
 	sky_mat.sky_top_color = Color(0.015, 0.025, 0.065)
 	sky_mat.sky_horizon_color = Color(0.08, 0.13, 0.24)
@@ -60,19 +68,16 @@ func _setup_ultra_environment() -> void:
 	env.ambient_light_sky_contribution = 0.72
 	env.ambient_light_energy = 0.55
 
-	# ACES Filmic Tonemapping
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 1.18
 	env.tonemap_white = 6.0
 
-	# Screen Space Reflections (pantulan lampu di aspal basah & bodi mobil)
 	env.ssr_enabled = true
 	env.ssr_max_steps = 128
 	env.ssr_fade_in = 0.12
 	env.ssr_fade_out = 1.8
 	env.ssr_depth_tolerance = 0.22
 
-	# Ambient Occlusion & Indirect Lighting
 	env.ssao_enabled = true
 	env.ssao_radius = 1.6
 	env.ssao_intensity = 2.4
@@ -82,7 +87,6 @@ func _setup_ultra_environment() -> void:
 	env.ssil_radius = 4.5
 	env.ssil_intensity = 1.25
 
-	# SDFGI (Real-time Global Illumination)
 	env.sdfgi_enabled = true
 	env.sdfgi_use_occlusion = true
 	env.sdfgi_bounce_feedback = 0.65
@@ -91,7 +95,6 @@ func _setup_ultra_environment() -> void:
 	env.sdfgi_max_distance = 600.0
 	env.sdfgi_y_scale = Environment.SDFGI_Y_SCALE_75_PERCENT
 
-	# Glow / Bloom sinematik (lampu jalan, rem, pylon, SPBU)
 	env.glow_enabled = true
 	env.glow_normalized = true
 	env.glow_intensity = 0.68
@@ -99,7 +102,6 @@ func _setup_ultra_environment() -> void:
 	env.glow_bloom = 0.18
 	env.glow_hdr_threshold = 0.85
 
-	# Volumetric Fog tipis untuk nuansa lembab pesisir Selat Madura
 	env.volumetric_fog_enabled = true
 	env.volumetric_fog_density = 0.0042
 	env.volumetric_fog_albedo = Color(0.18, 0.24, 0.36)
@@ -107,7 +109,6 @@ func _setup_ultra_environment() -> void:
 	env.volumetric_fog_anisotropy = 0.65
 	env.volumetric_fog_length = 260.0
 
-	# Penyesuaian warna akhir
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.08
 	env.adjustment_saturation = 1.14
@@ -117,7 +118,6 @@ func _setup_ultra_environment() -> void:
 	we.environment = env
 	add_child(we)
 
-	# Cahaya Bulan (Moonlight) tajam dengan shadow cascades penuh
 	var moon: DirectionalLight3D = DirectionalLight3D.new()
 	moon.name = "MoonLight"
 	moon.rotation_degrees = Vector3(-38.0, 28.0, 0.0)
@@ -142,7 +142,7 @@ func _setup_ocean_water() -> void:
 	plane.subdivide_width = 180
 	plane.subdivide_depth = 180
 	ocean.mesh = plane
-	ocean.position = Vector3(0.0, -3.5 if is_sandbox else -14.0, -1500.0)
+	ocean.position = Vector3(0.0, -3.5 if is_sandbox else -14.0, -2400.0)
 
 	var shader: Shader = Shader.new()
 	shader.code = """
@@ -226,22 +226,18 @@ void vertex() {
 }
 
 void fragment() {
-	// Genangan air besar
 	float puddle_noise = fbm(world_pos.xz * 0.085);
 	float puddle = smoothstep(0.52, 0.68, puddle_noise);
 
-	// Tekstur butiran aspal kasar
 	float grain = fbm(world_pos.xz * 6.5);
 	float micro = vnoise(world_pos.xz * 24.0);
 
-	// Riak rintik hujan kecil di area genangan
 	float ripple_t = TIME * 4.5;
 	vec2 cell = floor(world_pos.xz * 1.4);
 	vec2 local = fract(world_pos.xz * 1.4) - 0.5;
 	float phase = fract(hash(cell) + ripple_t * 0.18);
 	float ring = smoothstep(0.03, 0.0, abs(length(local) - phase * 0.42)) * (1.0 - phase);
 
-	// Bekas alur ban di tengah lajur
 	float wear = exp(-pow(abs(fract(world_pos.x * 0.16) - 0.5) * 4.0, 2.0)) * 0.25;
 
 	vec3 dry_col = vec3(0.11, 0.115, 0.125) * (0.82 + grain * 0.30 + micro * 0.12);
@@ -252,7 +248,6 @@ void fragment() {
 	METALLIC = mix(0.04, 0.38, puddle);
 	SPECULAR = mix(0.45, 0.98, puddle);
 
-	// Bump normal tipis untuk butiran aspal + riak air
 	float bump = (grain - 0.5) * (1.0 - puddle) * 0.18 + ring * puddle * 0.35;
 	NORMAL_MAP = normalize(vec3(
 		dFdx(bump) * 2.5 + 0.5,
@@ -280,7 +275,7 @@ func _make_pbr_mat(col: Color, rough: float = 0.78, metal: float = 0.0, emit: Co
 
 
 # ==============================================================================
-# 4. TERRAIN PULAU MADURA (BUKIT KAPUR, PESISIR, SAWAH, GARIS PANTAI)
+# 4. TERRAIN PULAU MADURA
 # ==============================================================================
 func _build_madura_island_terrain() -> void:
 	var st: SurfaceTool = SurfaceTool.new()
@@ -300,7 +295,6 @@ func _build_madura_island_terrain() -> void:
 			var wx: float = -world_w * 0.5 + (float(ix) / float(grid_w)) * world_w
 			var wz: float = center_z - world_l * 0.5 + (float(iz) / float(grid_l)) * world_l
 
-			# Datar di area jalan utama & Drift Plaza
 			var on_road: bool = false
 			for xr in [-280.0, 0.0, 280.0]:
 				if absf(wx - xr) < 22.0 and wz <= 140.0 and wz >= -780.0:
@@ -315,11 +309,9 @@ func _build_madura_island_terrain() -> void:
 			if not on_road:
 				var dist_center: float = Vector2(wx, wz - center_z).length()
 				var edge_fade: float = clampf(1.0 - smoothstep(620.0, 880.0, dist_center), 0.0, 1.0)
-				# Perbukitan kapur Madura (lebih tinggi di pinggir utara/barat)
 				var raw_n: float = noise.get_noise_2d(wx, wz)
 				var road_zone: float = smoothstep(320.0, 560.0, maxf(absf(wx), absf(wz - center_z)))
 				h = -0.12 + maxf(0.0, raw_n + 0.25) * 42.0 * road_zone * edge_fade
-				# Pesisir turun mulus ke laut
 				if edge_fade < 0.35:
 					h = lerpf(-5.5, h, edge_fade / 0.35)
 
@@ -369,7 +361,6 @@ func _build_madura_island_terrain() -> void:
 	mi.material_override = t_mat
 	add_child(mi)
 
-	# Lantai tabrakan datar untuk berkendara mulus
 	var sb: StaticBody3D = StaticBody3D.new()
 	sb.name = "IslandGroundCollision"
 	var col: CollisionShape3D = CollisionShape3D.new()
@@ -383,16 +374,12 @@ func _build_madura_island_terrain() -> void:
 
 func _terrain_vertex_color(h: float, wx: float, wz: float) -> Color:
 	if h < -1.2:
-		# Pasir pantai pesisir Madura
 		return Color(0.42, 0.36, 0.25)
 	elif h > 14.0:
-		# Bukit kapur putih-krem khas Bukit Jaddih Madura
 		return Color(0.62, 0.58, 0.48)
 	elif absf(wx) > 55.0 and absf(wx) < 225.0 and (absf(wz - 40.0) < 55.0 or absf(wz + 600.0) < 55.0):
-		# Petak sawah hijau gelap subur
 		return Color(0.09, 0.22, 0.10)
 	else:
-		# Tanah & rumput tropis
 		var n: float = clampf(noise.get_noise_2d(wx * 2.0, wz * 2.0) * 0.5 + 0.5, 0.0, 1.0)
 		return Color(0.11, 0.19, 0.09).lerp(Color(0.20, 0.22, 0.12), n)
 
@@ -405,19 +392,15 @@ func _build_sandbox_road_network() -> void:
 	var line_mat: StandardMaterial3D = _make_pbr_mat(Color(0.92, 0.90, 0.82), 0.55)
 	var curb_mat: StandardMaterial3D = _make_pbr_mat(Color(0.46, 0.47, 0.49), 0.82)
 
-	# 3 Jalan Vertikal (Z)
 	for xr in [-280.0, 0.0, 280.0]:
 		_add_road_strip(Vector3(xr, 0.01, -320.0), Vector2(18.0, 900.0), asphalt, line_mat, curb_mat, true)
-		# Lampu jalan dengan cahaya SpotLight3D asli
 		for lz in range(80, -740, -64):
 			_add_street_lamp(Vector3(xr - 10.2, 0.0, float(lz)), 0.0)
 			_add_street_lamp(Vector3(xr + 10.2, 0.0, float(lz)), PI)
 
-	# 4 Jalan Horizontal (X)
 	for zr in [100.0, -180.0, -460.0, -740.0]:
 		_add_road_strip(Vector3(0.0, 0.015, zr), Vector2(580.0, 18.0), asphalt, line_mat, curb_mat, false)
 
-	# Drift Plaza
 	var plaza: MeshInstance3D = MeshInstance3D.new()
 	var p_mesh: BoxMesh = BoxMesh.new()
 	p_mesh.size = Vector3(114.0, 0.08, 114.0)
@@ -426,7 +409,6 @@ func _build_sandbox_road_network() -> void:
 	plaza.material_override = asphalt
 	add_child(plaza)
 
-	# Lampu Sorot Drift Plaza
 	for side in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
 			_add_floodlight_tower(Vector3(140.0 + side * 52.0, 0.0, -320.0 + sz * 52.0))
@@ -441,7 +423,6 @@ func _add_road_strip(center: Vector3, sz: Vector2, asphalt: Material, line_mat: 
 	road.material_override = asphalt
 	add_child(road)
 
-	# Garis putus-putus tengah
 	var length: float = sz.y if along_z else sz.x
 	var steps: int = int(length / 18.0)
 	var dash_mesh: BoxMesh = BoxMesh.new()
@@ -454,7 +435,6 @@ func _add_road_strip(center: Vector3, sz: Vector2, asphalt: Material, line_mat: 
 		dash.position = center + (Vector3(0.0, 0.01, offset) if along_z else Vector3(offset, 0.01, 0.0))
 		add_child(dash)
 
-	# Trotoar kiri/kanan
 	var half_w: float = (sz.x if along_z else sz.y) * 0.5 + 0.65
 	var curb_mesh: BoxMesh = BoxMesh.new()
 	curb_mesh.size = Vector3(1.1, 0.28, length) if along_z else Vector3(length, 0.28, 1.1)
@@ -545,7 +525,6 @@ func _build_madura_landmarks() -> void:
 	_build_mosque(Vector3(-42.0, 0.0, -120.0))
 	_build_spbu(Vector3(34.0, 0.0, -240.0))
 
-	# Deretan Rumah Khas Madura di kiri/kanan jalan utama
 	var house_positions: Array[Vector3] = [
 		Vector3(-24.0, 0.0, -22.0), Vector3(-24.0, 0.0, -56.0), Vector3(-24.0, 0.0, -90.0),
 		Vector3(24.0, 0.0, -28.0), Vector3(24.0, 0.0, -68.0), Vector3(24.0, 0.0, -110.0),
@@ -557,7 +536,6 @@ func _build_madura_landmarks() -> void:
 		var hp: Vector3 = house_positions[i]
 		_build_madura_house(hp, 0.0 if hp.x < 0.0 else PI, i)
 
-	# Warung Sate / Kopi Madura terang di pinggir jalan
 	_build_warung(Vector3(-18.0, 0.0, -35.0), 0.0)
 	_build_warung(Vector3(18.0, 0.0, -195.0), PI)
 
@@ -737,7 +715,6 @@ func _build_madura_vegetation() -> void:
 	for i in range(140):
 		var tx: float = rng.randf_range(-520.0, 520.0)
 		var tz: float = rng.randf_range(-880.0, 180.0)
-		# Jangan taruh pohon di tengah jalan raya
 		if absf(tx) < 18.0 or absf(tx - 280.0) < 18.0 or absf(tx + 280.0) < 18.0:
 			continue
 		if absf(tz - 100.0) < 18.0 or absf(tz + 180.0) < 18.0 or absf(tz + 460.0) < 18.0 or absf(tz + 740.0) < 18.0:
@@ -780,86 +757,241 @@ func _build_coconut_tree(pos: Vector3, s: float) -> void:
 
 
 # ==============================================================================
-# 8. MODE JEMBATAN SURAMADU (PYLON + KABEL + GERBANG TOL + HORIZON MADURA)
+# 8. MODE JEMBATAN SURAMADU 1:1 (5.438m, 30m LEBAR, PYLON 146m, JALUR MOTOR)
 # ==============================================================================
+func _get_bridge_height(z: float) -> float:
+	# Kurva tanjakan halus: 6m di tepi laut -> 35m di bentang tengah
+	var center_z: float = (PYLON_1_Z + PYLON_2_Z) * 0.5
+	var dist_from_center: float = absf(z - center_z)
+	if dist_from_center <= 260.0:
+		return MAIN_DECK_HEIGHT
+	var t: float = clampf((dist_from_center - 260.0) / 1450.0, 0.0, 1.0)
+	var smooth: float = t * t * (3.0 - 2.0 * t)
+	return lerpf(MAIN_DECK_HEIGHT, 6.0, smooth)
+
+
 func _build_suramadu_bridge() -> void:
 	var asphalt: ShaderMaterial = _create_wet_asphalt_material()
-	var concrete: StandardMaterial3D = _make_pbr_mat(Color(0.58, 0.59, 0.61), 0.82)
-	var cable_mat: StandardMaterial3D = _make_pbr_mat(Color(0.76, 0.78, 0.82), 0.35, 0.75)
-	var beacon_mat: StandardMaterial3D = _make_pbr_mat(Color(1.0, 0.1, 0.08), 0.2, 0.0, Color(1.0, 0.08, 0.06), 9.0)
+	var concrete: StandardMaterial3D = _make_pbr_mat(Color(0.60, 0.61, 0.63), 0.80)
+	var dark_concrete: StandardMaterial3D = _make_pbr_mat(Color(0.40, 0.42, 0.45), 0.86)
+	var steel_rail: StandardMaterial3D = _make_pbr_mat(Color(0.72, 0.75, 0.78), 0.35, 0.85)
+	var cable_mat: StandardMaterial3D = _make_pbr_mat(Color(0.86, 0.89, 0.94), 0.28, 0.80)
+	var white_mat: StandardMaterial3D = _make_pbr_mat(Color(0.95, 0.96, 0.98), 0.45)
+	var yellow_mat: StandardMaterial3D = _make_pbr_mat(Color(0.98, 0.78, 0.14), 0.40, 0.0, Color(0.98, 0.78, 0.14), 0.25)
+	var red_mat: StandardMaterial3D = _make_pbr_mat(Color(0.88, 0.14, 0.14), 0.45)
+	var lamp_glow: StandardMaterial3D = _make_pbr_mat(Color(1.0, 0.88, 0.60), 0.2, 0.0, Color(1.0, 0.80, 0.45), 6.5)
+	var beacon_mat: StandardMaterial3D = _make_pbr_mat(Color(1.0, 0.08, 0.08), 0.2, 0.0, Color(1.0, 0.08, 0.06), 10.0)
+	var led_blue: StandardMaterial3D = _make_pbr_mat(Color(0.18, 0.65, 1.0), 0.2, 0.0, Color(0.18, 0.65, 1.0), 5.0)
+	var led_red: StandardMaterial3D = _make_pbr_mat(Color(1.0, 0.18, 0.16), 0.2, 0.0, Color(1.0, 0.18, 0.16), 5.0)
 
-	# Dek utama Jembatan Suramadu panjang 4.2 km
-	_add_road_strip(Vector3(0.0, 0.0, -1880.0), Vector2(30.0, 4240.0), asphalt, _make_pbr_mat(Color(0.95, 0.92, 0.84), 0.55), concrete, true)
+	# 1. Bangun dek jembatan per segmen 40m mengikuti kontur tanjakan asli
+	var seg_len: float = 40.0
+	var z: float = SURAMADU_START_Z
+	var seg_idx: int = 0
+	var sea_y: float = -14.0
 
-	# Collision jembatan
-	var sb: StaticBody3D = StaticBody3D.new()
-	var col: CollisionShape3D = CollisionShape3D.new()
-	var box: BoxShape3D = BoxShape3D.new()
-	box.size = Vector3(32.0, 1.0, 4300.0)
-	col.shape = box
-	col.position = Vector3(0.0, -0.5, -1880.0)
-	sb.add_child(col)
-	add_child(sb)
+	var seg_col_body: StaticBody3D = StaticBody3D.new()
+	seg_col_body.name = "SuramaduDeckCollision"
+	add_child(seg_col_body)
 
-	# Lampu jalan sepanjang jembatan
-	for lz in range(180, -3950, -72):
-		_add_street_lamp(Vector3(-16.2, 0.0, float(lz)), 0.0)
-		_add_street_lamp(Vector3(16.2, 0.0, float(lz)), PI)
+	while z > SURAMADU_END_Z:
+		var z_next: float = maxf(z - seg_len, SURAMADU_END_Z)
+		var actual_len: float = z - z_next
+		var z_mid: float = (z + z_next) * 0.5
+		var y0: float = _get_bridge_height(z)
+		var y1: float = _get_bridge_height(z_next)
+		var y_mid: float = (y0 + y1) * 0.5
+		var slope_rad: float = atan2(y1 - y0, -actual_len)
 
-	# Dua Menara Pylon Kembar khas Suramadu
-	for pz in [-1150.0, -2150.0]:
+		var seg_root: Node3D = Node3D.new()
+		seg_root.position = Vector3(0.0, y_mid, z_mid)
+		seg_root.rotation.x = slope_rad
+		add_child(seg_root)
+
+		# Dek aspal + girder beton bawah
+		_add_box_local(seg_root, Vector3(SURAMADU_WIDTH, 0.4, actual_len + 0.15), Vector3(0.0, -0.2, 0.0), asphalt)
+		_add_box_local(seg_root, Vector3(SURAMADU_WIDTH + 0.8, 2.2, actual_len + 0.15), Vector3(0.0, -1.5, 0.0), dark_concrete)
+
+		# Collision segmen mengikuti kemiringan tanjakan
+		var col: CollisionShape3D = CollisionShape3D.new()
+		var box_shape: BoxShape3D = BoxShape3D.new()
+		box_shape.size = Vector3(SURAMADU_WIDTH, 1.0, actual_len + 0.4)
+		col.shape = box_shape
+		col.position = Vector3(0.0, y_mid - 0.5, z_mid)
+		col.rotation.x = slope_rad
+		seg_col_body.add_child(col)
+
+		# Median beton tengah
+		_add_box_local(seg_root, Vector3(0.85, 0.95, actual_len), Vector3(0.0, 0.47, 0.0), concrete)
+
+		# Pembatas antara jalur mobil (tengah) dan jalur khusus motor (sisi luar)
 		for side in [-1.0, 1.0]:
-			var pylon: MeshInstance3D = MeshInstance3D.new()
-			var pm: BoxMesh = BoxMesh.new()
-			pm.size = Vector3(5.2, 146.0, 8.2)
-			pylon.mesh = pm
-			pylon.position = Vector3(side * 16.5, 62.0, pz)
-			pylon.material_override = concrete
-			add_child(pylon)
+			_add_box_local(seg_root, Vector3(0.45, 0.85, actual_len), Vector3(side * 10.6, 0.42, 0.0), concrete)
+			_add_box_local(seg_root, Vector3(0.22, 0.06, actual_len), Vector3(side * 1.15, 0.03, 0.0), yellow_mat)
+			_add_box_local(seg_root, Vector3(0.22, 0.06, actual_len), Vector3(side * 9.95, 0.03, 0.0), yellow_mat)
+			_add_box_local(seg_root, Vector3(0.55, 0.75, actual_len), Vector3(side * 14.75, 0.37, 0.0), concrete)
+			_add_box_local(seg_root, Vector3(0.18, 0.55, actual_len), Vector3(side * 14.75, 1.02, 0.0), steel_rail)
 
-			var beacon: MeshInstance3D = MeshInstance3D.new()
-			var bm: SphereMesh = SphereMesh.new()
-			bm.radius = 1.6
-			beacon.mesh = bm
-			beacon.position = Vector3(side * 16.5, 136.0, pz)
-			beacon.material_override = beacon_mat
-			add_child(beacon)
+		# Marka garis putus-putus jalur mobil (2 lajur kiri, 2 lajur kanan)
+		if seg_idx % 2 == 0:
+			for lane_x in [-5.55, 5.55]:
+				_add_box_local(seg_root, Vector3(0.22, 0.06, 9.0), Vector3(lane_x, 0.03, 0.0), white_mat)
 
-			# Kabel baja kipas (stay cables)
-			for c in range(1, 9):
-				for dir in [-1.0, 1.0]:
-					var anchor_deck: Vector3 = Vector3(side * 15.2, 1.0, pz + dir * float(c) * 32.0)
-					var anchor_top: Vector3 = Vector3(side * 16.2, 128.0 - float(c) * 4.5, pz)
-					var diff: Vector3 = anchor_deck - anchor_top
-					var cable: MeshInstance3D = MeshInstance3D.new()
-					var cm: CylinderMesh = CylinderMesh.new()
-					cm.top_radius = 0.16
-					cm.bottom_radius = 0.16
-					cm.height = diff.length()
-					cable.mesh = cm
-					cable.position = (anchor_deck + anchor_top) * 0.5
-					cable.look_at_from_position(cable.position, anchor_deck, Vector3.UP)
-					cable.rotate_object_local(Vector3.RIGHT, PI * 0.5)
-					cable.material_override = cable_mat
-					add_child(cable)
+		# Strip merah-putih khas tepi jembatan
+		var curb_col_mat: StandardMaterial3D = red_mat if (seg_idx % 2 == 0) else white_mat
+		for side in [-1.0, 1.0]:
+			_add_box_local(seg_root, Vector3(0.18, 0.24, actual_len * 0.48), Vector3(side * 14.42, 0.18, 0.0), curb_col_mat)
 
-		# Palang atas pylon
-		var cross: MeshInstance3D = MeshInstance3D.new()
-		var crm: BoxMesh = BoxMesh.new()
-		crm.size = Vector3(38.0, 6.2, 7.2)
-		cross.mesh = crm
-		cross.position = Vector3(0.0, 118.0, pz)
-		cross.material_override = concrete
-		add_child(cross)
+		# Lampu jalan DUA LENGAN di tengah median (khas Suramadu asli) setiap 40m
+		_add_median_double_lamp(seg_root, steel_rail, lamp_glow, seg_idx % 3 == 0)
+
+		# Tiang pancang beton (pier) ke dalam laut setiap 80m
+		if seg_idx % 2 == 0 and absf(z_mid - PYLON_1_Z) > 55.0 and absf(z_mid - PYLON_2_Z) > 55.0:
+			var pier_h: float = (y_mid - 2.2) - sea_y
+			if pier_h > 1.0:
+				for side in [-1.0, 1.0]:
+					_add_box_local(self, Vector3(2.8, pier_h, 3.6), Vector3(side * 9.5, sea_y + pier_h * 0.5, z_mid), dark_concrete)
+
+		z = z_next
+		seg_idx += 1
+
+	# 2. Dua Menara Pylon Utama Suramadu (146m tinggi dari laut, 4 palang melintang)
+	_build_suramadu_pylon_1to1(PYLON_1_Z, concrete, dark_concrete, cable_mat, led_red, led_blue, beacon_mat, sea_y)
+	_build_suramadu_pylon_1to1(PYLON_2_Z, concrete, dark_concrete, cable_mat, led_red, led_blue, beacon_mat, sea_y)
+
+	# 3. Gerbang Tol Suramadu (sisi Surabaya)
+	_build_suramadu_toll_gate(SURAMADU_START_Z - 60.0, _get_bridge_height(SURAMADU_START_Z - 60.0), concrete, led_blue, lamp_glow)
+
+	# 4. Garis Finish di sisi Madura
+	var fin_z: float = SURAMADU_END_Z + 90.0
+	_build_finish_gate(fin_z, _get_bridge_height(fin_z), concrete, _make_pbr_mat(Color(0.16, 0.94, 0.48), 0.2, 0.0, Color(0.16, 0.94, 0.48), 5.0))
+
+
+func _add_box_local(parent: Node3D, sz: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
+	var mi: MeshInstance3D = MeshInstance3D.new()
+	var bm: BoxMesh = BoxMesh.new()
+	bm.size = sz
+	mi.mesh = bm
+	mi.position = pos
+	mi.material_override = mat
+	parent.add_child(mi)
+	return mi
+
+
+func _add_median_double_lamp(parent: Node3D, pole_mat: Material, glow_mat: Material, add_light: bool) -> void:
+	_add_box_local(parent, Vector3(0.24, 9.5, 0.24), Vector3(0.0, 5.2, 0.0), pole_mat)
+	for side in [-1.0, 1.0]:
+		_add_box_local(parent, Vector3(3.4, 0.16, 0.18), Vector3(side * 1.7, 9.8, 0.0), pole_mat)
+		_add_box_local(parent, Vector3(0.95, 0.16, 0.42), Vector3(side * 3.1, 9.68, 0.0), glow_mat)
+
+	if add_light:
+		var l: OmniLight3D = OmniLight3D.new()
+		l.position = Vector3(0.0, 9.2, 0.0)
+		l.light_color = Color(1.0, 0.84, 0.56)
+		l.light_energy = 9.0
+		l.omni_range = 46.0
+		l.shadow_enabled = false
+		parent.add_child(l)
+
+
+func _build_suramadu_pylon_1to1(pz: float, concrete: Material, dark_concrete: Material, cable_mat: Material, led_red: Material, led_blue: Material, beacon_mat: Material, sea_y: float) -> void:
+	var pylon_root: Node3D = Node3D.new()
+	pylon_root.name = "SuramaduPylon_" + str(int(absf(pz)))
+	add_child(pylon_root)
+
+	var total_h: float = 146.0
+	var top_y: float = sea_y + total_h
+	var base_half_x: float = 18.2
+	var top_half_x: float = 14.8
+
+	_add_box_local(pylon_root, Vector3(46.0, 6.0, 18.0), Vector3(0.0, sea_y + 1.5, pz), dark_concrete)
+
+	for side in [-1.0, 1.0]:
+		var leg: MeshInstance3D = _add_box_local(pylon_root, Vector3(4.8, total_h, 7.6), Vector3(side * lerpf(base_half_x, top_half_x, 0.5), sea_y + total_h * 0.5, pz), concrete)
+		leg.rotation_degrees.z = side * 1.4
+
+		var led: MeshInstance3D = _add_box_local(pylon_root, Vector3(0.65, total_h - 14.0, 0.65), Vector3(side * (lerpf(base_half_x, top_half_x, 0.5) - 2.6), sea_y + total_h * 0.5 + 4.0, pz + 4.1), led_red)
+		led.rotation_degrees.z = side * 1.4
+		var led_back: MeshInstance3D = _add_box_local(pylon_root, Vector3(0.65, total_h - 14.0, 0.65), Vector3(side * (lerpf(base_half_x, top_half_x, 0.5) - 2.6), sea_y + total_h * 0.5 + 4.0, pz - 4.1), led_blue)
+		led_back.rotation_degrees.z = side * 1.4
+
+		var beacon: MeshInstance3D = MeshInstance3D.new()
+		var bm: SphereMesh = SphereMesh.new()
+		bm.radius = 1.6
+		beacon.mesh = bm
+		beacon.position = Vector3(side * top_half_x, top_y + 2.0, pz)
+		beacon.material_override = beacon_mat
+		pylon_root.add_child(beacon)
+
+		var cable_count: int = 14
+		for c in range(cable_count):
+			var t: float = float(c + 1) / float(cable_count)
+			var anchor_y: float = lerpf(MAIN_DECK_HEIGHT + 24.0, top_y - 6.0, t)
+			var anchor_x: float = side * lerpf(base_half_x - 1.2, top_half_x, lerpf(0.45, 0.96, t))
+			var deck_dist: float = lerpf(24.0, 206.0, t)
+			for dir in [-1.0, 1.0]:
+				var deck_z: float = pz + dir * deck_dist
+				var anchor_deck: Vector3 = Vector3(side * 14.8, _get_bridge_height(deck_z) + 0.6, deck_z)
+				var anchor_top: Vector3 = Vector3(anchor_x, anchor_y, pz)
+				var diff: Vector3 = anchor_deck - anchor_top
+
+				var cable: MeshInstance3D = MeshInstance3D.new()
+				var cm: CylinderMesh = CylinderMesh.new()
+				cm.top_radius = 0.14
+				cm.bottom_radius = 0.14
+				cm.height = diff.length()
+				cm.radial_segments = 6
+				cable.mesh = cm
+				cable.position = (anchor_deck + anchor_top) * 0.5
+				cable.look_at_from_position(cable.position, anchor_deck, Vector3.UP)
+				cable.rotate_object_local(Vector3.RIGHT, PI * 0.5)
+				cable.material_override = cable_mat
+				pylon_root.add_child(cable)
+
+	for beam_h in [MAIN_DECK_HEIGHT - 4.0, MAIN_DECK_HEIGHT + 30.0, MAIN_DECK_HEIGHT + 64.0, top_y - 12.0]:
+		var span_x: float = lerpf(base_half_x, top_half_x, clampf((beam_h - sea_y) / total_h, 0.0, 1.0)) * 2.0 + 3.0
+		_add_box_local(pylon_root, Vector3(span_x, 4.8, 6.8), Vector3(0.0, beam_h, pz), concrete)
+		_add_box_local(pylon_root, Vector3(span_x - 3.0, 0.55, 0.55), Vector3(0.0, beam_h + 2.6, pz + 3.6), led_blue)
+
+	var p_light: OmniLight3D = OmniLight3D.new()
+	p_light.position = Vector3(0.0, MAIN_DECK_HEIGHT + 28.0, pz)
+	p_light.light_color = Color(1.0, 0.45, 0.35)
+	p_light.light_energy = 14.0
+	p_light.omni_range = 120.0
+	pylon_root.add_child(p_light)
+
+
+func _build_suramadu_toll_gate(gz: float, gy: float, concrete: Material, led_blue: Material, lamp_glow: Material) -> void:
+	var root: Node3D = Node3D.new()
+	root.position = Vector3(0.0, gy, gz)
+	add_child(root)
+
+	_add_box_local(root, Vector3(38.0, 2.4, 14.0), Vector3(0.0, 9.2, 0.0), concrete)
+	for oz in [-7.2, 7.2]:
+		_add_box_local(root, Vector3(37.6, 0.85, 0.5), Vector3(0.0, 9.6, oz), led_blue)
+	for px in [-15.0, -7.5, 0.0, 7.5, 15.0]:
+		_add_box_local(root, Vector3(1.1, 8.8, 2.6), Vector3(px, 4.4, 0.0), concrete)
+		_add_box_local(root, Vector3(2.2, 0.25, 2.8), Vector3(px, 8.6, 0.0), lamp_glow)
+
+	var t_light: OmniLight3D = OmniLight3D.new()
+	t_light.position = Vector3(0.0, 7.5, 0.0)
+	t_light.light_color = Color(0.75, 0.90, 1.0)
+	t_light.light_energy = 12.0
+	t_light.omni_range = 42.0
+	root.add_child(t_light)
+
+
+func _build_finish_gate(fz: float, fy: float, concrete: Material, glow_green: Material) -> void:
+	var root: Node3D = Node3D.new()
+	root.position = Vector3(0.0, fy, fz)
+	add_child(root)
+
+	for side in [-1.0, 1.0]:
+		_add_box_local(root, Vector3(1.5, 10.5, 1.5), Vector3(side * 14.5, 5.25, 0.0), concrete)
+	_add_box_local(root, Vector3(31.0, 1.8, 2.2), Vector3(0.0, 10.0, 0.0), concrete)
+	_add_box_local(root, Vector3(29.0, 0.65, 2.4), Vector3(0.0, 9.1, 0.0), glow_green)
 
 
 func _build_madura_shoreline_horizon() -> void:
-	# Siluet Pulau Madura di ujung utara Jembatan Suramadu supaya tidak kosong gelap
 	var island_mat: StandardMaterial3D = _make_pbr_mat(Color(0.10, 0.15, 0.11), 0.95)
-	var hill: MeshInstance3D = MeshInstance3D.new()
-	var hm: BoxMesh = BoxMesh.new()
-	hm.size = Vector3(3800.0, 26.0, 900.0)
-	hill.mesh = hm
-	hill.position = Vector3(0.0, -11.0, -4400.0)
-	hill.material_override = island_mat
-	add_child(hill)
+	_add_box_local(self, Vector3(4200.0, 28.0, 900.0), Vector3(0.0, -10.0, SURAMADU_END_Z - 420.0), island_mat)
