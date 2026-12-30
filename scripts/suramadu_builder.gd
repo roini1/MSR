@@ -805,7 +805,7 @@ func _build_madura_sandbox() -> void:
 				else:
 					_spawn_custom_indo_house(Vector3(hx, 0.0, z_row), rot_y, indo_colors[idx % indo_colors.size()])
 
-				var tree_x := side * house_rng.randf_range(17.5, 22.0)
+				var tree_x: float = side * house_rng.randf_range(17.5, 22.0)
 				if palm_scene != null and idx % 3 == 0:
 					_spawn_fitted_environment_model(palm_scene, Vector3(tree_x, 0.0, z_row - 11.0), house_rng.randf_range(0.0, 360.0), 6.0, 9.5)
 				else:

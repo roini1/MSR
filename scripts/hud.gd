@@ -257,13 +257,6 @@ func _build_ui() -> void:
 	joy_base.add_child(joy_knob)
 
 
-func _make_button_style(bg: Color, border: Color) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = bg
-	style.border_color = border
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(64)
-	return style
 
 
 func _set_car_value(property_name: String, value: Variant) -> void:
