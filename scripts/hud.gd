@@ -23,12 +23,20 @@ var speedo_canvas: Control
 var gas_btn: Button
 var rem_btn: Button
 var nos_btn: Button
-var left_btn: Button
-var right_btn: Button
 var exit_enter_btn: Button
 var talk_btn: Button
 
-# Joystick jalan kaki
+# Multi-touch tracking (agar belok sambil gas/nos tidak saling memutus)
+var gas_touch_idx: int = -1
+var rem_touch_idx: int = -1
+var nos_touch_idx: int = -1
+
+# Joystick Kemudi Mobil (kiri bawah saat nyetir)
+var steer_joy_base: Control
+var steer_joy_knob: Vector2 = Vector2.ZERO
+var steer_touch_idx: int = -1
+
+# Joystick Jalan Kaki (kiri bawah saat turun dari mobil)
 var joy_base: Control
 var joy_knob: Vector2 = Vector2.ZERO
 var joy_touch_index: int = -1
@@ -194,7 +202,6 @@ func _build_info_panel() -> void:
 	add_child(menu_btn)
 
 func _build_quest_panels() -> void:
-	# Panel Misi Utama (kiri bawah tombol MENU)
 	main_quest_panel = PanelContainer.new()
 	main_quest_panel.position = Vector2(18, 198)
 	main_quest_panel.custom_minimum_size = Vector2(215, 0)
@@ -215,7 +222,6 @@ func _build_quest_panels() -> void:
 	main_quest_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	m_margin.add_child(main_quest_lbl)
 
-	# Panel Side Quest (kanan bawah minimap)
 	side_quest_panel = PanelContainer.new()
 	side_quest_panel.anchor_left = 1.0
 	side_quest_panel.anchor_right = 1.0
@@ -266,20 +272,16 @@ func _refresh_quest_ui() -> void:
 	for q in mq:
 		var st: String = "✓ " if bool(q.get("done", false)) else "• "
 		m_lines.append(st + str(q.get("title", "")))
-	if m_lines.is_empty():
-		main_quest_panel.visible = false
-	else:
-		main_quest_panel.visible = true
+	main_quest_panel.visible = not m_lines.is_empty()
+	if main_quest_panel.visible:
 		main_quest_lbl.text = "MISI UTAMA\n" + "\n".join(m_lines)
 
 	var s_lines: Array[String] = []
 	for q in sq:
 		var st: String = "✓ " if bool(q.get("done", false)) else "• "
 		s_lines.append(st + str(q.get("title", "")))
-	if s_lines.is_empty():
-		side_quest_panel.visible = false
-	else:
-		side_quest_panel.visible = true
+	side_quest_panel.visible = not s_lines.is_empty()
+	if side_quest_panel.visible:
 		side_quest_lbl.text = "KERJA SAMPINGAN\n" + "\n".join(s_lines)
 
 func _on_menu_pressed() -> void:
@@ -389,23 +391,17 @@ func _make_touch_btn(text_val: String, bg: Color, border: Color, font_sz: int = 
 	return btn
 
 func _build_touch_controls() -> void:
-	left_btn = _make_touch_btn("◀", Color(0.10, 0.22, 0.36, 0.76), Color(0.38, 0.72, 1.0, 0.88), 28)
-	left_btn.anchor_top = 1.0
-	left_btn.anchor_bottom = 1.0
-	left_btn.offset_left = 24
-	left_btn.offset_right = 122
-	left_btn.offset_top = -124
-	left_btn.offset_bottom = -28
-	add_child(left_btn)
-
-	right_btn = _make_touch_btn("▶", Color(0.10, 0.22, 0.36, 0.76), Color(0.38, 0.72, 1.0, 0.88), 28)
-	right_btn.anchor_top = 1.0
-	right_btn.anchor_bottom = 1.0
-	right_btn.offset_left = 138
-	right_btn.offset_right = 236
-	right_btn.offset_top = -124
-	right_btn.offset_bottom = -28
-	add_child(right_btn)
+	# Joystick kemudi mobil (menggantikan tombol panah kiri/kanan)
+	steer_joy_base = Control.new()
+	steer_joy_base.anchor_top = 1.0
+	steer_joy_base.anchor_bottom = 1.0
+	steer_joy_base.offset_left = 30
+	steer_joy_base.offset_right = 200
+	steer_joy_base.offset_top = -196
+	steer_joy_base.offset_bottom = -26
+	steer_joy_base.mouse_filter = Control.MOUSE_FILTER_STOP
+	steer_joy_base.draw.connect(_draw_steer_joystick)
+	add_child(steer_joy_base)
 
 	gas_btn = _make_touch_btn("GAS", Color(0.12, 0.62, 0.36, 0.86), Color(0.45, 0.96, 0.66, 0.95), 20)
 	gas_btn.anchor_left = 1.0
@@ -416,6 +412,7 @@ func _build_touch_controls() -> void:
 	gas_btn.offset_right = -214
 	gas_btn.offset_top = -224
 	gas_btn.offset_bottom = -132
+	gas_btn.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(gas_btn)
 
 	rem_btn = _make_touch_btn("REM", Color(0.76, 0.18, 0.20, 0.86), Color(1.0, 0.48, 0.48, 0.95), 20)
@@ -427,6 +424,7 @@ func _build_touch_controls() -> void:
 	rem_btn.offset_right = -214
 	rem_btn.offset_top = -118
 	rem_btn.offset_bottom = -26
+	rem_btn.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(rem_btn)
 
 	nos_btn = _make_touch_btn("NOS", Color(0.12, 0.44, 0.82, 0.88), Color(0.45, 0.82, 1.0, 0.95), 20)
@@ -438,9 +436,9 @@ func _build_touch_controls() -> void:
 	nos_btn.offset_right = -324
 	nos_btn.offset_top = -118
 	nos_btn.offset_bottom = -26
+	nos_btn.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(nos_btn)
 
-	# Tombol KELUAR / MASUK MOBIL (di atas tombol NOS)
 	exit_enter_btn = _make_touch_btn("KELUAR", Color(0.78, 0.50, 0.10, 0.92), Color(1.0, 0.82, 0.35, 0.98), 16)
 	exit_enter_btn.anchor_left = 1.0
 	exit_enter_btn.anchor_right = 1.0
@@ -453,7 +451,6 @@ func _build_touch_controls() -> void:
 	exit_enter_btn.pressed.connect(_on_exit_enter_pressed)
 	add_child(exit_enter_btn)
 
-	# Tombol kontekstual Sapa NPC saat jalan kaki
 	talk_btn = _make_touch_btn("SAPA", Color(0.14, 0.58, 0.72, 0.94), Color(0.55, 0.92, 1.0, 1.0), 15)
 	talk_btn.anchor_left = 1.0
 	talk_btn.anchor_right = 1.0
@@ -467,63 +464,113 @@ func _build_touch_controls() -> void:
 	talk_btn.pressed.connect(_on_talk_pressed)
 	add_child(talk_btn)
 
-	left_btn.button_down.connect(func(): _set_car_prop("steer_input", 1.0))
-	left_btn.button_up.connect(func(): _set_car_prop("steer_input", 0.0))
-	right_btn.button_down.connect(func(): _set_car_prop("steer_input", -1.0))
-	right_btn.button_up.connect(func(): _set_car_prop("steer_input", 0.0))
-	gas_btn.button_down.connect(func(): _set_car_prop("throttle_input", 1.0))
-	gas_btn.button_up.connect(func(): _set_car_prop("throttle_input", 0.0))
-	rem_btn.button_down.connect(func(): _set_car_prop("brake_input", 1.0))
-	rem_btn.button_up.connect(func(): _set_car_prop("brake_input", 0.0))
-	nos_btn.button_down.connect(func(): _set_car_prop("nitro_input", true))
-	nos_btn.button_up.connect(func(): _set_car_prop("nitro_input", false))
-
 func _build_walk_controls() -> void:
 	joy_base = Control.new()
 	joy_base.anchor_top = 1.0
 	joy_base.anchor_bottom = 1.0
-	joy_base.offset_left = 34
-	joy_base.offset_right = 194
-	joy_base.offset_top = -194
-	joy_base.offset_bottom = -34
+	joy_base.offset_left = 30
+	joy_base.offset_right = 200
+	joy_base.offset_top = -196
+	joy_base.offset_bottom = -26
 	joy_base.visible = false
 	joy_base.mouse_filter = Control.MOUSE_FILTER_STOP
 	joy_base.draw.connect(_draw_joystick)
-	joy_base.gui_input.connect(_on_joystick_input)
 	add_child(joy_base)
+
+# Multi-touch terpusat: tiap jari dilacak via index -> BELOK + GAS + NOS jalan bersamaan 100%
+func _input(event: InputEvent) -> void:
+	if is_map_expanded or dialog_panel.visible:
+		return
+
+	if event is InputEventScreenTouch:
+		var t: InputEventScreenTouch = event as InputEventScreenTouch
+		var p: Vector2 = t.position
+		if t.pressed:
+			if not is_on_foot:
+				if steer_joy_base.visible and steer_joy_base.get_global_rect().grow(24.0).has_point(p) and steer_touch_idx == -1:
+					steer_touch_idx = t.index
+					_update_steer_joystick(p)
+				elif gas_btn.visible and gas_btn.get_global_rect().grow(10.0).has_point(p) and gas_touch_idx == -1:
+					gas_touch_idx = t.index
+					_set_car_prop("throttle_input", 1.0)
+				elif rem_btn.visible and rem_btn.get_global_rect().grow(10.0).has_point(p) and rem_touch_idx == -1:
+					rem_touch_idx = t.index
+					_set_car_prop("brake_input", 1.0)
+				elif nos_btn.visible and nos_btn.get_global_rect().grow(10.0).has_point(p) and nos_touch_idx == -1:
+					nos_touch_idx = t.index
+					_set_car_prop("nitro_input", true)
+			else:
+				if joy_base.visible and joy_base.get_global_rect().grow(24.0).has_point(p) and joy_touch_index == -1:
+					joy_touch_index = t.index
+					_update_walk_joystick(p)
+		else:
+			if t.index == steer_touch_idx:
+				steer_touch_idx = -1
+				steer_joy_knob = Vector2.ZERO
+				_set_car_prop("steer_input", 0.0)
+				steer_joy_base.queue_redraw()
+			if t.index == gas_touch_idx:
+				gas_touch_idx = -1
+				_set_car_prop("throttle_input", 0.0)
+			if t.index == rem_touch_idx:
+				rem_touch_idx = -1
+				_set_car_prop("brake_input", 0.0)
+			if t.index == nos_touch_idx:
+				nos_touch_idx = -1
+				_set_car_prop("nitro_input", false)
+			if t.index == joy_touch_index:
+				joy_touch_index = -1
+				joy_knob = Vector2.ZERO
+				if player != null and is_instance_valid(player):
+					player.set("move_input", Vector2.ZERO)
+				joy_base.queue_redraw()
+
+	elif event is InputEventScreenDrag:
+		var d: InputEventScreenDrag = event as InputEventScreenDrag
+		if d.index == steer_touch_idx and not is_on_foot:
+			_update_steer_joystick(d.position)
+		elif d.index == joy_touch_index and is_on_foot:
+			_update_walk_joystick(d.position)
+
+func _update_steer_joystick(global_pos: Vector2) -> void:
+	var r_rect: Rect2 = steer_joy_base.get_global_rect()
+	var c: Vector2 = r_rect.position + r_rect.size * 0.5
+	var max_r: float = minf(r_rect.size.x, r_rect.size.y) * 0.42
+	steer_joy_knob = ((global_pos - c) / max_r).limit_length(1.0)
+	# Geser kiri (x < 0) -> steer_input positif (belok kiri di car_controller.gd)
+	_set_car_prop("steer_input", -steer_joy_knob.x)
+	steer_joy_base.queue_redraw()
+
+func _update_walk_joystick(global_pos: Vector2) -> void:
+	var r_rect: Rect2 = joy_base.get_global_rect()
+	var c: Vector2 = r_rect.position + r_rect.size * 0.5
+	var max_r: float = minf(r_rect.size.x, r_rect.size.y) * 0.42
+	joy_knob = ((global_pos - c) / max_r).limit_length(1.0)
+	if player != null and is_instance_valid(player):
+		player.set("move_input", joy_knob)
+	joy_base.queue_redraw()
+
+func _draw_steer_joystick() -> void:
+	var c: Vector2 = steer_joy_base.size * 0.5
+	var r: float = minf(c.x, c.y) - 6.0
+	steer_joy_base.draw_circle(c, r, Color(0.06, 0.12, 0.22, 0.62))
+	steer_joy_base.draw_arc(c, r, 0.0, TAU, 44, Color(0.38, 0.76, 1.0, 0.90), 3.0)
+	steer_joy_base.draw_circle(c + steer_joy_knob * (r * 0.52), 28.0, Color(0.28, 0.78, 1.0, 0.88))
+
+	var font: Font = ThemeDB.fallback_font
+	if font != null:
+		steer_joy_base.draw_string(font, Vector2(c.x - 24, c.y + r - 10), "BELOK", HORIZONTAL_ALIGNMENT_CENTER, 48, 11, Color(0.85, 0.94, 1.0, 0.85))
 
 func _draw_joystick() -> void:
 	var c: Vector2 = joy_base.size * 0.5
 	var r: float = minf(c.x, c.y) - 6.0
 	joy_base.draw_circle(c, r, Color(0.08, 0.14, 0.24, 0.58))
 	joy_base.draw_arc(c, r, 0.0, TAU, 40, Color(0.45, 0.78, 1.0, 0.88), 3.0)
-	joy_base.draw_circle(c + joy_knob * (r * 0.55), 26.0, Color(0.32, 0.78, 1.0, 0.88))
+	joy_base.draw_circle(c + joy_knob * (r * 0.52), 28.0, Color(0.32, 0.78, 1.0, 0.88))
 
-func _on_joystick_input(event: InputEvent) -> void:
-	var c: Vector2 = joy_base.size * 0.5
-	var max_r: float = minf(c.x, c.y) * 0.65
-	if event is InputEventScreenTouch:
-		var t: InputEventScreenTouch = event as InputEventScreenTouch
-		if t.pressed and joy_touch_index == -1:
-			joy_touch_index = t.index
-			joy_knob = ((t.position - c) / max_r).limit_length(1.0)
-		elif not t.pressed and t.index == joy_touch_index:
-			joy_touch_index = -1
-			joy_knob = Vector2.ZERO
-	elif event is InputEventScreenDrag:
-		var d: InputEventScreenDrag = event as InputEventScreenDrag
-		if d.index == joy_touch_index:
-			joy_knob = ((d.position - c) / max_r).limit_length(1.0)
-	elif event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
-		var mb: InputEventMouseButton = event as InputEventMouseButton
-		joy_knob = ((mb.position - c) / max_r).limit_length(1.0) if mb.pressed else Vector2.ZERO
-	elif event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
-		var mm: InputEventMouseMotion = event as InputEventMouseMotion
-		joy_knob = ((mm.position - c) / max_r).limit_length(1.0)
-
-	if player != null and is_instance_valid(player):
-		player.set("move_input", joy_knob)
-	joy_base.queue_redraw()
+	var font: Font = ThemeDB.fallback_font
+	if font != null:
+		joy_base.draw_string(font, Vector2(c.x - 24, c.y + r - 10), "JALAN", HORIZONTAL_ALIGNMENT_CENTER, 48, 11, Color(0.85, 0.94, 1.0, 0.85))
 
 func _build_dialog_panel() -> void:
 	dialog_panel = Panel.new()
@@ -588,15 +635,31 @@ func _on_exit_enter_pressed() -> void:
 	_find_scene_refs()
 	_ensure_player_character()
 	if player == null or car == null:
+		if info_sub_lbl != null:
+			info_sub_lbl.text = "ERROR: player_character.gd!"
 		return
 
 	if not is_on_foot:
 		is_on_foot = true
+		steer_touch_idx = -1
+		gas_touch_idx = -1
+		rem_touch_idx = -1
+		nos_touch_idx = -1
+		steer_joy_knob = Vector2.ZERO
+		steer_joy_base.queue_redraw()
 		car.set("throttle_input", 0.0)
 		car.set("brake_input", 0.0)
 		car.set("steer_input", 0.0)
 		car.set("nitro_input", false)
+		car.set_process_input(false)
+		var car_cam: Camera3D = car.get("camera") as Camera3D
+		if car_cam != null:
+			car_cam.current = false
 		player.call("exit_car", car)
+		(player as Node3D).visible = true
+		var p_cam: Camera3D = player.get("camera") as Camera3D
+		if p_cam != null:
+			p_cam.current = true
 		exit_enter_btn.text = "MASUK"
 		_set_driving_ui_visible(false)
 	else:
@@ -605,13 +668,19 @@ func _on_exit_enter_pressed() -> void:
 		joy_knob = Vector2.ZERO
 		joy_touch_index = -1
 		player.set("move_input", Vector2.ZERO)
+		var p_cam: Camera3D = player.get("camera") as Camera3D
+		if p_cam != null:
+			p_cam.current = false
 		player.call("enter_car")
+		car.set_process_input(true)
+		var car_cam: Camera3D = car.get("camera") as Camera3D
+		if car_cam != null:
+			car_cam.current = true
 		exit_enter_btn.text = "KELUAR"
 		_set_driving_ui_visible(true)
 
 func _set_driving_ui_visible(show_drive: bool) -> void:
-	left_btn.visible = show_drive
-	right_btn.visible = show_drive
+	steer_joy_base.visible = show_drive
 	gas_btn.visible = show_drive
 	rem_btn.visible = show_drive
 	nos_btn.visible = show_drive
@@ -761,7 +830,6 @@ func _draw_minimap() -> void:
 		for zr in SANDBOX_Z_ROADS:
 			minimap_btn.draw_line(clamp_in.call(to_map.call(Vector3(-290.0, 0.0, zr)), 6.0), clamp_in.call(to_map.call(Vector3(290.0, 0.0, zr)), 6.0), Color(0.72, 0.78, 0.86, 0.85), 4.0)
 
-		# Pin NPC di minimap
 		for n in get_tree().get_nodes_in_group("npcs"):
 			if n is Node3D:
 				var qtype: String = str(n.get("quest_type"))
@@ -773,7 +841,6 @@ func _draw_minimap() -> void:
 		minimap_btn.draw_line(clamp_in.call(to_map.call(Vector3(0.0, 0.0, BRIDGE_END_Z)), 6.0), clamp_in.call(to_map.call(Vector3(0.0, 0.0, MADURA_END_Z)), 6.0), Color(0.24, 0.58, 0.34, 0.90), 9.0)
 		minimap_btn.draw_circle(clamp_in.call(to_map.call(Vector3(0.0, 0.0, FINISH_Z)), 8.0), 5.5, Color(1.0, 0.22, 0.22))
 
-	# Pin hijau checkpoint quest aktif
 	for tpos in _get_active_quest_targets():
 		minimap_btn.draw_circle(clamp_in.call(to_map.call(tpos), 8.0), 5.0, Color(0.25, 0.96, 0.48))
 
