@@ -208,6 +208,17 @@ float vnoise(vec2 p) {
 	           mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
 }
 
+float fbm(vec2 p) {
+	float v = 0.0;
+	float a = 0.5;
+	for (int i = 0; i < 4; i++) {
+		v += a * vnoise(p);
+		p *= 2.04;
+		a *= 0.5;
+	}
+	return v;
+}
+
 varying vec3 world_pos;
 
 void vertex() {
@@ -215,18 +226,40 @@ void vertex() {
 }
 
 void fragment() {
-	vec2 uv_puddle = world_pos.xz * 0.095;
-	vec2 uv_grain = world_pos.xz * 4.5;
-	float n_puddle = vnoise(uv_puddle) * 0.65 + vnoise(uv_puddle * 2.3) * 0.35;
-	float n_grain = vnoise(uv_grain);
-	float puddle = smoothstep(0.56, 0.72, n_puddle);
+	// Genangan air besar
+	float puddle_noise = fbm(world_pos.xz * 0.085);
+	float puddle = smoothstep(0.52, 0.68, puddle_noise);
 
-	vec3 dry_col = vec3(0.11, 0.115, 0.125) * (0.88 + n_grain * 0.24);
-	vec3 wet_col = vec3(0.045, 0.05, 0.06);
-	ALBEDO = mix(dry_col, wet_col, puddle);
-	ROUGHNESS = mix(0.68, 0.045, puddle);
-	METALLIC = mix(0.05, 0.32, puddle);
-	SPECULAR = mix(0.45, 0.95, puddle);
+	// Tekstur butiran aspal kasar
+	float grain = fbm(world_pos.xz * 6.5);
+	float micro = vnoise(world_pos.xz * 24.0);
+
+	// Riak rintik hujan kecil di area genangan
+	float ripple_t = TIME * 4.5;
+	vec2 cell = floor(world_pos.xz * 1.4);
+	vec2 local = fract(world_pos.xz * 1.4) - 0.5;
+	float phase = fract(hash(cell) + ripple_t * 0.18);
+	float ring = smoothstep(0.03, 0.0, abs(length(local) - phase * 0.42)) * (1.0 - phase);
+
+	// Bekas alur ban di tengah lajur
+	float wear = exp(-pow(abs(fract(world_pos.x * 0.16) - 0.5) * 4.0, 2.0)) * 0.25;
+
+	vec3 dry_col = vec3(0.11, 0.115, 0.125) * (0.82 + grain * 0.30 + micro * 0.12);
+	vec3 wet_col = vec3(0.035, 0.04, 0.05);
+
+	ALBEDO = mix(dry_col, wet_col, puddle + wear * 0.5);
+	ROUGHNESS = mix(0.72 - wear * 0.22, 0.035, puddle);
+	METALLIC = mix(0.04, 0.38, puddle);
+	SPECULAR = mix(0.45, 0.98, puddle);
+
+	// Bump normal tipis untuk butiran aspal + riak air
+	float bump = (grain - 0.5) * (1.0 - puddle) * 0.18 + ring * puddle * 0.35;
+	NORMAL_MAP = normalize(vec3(
+		dFdx(bump) * 2.5 + 0.5,
+		dFdy(bump) * 2.5 + 0.5,
+		1.0
+	));
+	NORMAL_MAP_DEPTH = 0.85;
 }
 """
 	var mat: ShaderMaterial = ShaderMaterial.new()
