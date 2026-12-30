@@ -26,7 +26,7 @@ var nos_btn: Button
 var exit_enter_btn: Button
 var talk_btn: Button
 
-# Multi-touch tracking (agar belok sambil gas/nos tidak saling memutus)
+# Multi-touch tracking (agar belok sambil gas/rem/nos tidak saling memutus)
 var gas_touch_idx: int = -1
 var rem_touch_idx: int = -1
 var nos_touch_idx: int = -1
@@ -391,7 +391,6 @@ func _make_touch_btn(text_val: String, bg: Color, border: Color, font_sz: int = 
 	return btn
 
 func _build_touch_controls() -> void:
-	# Joystick kemudi mobil (menggantikan tombol panah kiri/kanan)
 	steer_joy_base = Control.new()
 	steer_joy_base.anchor_top = 1.0
 	steer_joy_base.anchor_bottom = 1.0
@@ -477,7 +476,7 @@ func _build_walk_controls() -> void:
 	joy_base.draw.connect(_draw_joystick)
 	add_child(joy_base)
 
-# Multi-touch terpusat: tiap jari dilacak via index -> BELOK + GAS + NOS jalan bersamaan 100%
+# Multi-touch terpusat: tiap jari dilacak via index -> BELOK + GAS + REM + NOS jalan bersamaan
 func _input(event: InputEvent) -> void:
 	if is_map_expanded or dialog_panel.visible:
 		return
@@ -537,7 +536,6 @@ func _update_steer_joystick(global_pos: Vector2) -> void:
 	var c: Vector2 = r_rect.position + r_rect.size * 0.5
 	var max_r: float = minf(r_rect.size.x, r_rect.size.y) * 0.42
 	steer_joy_knob = ((global_pos - c) / max_r).limit_length(1.0)
-	# Geser kiri (x < 0) -> steer_input positif (belok kiri di car_controller.gd)
 	_set_car_prop("steer_input", -steer_joy_knob.x)
 	steer_joy_base.queue_redraw()
 
@@ -652,15 +650,27 @@ func _on_exit_enter_pressed() -> void:
 		car.set("steer_input", 0.0)
 		car.set("nitro_input", false)
 		car.set_process_input(false)
-		var car_cam: Camera3D = car.get("camera") as Camera3D
-		if car_cam != null:
-			car_cam.current = false
+
 		player.call("exit_car", car)
 		(player as Node3D).visible = true
+
+		# Pastikan player punya kamera aktif dulu sebelum mematikan kamera mobil
 		var p_cam: Camera3D = player.get("camera") as Camera3D
-		if p_cam != null:
+		if p_cam == null:
+			p_cam = player.find_child("*", true, false) as Camera3D
+		var car_cam: Camera3D = car.get("camera") as Camera3D
+		if p_cam != null and p_cam.is_inside_tree():
+			if car_cam != null:
+				car_cam.current = false
 			p_cam.current = true
+			p_cam.make_current()
+		elif car_cam != null:
+			car_cam.current = true
+			if info_sub_lbl != null:
+				info_sub_lbl.text = "WARN: Cam karakter null"
+
 		exit_enter_btn.text = "MASUK"
+		exit_enter_btn.visible = true
 		_set_driving_ui_visible(false)
 	else:
 		is_on_foot = false
@@ -668,6 +678,7 @@ func _on_exit_enter_pressed() -> void:
 		joy_knob = Vector2.ZERO
 		joy_touch_index = -1
 		player.set("move_input", Vector2.ZERO)
+
 		var p_cam: Camera3D = player.get("camera") as Camera3D
 		if p_cam != null:
 			p_cam.current = false
@@ -676,7 +687,10 @@ func _on_exit_enter_pressed() -> void:
 		var car_cam: Camera3D = car.get("camera") as Camera3D
 		if car_cam != null:
 			car_cam.current = true
+			car_cam.make_current()
+
 		exit_enter_btn.text = "KELUAR"
+		exit_enter_btn.visible = true
 		_set_driving_ui_visible(true)
 
 func _set_driving_ui_visible(show_drive: bool) -> void:
@@ -759,7 +773,7 @@ func _process(delta: float) -> void:
 				dist_lbl.text = ("FINIS: %.2f km" % (d_finish / 1000.0)) if d_finish >= 1000.0 else ("FINIS: %d m" % int(d_finish))
 
 	if is_on_foot and player != null and is_instance_valid(player):
-		exit_enter_btn.visible = bool(player.get("near_car"))
+		exit_enter_btn.visible = true
 		var npc: Node = player.get("nearby_npc")
 		if npc != null and is_instance_valid(npc):
 			talk_btn.visible = true
