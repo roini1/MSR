@@ -1,7 +1,7 @@
 extends CharacterBody3D
 ## Madura Street Racing - stable arcade controller for Porsche 911.
 ## The scene root must also be CharacterBody3D (see scenes/main.tscn).
-## This avoids moving a dynamic VehicleBody3D by manually teleporting its transform.
+## Pastikan file res://scripts/msr_car_rig.gd (class_name MSRCarRig) sudah ada.
 
 @export_group("Vehicle")
 @export var car_model_path: String = "res://assets/cars/player_car.glb"
@@ -54,25 +54,6 @@ var cam_yaw: float = 0.0
 var cam_pitch: float = -10.0
 var is_dragging_cam: bool = false
 var drag_touch_index: int = -1
-
-const PORSCHE_WHEEL_NAMES: Array[String] = [
-	"Circle.038_1", "Circle_038_1",
-	"Circle.037_2", "Circle_037_2",
-	"Circle.051_37", "Circle_051_37",
-	"Circle.050_51", "Circle_050_51"
-]
-
-const WHEEL_KEYWORDS: Array[String] = [
-	"wheel", "tire", "tyre", "rim", "velg", "roda", "ban",
-	"wheelfl", "wheelfr", "wheelrl", "wheelrr", "w_fl", "w_fr", "w_rl", "w_rr"
-]
-
-const WHEEL_EXCLUDE_KEYWORDS: Array[String] = [
-	"steering", "setir", "caliper", "brake", "disc", "rotor",
-	"interior", "dash", "seat", "body", "door", "hood", "bumper",
-	"wing", "spoiler", "glass", "window", "light", "lamp", "mirror",
-	"fender", "arch", "well", "exhaust", "logo", "badge", "chassis", "floor"
-]
 
 
 func get_speed_kmh() -> float:
@@ -178,132 +159,11 @@ func _load_car_model() -> void:
 		return
 
 	car_model.name = "CarModel"
-	car_model.rotation_degrees.y = 180.0
 	add_child(car_model)
-	call_deferred("_setup_wheels_now")
+	call_deferred("_run_auto_rig")
 
 
-func _get_local_transform(node: Node) -> Transform3D:
-	var result := Transform3D.IDENTITY
-	var current: Node = node
-	while current != null and current != self:
-		if current is Node3D:
-			result = (current as Node3D).transform * result
-		current = current.get_parent()
-	return result
-
-
-func _transform_aabb(transform: Transform3D, aabb: AABB) -> AABB:
-	var corners: Array[Vector3] = [
-		aabb.position,
-		aabb.position + Vector3(aabb.size.x, 0.0, 0.0),
-		aabb.position + Vector3(0.0, aabb.size.y, 0.0),
-		aabb.position + Vector3(0.0, 0.0, aabb.size.z),
-		aabb.position + Vector3(aabb.size.x, aabb.size.y, 0.0),
-		aabb.position + Vector3(aabb.size.x, 0.0, aabb.size.z),
-		aabb.position + Vector3(0.0, aabb.size.y, aabb.size.z),
-		aabb.position + aabb.size
-	]
-	var minimum: Vector3 = transform * corners[0]
-	var maximum: Vector3 = minimum
-	for i in range(1, corners.size()):
-		var point: Vector3 = transform * corners[i]
-		minimum = Vector3(minf(minimum.x, point.x), minf(minimum.y, point.y), minf(minimum.z, point.z))
-		maximum = Vector3(maxf(maximum.x, point.x), maxf(maximum.y, point.y), maxf(maximum.z, point.z))
-	return AABB(minimum, maximum - minimum)
-
-
-func _get_mesh_aabb_in_car_space(node: Node) -> AABB:
-	var merged := AABB()
-	var found := false
-	var stack: Array[Node] = [node]
-	while not stack.is_empty():
-		var current: Node = stack.pop_back()
-		if current is MeshInstance3D:
-			var mesh_instance := current as MeshInstance3D
-			if mesh_instance.mesh != null:
-				var bounds := _transform_aabb(
-					_get_local_transform(mesh_instance),
-					mesh_instance.mesh.get_aabb()
-				)
-				merged = merged.merge(bounds) if found else bounds
-				found = true
-		for child in current.get_children():
-			stack.append(child)
-	return merged
-
-
-func _get_exact_wheel_hub_local(node: Node, fallback: Vector3) -> Vector3:
-	# X is the wheel-width bounding-box center. Y/Z use vertex centroid;
-	# this is less sensitive to off-center spokes or an asymmetric tire mesh.
-	var min_v := Vector3(INF, INF, INF)
-	var max_v := Vector3(-INF, -INF, -INF)
-	var sum_y := 0.0
-	var sum_z := 0.0
-	var vertex_count := 0
-	var stack: Array[Node] = [node]
-
-	while not stack.is_empty():
-		var current: Node = stack.pop_back()
-		if current is MeshInstance3D:
-			var mesh_instance := current as MeshInstance3D
-			if mesh_instance.mesh != null:
-				var relative := _get_local_transform(mesh_instance)
-				for surface_index in range(mesh_instance.mesh.get_surface_count()):
-					var arrays := mesh_instance.mesh.surface_get_arrays(surface_index)
-					if arrays.size() > Mesh.ARRAY_VERTEX:
-						var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-						for vertex in vertices:
-							var point: Vector3 = relative * vertex
-							min_v.x = minf(min_v.x, point.x)
-							min_v.y = minf(min_v.y, point.y)
-							min_v.z = minf(min_v.z, point.z)
-							max_v.x = maxf(max_v.x, point.x)
-							max_v.y = maxf(max_v.y, point.y)
-							max_v.z = maxf(max_v.z, point.z)
-							sum_y += point.y
-							sum_z += point.z
-							vertex_count += 1
-		for child in current.get_children():
-			stack.append(child)
-
-	if vertex_count > 0:
-		var center_x := (min_v.x + max_v.x) * 0.5
-		return Vector3(center_x, sum_y / float(vertex_count), sum_z / float(vertex_count))
-	return fallback
-
-
-func _is_wheel_name(node_name: String) -> bool:
-	var lower_name := node_name.to_lower()
-	for excluded in WHEEL_EXCLUDE_KEYWORDS:
-		if excluded in lower_name:
-			return false
-	if node_name in PORSCHE_WHEEL_NAMES:
-		return true
-	for keyword in WHEEL_KEYWORDS:
-		if keyword in lower_name:
-			return true
-	return false
-
-
-func _collect_wheel_nodes(root: Node) -> Array[Node3D]:
-	var result: Array[Node3D] = []
-	var stack: Array[Node] = [root]
-	while not stack.is_empty():
-		var current: Node = stack.pop_back()
-		if current != root and current is Node3D and _is_wheel_name(str(current.name)):
-			var bounds := _get_mesh_aabb_in_car_space(current)
-			if bounds.size != Vector3.ZERO:
-				var largest := maxf(bounds.size.x, maxf(bounds.size.y, bounds.size.z))
-				if largest >= 0.20 and largest <= 1.5:
-					result.append(current as Node3D)
-					continue
-		for child in current.get_children():
-			stack.append(child)
-	return result
-
-
-func _setup_wheels_now() -> void:
+func _run_auto_rig() -> void:
 	if car_model == null or not is_inside_tree():
 		wheels_ready = true
 		return
@@ -311,70 +171,19 @@ func _setup_wheels_now() -> void:
 	front_wheel_pivots.clear()
 	wheel_spin_pivots.clear()
 
-	# The Porsche GLB has four wheel ROOT nodes whose origins are already at
-	# the wheel hubs. Their exported rotations contain unwanted toe/camber
-	# offsets, so do not estimate a centroid or rotate the imported hierarchy.
-	# Create pivots from the authored wheel-root origins and align their axle
-	# to local X (the actual wheel meshes are circular in local Y/Z).
-	var wheel_specs: Array[Dictionary] = [
-		{"name": "Circle.037_2", "front": true},
-		{"name": "Circle.051_37", "front": true},
-		{"name": "Circle.038_1", "front": false},
-		{"name": "Circle.050_51", "front": false}
-	]
+	var rig_result: Dictionary = MSRCarRig.rig(car_model, {
+		"target_length": 4.60
+	})
 
-	var wheel_nodes: Array[Node3D] = []
-	for spec in wheel_specs:
-		var wheel_node := car_model.find_child(str(spec["name"]), true, false) as Node3D
-		if wheel_node == null:
-			push_warning("[CAR] Porsche wheel node missing: " + str(spec["name"]))
-			wheels_ready = true
-			return
-		wheel_nodes.append(wheel_node)
-
-	# Validate all four wheel nodes before changing any of their hierarchy.
-	if wheel_nodes.size() != 4:
-		wheels_ready = true
-		return
-
-	var measured_radius := 0.0
-	var radius_count := 0
-	for i in range(wheel_specs.size()):
-		var spec: Dictionary = wheel_specs[i]
-		var wheel_node: Node3D = wheel_nodes[i]
-		var original_parent := wheel_node.get_parent() as Node3D
-		if original_parent == null:
-			continue
-
-		var original_transform: Transform3D = wheel_node.transform
-		var preserved_scale: Vector3 = original_transform.basis.get_scale()
-		var wheel_bounds := _get_mesh_aabb_in_car_space(wheel_node)
-		if wheel_bounds.size != Vector3.ZERO:
-			measured_radius += maxf(wheel_bounds.size.y, wheel_bounds.size.z) * 0.5
-			radius_count += 1
-
-		var steering_pivot := Node3D.new()
-		steering_pivot.name = "Steer_" + str(spec["name"])
-		steering_pivot.transform = Transform3D(Basis.IDENTITY, original_transform.origin)
-		original_parent.add_child(steering_pivot)
-
-		var spin_pivot := Node3D.new()
-		spin_pivot.name = "Spin_" + str(spec["name"])
-		steering_pivot.add_child(spin_pivot)
-
-		original_parent.remove_child(wheel_node)
-		spin_pivot.add_child(wheel_node)
-		wheel_node.transform = Transform3D(Basis.IDENTITY.scaled(preserved_scale), Vector3.ZERO)
-
-		wheel_spin_pivots.append(spin_pivot)
-		if bool(spec["front"]):
-			front_wheel_pivots.append(steering_pivot)
-
-	if radius_count > 0:
-		wheel_radius = clampf(measured_radius / float(radius_count), 0.28, 0.52)
+	if rig_result.get("ok", false):
+		wheel_spin_pivots = rig_result["spin_pivots"]
+		front_wheel_pivots = rig_result["steer_pivots"]
+		wheel_radius = float(rig_result["wheel_radius"])
+	else:
+		push_warning("[CAR] MSRCarRig gagal: " + str(rig_result.get("log", [])))
 
 	wheels_ready = true
-	print("[CAR] Porsche wheel pivots initialized from GLB hub nodes; count=", wheel_spin_pivots.size())
+
 
 func _setup_effects() -> void:
 	_setup_underglow_and_lights()
@@ -492,7 +301,6 @@ func _input(event: InputEvent) -> void:
 		var touch := event as InputEventScreenTouch
 		if touch.pressed and drag_touch_index == -1:
 			var viewport_size := get_viewport().get_visible_rect().size
-			# HUD controls live at the bottom; drag in the upper half rotates camera.
 			if touch.position.y < viewport_size.y * 0.55:
 				drag_touch_index = touch.index
 				is_dragging_cam = true
@@ -559,7 +367,6 @@ func _physics_process(delta: float) -> void:
 		var turn_rate := lerpf(low_speed_turn_rate, high_speed_turn_rate, speed_ratio)
 		rotate_y(current_steer * turn_rate * direction_sign * delta)
 
-	# Kinematic movement: no direct global_position teleports on a dynamic body.
 	if is_on_floor():
 		velocity.y = minf(velocity.y, 0.0)
 	else:
