@@ -104,7 +104,6 @@ func _ready() -> void:
 		car_model = (packed as PackedScene).instantiate() as Node3D
 		car_model.rotation_degrees.y = 180.0
 		add_child(car_model)
-		# Ukur roda segera di ruang lokal (tanpa terganggu pergerakan fisika)
 		call_deferred("_setup_wheels_now")
 	else:
 		push_error("[CAR] Gagal memuat: " + model_to_load)
@@ -114,7 +113,6 @@ func _ready() -> void:
 	_setup_exhaust_flames()
 	_setup_tire_smoke()
 
-# Transformasi murni dari node ke ruang lokal `self` (anti drift global_transform)
 func _get_local_xf(node: Node) -> Transform3D:
 	var xf: Transform3D = Transform3D.IDENTITY
 	var cur: Node = node
@@ -159,11 +157,12 @@ func _get_aabb_in_car_space(node: Node) -> AABB:
 			stack.append(ch)
 	return result
 
-# Hitung pusat lingkaran ban eksak di ruang lokal dari SEMUA vertex mesh roda terbesar
+# X pakai bbox center agar lebar ban pas, Y-Z pakai centroid vertex agar tidak oleng
 func _get_exact_wheel_hub_local(node: Node, fallback: Vector3) -> Vector3:
 	var min_v: Vector3 = Vector3(INF, INF, INF)
 	var max_v: Vector3 = Vector3(-INF, -INF, -INF)
-	var found_any: bool = false
+	var sum_yz: Vector2 = Vector2.ZERO
+	var count_v: int = 0
 
 	var stack: Array[Node] = [node]
 	while not stack.is_empty():
@@ -184,12 +183,15 @@ func _get_exact_wheel_hub_local(node: Node, fallback: Vector3) -> Vector3:
 							max_v.x = maxf(max_v.x, p.x)
 							max_v.y = maxf(max_v.y, p.y)
 							max_v.z = maxf(max_v.z, p.z)
-							found_any = true
+							sum_yz += Vector2(p.y, p.z)
+							count_v += 1
 		for ch in cur.get_children():
 			stack.append(ch)
 
-	if found_any:
-		return (min_v + max_v) * 0.5
+	if count_v > 0:
+		var bbox_center: Vector3 = (min_v + max_v) * 0.5
+		var avg_yz: Vector2 = sum_yz / float(count_v)
+		return Vector3(bbox_center.x, avg_yz.x, avg_yz.y)
 	return fallback
 
 func _has_porsche_wheels(node: Node) -> bool:
@@ -316,7 +318,6 @@ func _setup_wheels_now() -> void:
 		if group.is_empty():
 			continue
 
-		# Ambil titik poros HANYA dari mesh ban paling besar (mengabaikan baut/kaliper)
 		var best_item: Dictionary = group[0] as Dictionary
 		for item in group:
 			var d: Dictionary = item as Dictionary
@@ -338,7 +339,6 @@ func _setup_wheels_now() -> void:
 		spin_pivot.transform = Transform3D.IDENTITY
 		steer_pivot.add_child(spin_pivot)
 
-		# Hitung ulang transform lokal secara eksak (tanpa reparent global_transform)
 		for item in group:
 			var n: Node3D = (item as Dictionary)["node"] as Node3D
 			if not is_instance_valid(n):
