@@ -1,7 +1,6 @@
 extends CharacterBody3D
 ## Madura Street Racing - stable arcade controller for Porsche 911.
-## The scene root must also be CharacterBody3D (see scenes/main.tscn).
-## Pastikan file res://scripts/msr_car_rig.gd (class_name MSRCarRig) sudah ada.
+## Fix: Touch drag kamera tidak lagi menelan sentuhan tombol KELUAR & MENU.
 
 @export_group("Vehicle")
 @export var car_model_path: String = "res://assets/cars/player_car.glb"
@@ -297,11 +296,15 @@ func _setup_tire_smoke() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if not driver_enabled:
+		return
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
 		if touch.pressed and drag_touch_index == -1:
 			var viewport_size := get_viewport().get_visible_rect().size
-			if touch.position.y < viewport_size.y * 0.55:
+			var in_top_right := touch.position.x > viewport_size.x * 0.72 and touch.position.y < viewport_size.y * 0.35
+			var in_top_left := touch.position.x < viewport_size.x * 0.28 and touch.position.y < viewport_size.y * 0.35
+			if touch.position.y < viewport_size.y * 0.55 and not in_top_right and not in_top_left:
 				drag_touch_index = touch.index
 				is_dragging_cam = true
 		elif not touch.pressed and touch.index == drag_touch_index:
