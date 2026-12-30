@@ -1,631 +1,332 @@
 extends CharacterBody3D
-## Madura Street Racing - Porsche 911 Controller
-## Fix: Deteksi ban + velg 4 sudut, auto-ban karet jika GLB cuma punya velg,
-## rotasi ban mulus sesuai kecepatan, dan grounding pas di telapak ban.
+## Madura Street Racing - Vehicle Controller (Godot 4.3)
+## Fixed: Front wheel wobble (AABB pivot), Rear wheel spin (Z-split), Clearcoat + Lights.
 
-@export_group("Vehicle")
-@export var car_model_path: String = "res://assets/cars/player_car.glb"
-@export var max_speed_mps: float = 62.0
-@export var acceleration: float = 18.0
-@export var brake_deceleration: float = 32.0
-@export var rolling_drag: float = 3.0
-@export var max_steer_angle: float = 0.38
-@export var steering_response: float = 3.8
-@export var wheel_radius: float = 0.35
-@export var reverse_speed_mps: float = 10.0
+const DEFAULT_CAR_MODEL_PATH: String = "res://assets/cars/porsche_911_930.glb"
 
-@export_group("Handling")
-@export var low_speed_turn_rate: float = 2.25
-@export var high_speed_turn_rate: float = 0.95
-@export var high_speed_steer_limit: float = 0.075
-@export var gravity: float = 24.0
-@export var floor_snap: float = 0.35
+@export var max_speed: float = 72.0         # ~259 km/h
+@export var reverse_speed: float = 18.0
+@export var accel_rate: float = 28.0
+@export var brake_rate: float = 42.0
+@export var coast_drag: float = 10.5
+@export var max_steer_deg: float = 28.0
+@export var steer_speed: float = 9.0
+@export var turn_rate: float = 2.15
+@export var gravity: float = 26.0
+@export var wheel_radius: float = 0.34
 
-@export_group("Camera")
-@export var camera_distance: float = 6.2
-@export var camera_height: float = 1.55
-@export var camera_fov: float = 70.0
+var vehicle_active: bool = true
+var car_model: Node3D = null
+var follow_cam_pivot: Node3D = null
+var follow_cam: Camera3D = null
 
-var steer_input: float = 0.0
-var throttle_input: float = 0.0
-var brake_input: float = 0.0
-var drift_input: bool = false
-var nitro_input: bool = false
-var nitro: float = 100.0
-var driver_enabled: bool = true
+var front_steer_pivots: Array[Node3D] = []
+var front_spin_pivots: Array[Node3D] = []
+var rear_spin_pivots: Array[Node3D] = []
 
-var current_speed: float = 0.0
-var current_steer: float = 0.0
-var wheel_spin_angle: float = 0.0
-var wheels_ready: bool = false
+var _current_speed: float = 0.0
+var _steer_angle: float = 0.0
+var _wheel_spin_angle: float = 0.0
 
-var car_model: Node3D
-var wheel_rig: Node3D
-var cam_pivot: Node3D
-var camera: Camera3D
-var underglow_light: OmniLight3D
-var tire_smoke_left: GPUParticles3D
-var tire_smoke_right: GPUParticles3D
-var exhaust_flames: Array[MeshInstance3D] = []
-var front_wheel_pivots: Array[Node3D] = []
-var wheel_spin_pivots: Array[Node3D] = []
-
-var cam_yaw: float = 0.0
-var cam_pitch: float = -10.0
-var is_dragging_cam: bool = false
-var drag_touch_index: int = -1
-
-
-func get_speed_kmh() -> float:
-	return absf(current_speed) * 3.6
-
-
-func set_vehicle_active(active: bool) -> void:
-	driver_enabled = active
-	if not active:
-		steer_input = 0.0
-		throttle_input = 0.0
-		brake_input = 0.0
-		nitro_input = false
-		drift_input = false
-
-
-func stop_for_exit() -> void:
-	current_speed = 0.0
-	velocity.x = 0.0
-	velocity.z = 0.0
-	steer_input = 0.0
-	throttle_input = 0.0
-	brake_input = 0.0
-	nitro_input = false
-	drift_input = false
-
-
-func _resolve_car_model_path() -> String:
-	if get_node_or_null("/root/GameState") != null:
-		var game_state: Node = get_node("/root/GameState")
-		if game_state.has_method("get_selected_car"):
-			var car_data: Dictionary = game_state.call("get_selected_car")
-			var paths: Array = car_data.get("paths", [])
-			for path_variant in paths:
-				var path: String = str(path_variant)
-				if not path.is_empty() and ResourceLoader.exists(path):
-					return path
-	return car_model_path
+# Input dari HUD (mobile touch)
+var touch_throttle: float = 0.0
+var touch_brake: float = 0.0
+var touch_steer: float = 0.0
+var touch_drift: bool = false
+var touch_nos: bool = false
 
 
 func _ready() -> void:
 	add_to_group("player_vehicle")
-	floor_snap_length = floor_snap
-	safe_margin = 0.04
-	motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
-	if global_position.y < 0.25:
-		global_position.y = 0.25
-	_setup_camera()
-	_setup_collision()
-	_setup_wheel_rig()
-	_load_car_model()
-	_setup_effects()
-	_setup_reflection_probe()
+	_ensure_collision()
+	_ensure_car_model()
+	_ensure_camera()
+	if car_model != null:
+		_setup_wheels_from_model(car_model)
+		_upgrade_car_visuals()
 
 
-func _setup_reflection_probe() -> void:
-	var probe: ReflectionProbe = ReflectionProbe.new()
-	probe.name = "CarReflectionProbe"
-	probe.position = Vector3(0.0, 1.4, 0.0)
-	probe.size = Vector3(18.0, 10.0, 18.0)
-	probe.intensity = 1.15
-	probe.max_distance = 120.0
-	probe.box_projection = true
-	probe.interior = false
-	probe.update_mode = ReflectionProbe.UPDATE_ALWAYS
-	add_child(probe)
+func _ensure_collision() -> void:
+	for child in get_children():
+		if child is CollisionShape3D:
+			return
+	var col: CollisionShape3D = CollisionShape3D.new()
+	var box: BoxShape3D = BoxShape3D.new()
+	box.size = Vector3(1.9, 1.15, 4.35)
+	col.shape = box
+	col.position = Vector3(0.0, 0.72, 0.0)
+	add_child(col)
 
 
-func _setup_camera() -> void:
-	cam_pivot = Node3D.new()
-	cam_pivot.name = "CameraPivot"
-	cam_pivot.position = Vector3(0.0, camera_height, 0.0)
-	add_child(cam_pivot)
+func _ensure_car_model() -> void:
+	for child in get_children():
+		if child is Node3D and child.name == "CarModel":
+			car_model = child as Node3D
+			return
 
-	camera = Camera3D.new()
-	camera.name = "FollowCamera"
-	camera.position = Vector3(0.0, 0.85, camera_distance)
-	camera.fov = camera_fov
-	camera.far = 5500.0
-	cam_pivot.add_child(camera)
-	camera.make_current()
+	# Cek model dari GameState kalau ada pemilihan mobil di menu
+	var model_path: String = DEFAULT_CAR_MODEL_PATH
+	if has_node("/root/GameState"):
+		var custom_path = get_node("/root/GameState").get("selected_car_path")
+		if custom_path != null and str(custom_path).strip_edges() != "":
+			model_path = str(custom_path)
 
+	if ResourceLoader.exists(model_path):
+		var packed: PackedScene = load(model_path) as PackedScene
+		if packed != null:
+			car_model = packed.instantiate() as Node3D
+			car_model.name = "CarModel"
+			add_child(car_model)
+			return
 
-func _setup_collision() -> void:
-	var collision: CollisionShape3D = get_node_or_null("CollisionShape3D") as CollisionShape3D
-	if collision == null:
-		collision = CollisionShape3D.new()
-		collision.name = "CollisionShape3D"
-		var shape: BoxShape3D = BoxShape3D.new()
-		shape.size = Vector3(1.9, 1.25, 4.35)
-		collision.shape = shape
-		add_child(collision)
-	if collision.shape is BoxShape3D:
-		var box: BoxShape3D = collision.shape as BoxShape3D
-		collision.position = Vector3(0.0, box.size.y * 0.5, 0.0)
-
-
-func _setup_wheel_rig() -> void:
-	wheel_rig = Node3D.new()
-	wheel_rig.name = "WheelRig"
-	add_child(wheel_rig)
-
-
-func _load_car_model() -> void:
-	var model_path: String = _resolve_car_model_path()
-	if not ResourceLoader.exists(model_path):
-		push_error("[CAR] Model tidak ditemukan: " + model_path)
-		wheels_ready = true
-		return
-
-	var packed: PackedScene = load(model_path) as PackedScene
-	if packed == null:
-		push_error("[CAR] Resource bukan PackedScene: " + model_path)
-		wheels_ready = true
-		return
-
-	car_model = packed.instantiate() as Node3D
-	if car_model == null:
-		push_error("[CAR] Root model harus Node3D.")
-		wheels_ready = true
-		return
-
+	# Fallback bodi sederhana kalau .glb belum ada
+	car_model = Node3D.new()
 	car_model.name = "CarModel"
 	add_child(car_model)
-	call_deferred("_run_auto_rig")
+	var body: MeshInstance3D = MeshInstance3D.new()
+	var bm: BoxMesh = BoxMesh.new()
+	bm.size = Vector3(1.86, 0.72, 4.2)
+	body.mesh = bm
+	body.position = Vector3(0.0, 0.62, 0.0)
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.albedo_color = Color(0.08, 0.08, 0.09)
+	mat.metallic = 0.75
+	mat.roughness = 0.18
+	body.material_override = mat
+	car_model.add_child(body)
 
 
-func _is_wheel_keyword(text: String) -> bool:
-	var lower: String = text.to_lower()
-	var keys: Array[String] = ["wheel", "tire", "tyre", "rim", "velg", "ban", "spoke", "hub", "disc", "rotor"]
-	for k in keys:
-		if lower.contains(k):
-			return true
-	return false
+func _ensure_camera() -> void:
+	follow_cam_pivot = find_child("FollowCamPivot", true, false) as Node3D
+	follow_cam = find_child("FollowCamera", true, false) as Camera3D
+	if follow_cam == null:
+		follow_cam = find_child("Camera3D", true, false) as Camera3D
+
+	if follow_cam_pivot == null:
+		follow_cam_pivot = Node3D.new()
+		follow_cam_pivot.name = "FollowCamPivot"
+		follow_cam_pivot.position = Vector3(0.0, 1.85, 0.0)
+		add_child(follow_cam_pivot)
+
+	if follow_cam == null:
+		follow_cam = Camera3D.new()
+		follow_cam.name = "FollowCamera"
+		follow_cam.position = Vector3(0.0, 1.45, 5.8)
+		follow_cam.rotation_degrees = Vector3(-8.0, 0.0, 0.0)
+		follow_cam.fov = 66.0
+		follow_cam.far = 5500.0
+		follow_cam_pivot.add_child(follow_cam)
+	follow_cam.make_current()
 
 
-func _collect_wheel_meshes(node: Node, inherited_wheel: bool, out_meshes: Array[MeshInstance3D]) -> void:
-	var is_wheel: bool = inherited_wheel or _is_wheel_keyword(node.name)
-	if node is MeshInstance3D:
-		var mi: MeshInstance3D = node as MeshInstance3D
-		if mi.mesh != null:
-			var mesh_name_wheel: bool = _is_wheel_keyword(mi.mesh.resource_name)
-			if is_wheel or mesh_name_wheel:
-				mi.visible = true
-				out_meshes.append(mi)
-	for child in node.get_children():
-		_collect_wheel_meshes(child, is_wheel, out_meshes)
+# ==============================================================================
+# SETUP BAN ANTI-OLENG (AABB CENTER) & DETEKSI DEPAN/BELAKANG PAKAI POSISI Z
+# ==============================================================================
+func _setup_wheels_from_model(model_root: Node3D) -> void:
+	front_steer_pivots.clear()
+	front_spin_pivots.clear()
+	rear_spin_pivots.clear()
 
-
-func _build_tire_mesh(outer_radius: float, tire_width: float) -> MeshInstance3D:
-	var mi: MeshInstance3D = MeshInstance3D.new()
-	mi.name = "RubberTireMesh"
-	var cyl: CylinderMesh = CylinderMesh.new()
-	cyl.top_radius = outer_radius
-	cyl.bottom_radius = outer_radius
-	cyl.height = tire_width
-	cyl.radial_segments = 28
-	mi.mesh = cyl
-	mi.rotation_degrees = Vector3(0.0, 0.0, 90.0)
-
-	var tire_mat: StandardMaterial3D = StandardMaterial3D.new()
-	tire_mat.albedo_color = Color(0.06, 0.065, 0.07)
-	tire_mat.roughness = 0.86
-	tire_mat.metallic = 0.04
-	mi.material_override = tire_mat
-	return mi
-
-
-func _setup_fallback_and_tires() -> void:
-	if car_model == null:
-		return
-
-	var inv_root: Transform3D = global_transform.affine_inverse()
 	var wheel_meshes: Array[MeshInstance3D] = []
-	_collect_wheel_meshes(car_model, false, wheel_meshes)
-
+	_find_wheel_meshes(model_root, wheel_meshes)
 	if wheel_meshes.is_empty():
 		return
 
-	# Kelompokkan semua mesh ban & velg berdasarkan 4 sudut (FL, FR, RL, RR)
-	var buckets: Dictionary = {
-		"FL": [],
-		"FR": [],
-		"RL": [],
-		"RR": []
-	}
-
+	var avg_z: float = 0.0
+	var centers: Array[Vector3] = []
 	for mi in wheel_meshes:
-		var local_xf: Transform3D = inv_root * mi.global_transform
-		var box: AABB = local_xf * mi.mesh.get_aabb()
-		var center: Vector3 = box.position + box.size * 0.5
-		var side_key: String = "L" if center.x < 0.0 else "R"
-		var axle_key: String = "F" if center.z < 0.0 else "R"
-		var key: String = axle_key + side_key
-		(buckets[key] as Array).append(mi)
+		var local_box: AABB = mi.mesh.get_aabb()
+		var center_world: Vector3 = mi.global_transform * local_box.get_center()
+		centers.append(center_world)
+		avg_z += center_world.z
+	avg_z /= float(wheel_meshes.size())
 
-	# Jika MSRCarRig belum mengisi pivot putar atau hanya velg yang masuk, bangun pivot utuh per sudut
-	var rebuild_pivots: bool = wheel_spin_pivots.size() < 4
-	if rebuild_pivots:
-		front_wheel_pivots.clear()
-		wheel_spin_pivots.clear()
+	for i in range(wheel_meshes.size()):
+		var mi: MeshInstance3D = wheel_meshes[i]
+		var center_world: Vector3 = centers[i]
+		var is_front: bool = center_world.z < avg_z  # Depan mobil menghadap -Z
 
-	var max_detected_radius: float = 0.0
+		var orig_global: Transform3D = mi.global_transform
+		var orig_parent: Node = mi.get_parent()
 
-	for key in ["FL", "FR", "RL", "RR"]:
-		var group: Array = buckets[key]
-		if group.is_empty():
-			continue
+		var steer_pivot: Node3D = Node3D.new()
+		steer_pivot.name = ("WheelF_Steer_" if is_front else "WheelR_Steer_") + str(i)
+		add_child(steer_pivot)
+		steer_pivot.global_position = center_world
+		steer_pivot.global_basis = global_basis
 
-		var combined: AABB = AABB()
-		var has_box: bool = false
-		var has_rubber_keyword: bool = false
+		var spin_pivot: Node3D = Node3D.new()
+		spin_pivot.name = ("WheelF_Spin_" if is_front else "WheelR_Spin_") + str(i)
+		steer_pivot.add_child(spin_pivot)
 
-		for item in group:
-			var mi: MeshInstance3D = item as MeshInstance3D
-			var local_xf: Transform3D = inv_root * mi.global_transform
-			var box: AABB = local_xf * mi.mesh.get_aabb()
-			if not has_box:
-				combined = box
-				has_box = true
-			else:
-				combined = combined.merge(box)
-			var n_low: String = (mi.name + " " + mi.mesh.resource_name).to_lower()
-			if n_low.contains("tire") or n_low.contains("tyre") or n_low.contains("ban"):
-				has_rubber_keyword = true
+		if orig_parent != null:
+			orig_parent.remove_child(mi)
+		spin_pivot.add_child(mi)
+		mi.global_transform = orig_global
 
-		if not has_box:
-			continue
-
-		var center_local: Vector3 = combined.position + combined.size * 0.5
-		var detected_r: float = maxf(combined.size.y, combined.size.z) * 0.5
-		if detected_r > 0.15:
-			max_detected_radius = maxf(max_detected_radius, detected_r)
-
-		if rebuild_pivots:
-			var steer_node: Node3D = Node3D.new()
-			steer_node.name = "WheelSteer_" + key
-			steer_node.position = center_local
-			add_child(steer_node)
-
-			var spin_node: Node3D = Node3D.new()
-			spin_node.name = "WheelSpin_" + key
-			steer_node.add_child(spin_node)
-
-			for item in group:
-				var mi: MeshInstance3D = item as MeshInstance3D
-				var saved_global: Transform3D = mi.global_transform
-				mi.get_parent().remove_child(mi)
-				spin_node.add_child(mi)
-				mi.global_transform = saved_global
-
-			# Jika model GLB cuma punya velg (tanpa ban karet), tambahkan ban karet 3D di sekeliling velg
-			if not has_rubber_keyword:
-				var rim_r: float = clampf(detected_r, 0.22, 0.34)
-				var outer_r: float = rim_r * 1.24
-				var tire_w: float = clampf(combined.size.x * 1.08, 0.22, 0.34)
-				var rubber_tire: MeshInstance3D = _build_tire_mesh(outer_r, tire_w)
-				spin_node.add_child(rubber_tire)
-				max_detected_radius = maxf(max_detected_radius, outer_r)
-
-			wheel_spin_pivots.append(spin_node)
-			if key.begins_with("F"):
-				front_wheel_pivots.append(steer_node)
-		elif not has_rubber_keyword and wheel_spin_pivots.size() >= 4:
-			# Pivot sudah ada dari MSRCarRig, cukup pastikan ban karet terpasang di tiap spin_pivot
-			var idx: int = ["FL", "FR", "RL", "RR"].find(key)
-			if idx >= 0 and idx < wheel_spin_pivots.size():
-				var sp: Node3D = wheel_spin_pivots[idx]
-				if sp.get_node_or_null("RubberTireMesh") == null:
-					var rim_r: float = clampf(detected_r, 0.22, 0.34)
-					var outer_r: float = rim_r * 1.24
-					var tire_w: float = clampf(combined.size.x * 1.08, 0.22, 0.34)
-					sp.add_child(_build_tire_mesh(outer_r, tire_w))
-					max_detected_radius = maxf(max_detected_radius, outer_r)
-
-	if max_detected_radius > 0.18:
-		wheel_radius = max_detected_radius
+		if is_front:
+			front_steer_pivots.append(steer_pivot)
+			front_spin_pivots.append(spin_pivot)
+		else:
+			rear_spin_pivots.append(spin_pivot)
 
 
-func _run_auto_rig() -> void:
-	if car_model == null or not is_inside_tree():
-		wheels_ready = true
-		return
-
-	front_wheel_pivots.clear()
-	wheel_spin_pivots.clear()
-
-	var rig_result: Dictionary = MSRCarRig.rig(car_model, {
-		"target_length": 4.60
-	})
-
-	if rig_result.get("ok", false):
-		wheel_spin_pivots = rig_result["spin_pivots"]
-		front_wheel_pivots = rig_result["steer_pivots"]
-		wheel_radius = float(rig_result["wheel_radius"])
-	else:
-		push_warning("[CAR] MSRCarRig gagal: " + str(rig_result.get("log", [])))
-
-	await get_tree().process_frame
-	_setup_fallback_and_tires()
-	await get_tree().process_frame
-	_ground_car_model_and_collision()
-	wheels_ready = true
-
-
-func _collect_local_aabb(node: Node, inv_root_xf: Transform3D, result: Array) -> void:
+func _find_wheel_meshes(node: Node, out: Array[MeshInstance3D]) -> void:
 	if node is MeshInstance3D:
 		var mi: MeshInstance3D = node as MeshInstance3D
-		if mi.mesh != null and mi.visible:
-			var local_xf: Transform3D = inv_root_xf * mi.global_transform
-			var local_box: AABB = local_xf * mi.mesh.get_aabb()
-			if not bool(result[1]):
-				result[0] = local_box
-				result[1] = true
-			else:
-				result[0] = (result[0] as AABB).merge(local_box)
+		if mi.mesh != null:
+			var n: String = mi.name.to_lower()
+			var pn: String = mi.get_parent().name.to_lower() if mi.get_parent() != null else ""
+			var key: String = n + " " + pn
+			if (
+				"wheel" in key or "tire" in key or "tyre" in key or "rim" in key or
+				"ban" in key or "roda" in key or "velg" in key
+			):
+				if not ("steer" in key and "wheel" in key):
+					out.append(mi)
 	for child in node.get_children():
-		_collect_local_aabb(child, inv_root_xf, result)
+		_find_wheel_meshes(child, out)
 
 
-func _ground_car_model_and_collision() -> void:
-	if car_model == null or not is_inside_tree():
+# ==============================================================================
+# UPGRADE VISUAL MOBIL (CLEARCOAT + HEADLIGHT + TAILLIGHT GLOW)
+# ==============================================================================
+func _upgrade_car_visuals() -> void:
+	if car_model == null:
 		return
+	_apply_clearcoat_recursive(car_model)
 
-	var inv_root_xf: Transform3D = global_transform.affine_inverse()
-	var res: Array = [AABB(), false]
-	_collect_local_aabb(self, inv_root_xf, res)
-	if not bool(res[1]):
-		return
+	if find_child("Headlight_L", true, false) == null:
+		for side in [-0.68, 0.68]:
+			var head: SpotLight3D = SpotLight3D.new()
+			head.name = "Headlight_" + ("L" if side < 0.0 else "R")
+			head.position = Vector3(side, 0.68, -2.05)
+			head.rotation_degrees = Vector3(-7.0, 0.0, 0.0)
+			head.light_color = Color(1.0, 0.94, 0.82)
+			head.light_energy = 14.0
+			head.spot_range = 65.0
+			head.spot_angle = 36.0
+			head.spot_attenuation = 1.15
+			head.shadow_enabled = true
+			add_child(head)
 
-	var bounds: AABB = res[0]
-	var min_y: float = bounds.position.y
-	var shift_y: float = clampf(-min_y + 0.02, -2.5, 2.5)
-	car_model.position.y += shift_y
-
-	# Ikut geser pivot roda yang berada langsung di bawah CharacterBody3D
-	for child in get_children():
-		if child is Node3D and child.name.begins_with("WheelSteer_"):
-			(child as Node3D).position.y += shift_y
-
-	var col: CollisionShape3D = get_node_or_null("CollisionShape3D") as CollisionShape3D
-	if col != null and col.shape is BoxShape3D:
-		var box_shape: BoxShape3D = col.shape as BoxShape3D
-		var car_w: float = clampf(bounds.size.x, 1.5, 2.2)
-		var car_h: float = clampf(bounds.size.y, 1.05, 2.0)
-		var car_l: float = clampf(bounds.size.z, 3.6, 5.2)
-		box_shape.size = Vector3(car_w, car_h, car_l)
-		col.position = Vector3(0.0, car_h * 0.5, 0.0)
-
-
-func _setup_effects() -> void:
-	_setup_underglow_and_lights()
-	_setup_exhaust_flames()
-	_setup_tire_smoke()
+	if find_child("TailLightBounce", true, false) == null:
+		var tail_glow: OmniLight3D = OmniLight3D.new()
+		tail_glow.name = "TailLightBounce"
+		tail_glow.position = Vector3(0.0, 0.58, 2.45)
+		tail_glow.light_color = Color(1.0, 0.08, 0.06)
+		tail_glow.light_energy = 4.2
+		tail_glow.omni_range = 9.0
+		add_child(tail_glow)
 
 
-func _setup_underglow_and_lights() -> void:
-	underglow_light = OmniLight3D.new()
-	underglow_light.position = Vector3(0.0, 0.25, 0.0)
-	underglow_light.light_color = Color(1.0, 0.06, 0.1)
-	underglow_light.light_energy = 2.4
-	underglow_light.omni_range = 5.5
-	underglow_light.shadow_enabled = false
-	add_child(underglow_light)
-
-	for side in [-1.0, 1.0]:
-		var headlight: SpotLight3D = SpotLight3D.new()
-		headlight.position = Vector3(float(side) * 0.65, 0.65, -2.0)
-		headlight.light_color = Color(0.95, 0.97, 1.0)
-		headlight.light_energy = 4.5
-		headlight.spot_range = 60.0
-		headlight.spot_angle = 34.0
-		headlight.shadow_enabled = false
-		add_child(headlight)
-
-	var tail_light: OmniLight3D = OmniLight3D.new()
-	tail_light.position = Vector3(0.0, 0.7, 2.2)
-	tail_light.light_color = Color(1.0, 0.05, 0.05)
-	tail_light.light_energy = 2.4
-	tail_light.omni_range = 5.0
-	tail_light.shadow_enabled = false
-	add_child(tail_light)
+func _apply_clearcoat_recursive(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mi: MeshInstance3D = node as MeshInstance3D
+		if mi.mesh != null:
+			var n_low: String = mi.name.to_lower()
+			for s in range(mi.mesh.get_surface_count()):
+				var mat: Material = mi.get_active_material(s)
+				if mat is StandardMaterial3D:
+					var sm: StandardMaterial3D = mat.duplicate() as StandardMaterial3D
+					if not (
+						n_low.contains("tire") or n_low.contains("tyre") or
+						n_low.contains("ban") or n_low.contains("interior")
+					):
+						sm.clearcoat_enabled = true
+						sm.clearcoat = 1.0
+						sm.clearcoat_roughness = 0.06
+						if sm.metallic > 0.25 or n_low.contains("body") or n_low.contains("paint") or n_low.contains("car"):
+							sm.roughness = minf(sm.roughness, 0.22)
+					mi.set_surface_override_material(s, sm)
+	for child in node.get_children():
+		_apply_clearcoat_recursive(child)
 
 
-func _setup_exhaust_flames() -> void:
-	var material: StandardMaterial3D = StandardMaterial3D.new()
-	material.albedo_color = Color(1.0, 0.42, 0.10, 0.8)
-	material.emission_enabled = true
-	material.emission = Color(1.0, 0.22, 0.03)
-	material.emission_energy_multiplier = 3.2
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-
-	for side in [-1.0, 1.0]:
-		var flame: MeshInstance3D = MeshInstance3D.new()
-		var cone: CylinderMesh = CylinderMesh.new()
-		cone.top_radius = 0.01
-		cone.bottom_radius = 0.06
-		cone.height = 0.38
-		flame.mesh = cone
-		flame.material_override = material
-		flame.position = Vector3(float(side) * 0.42, 0.35, 2.3)
-		flame.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-		flame.visible = false
-		add_child(flame)
-		exhaust_flames.append(flame)
-
-
-func _make_smoke_texture() -> GradientTexture2D:
-	var gradient: Gradient = Gradient.new()
-	gradient.set_color(0, Color(0.72, 0.74, 0.78, 0.38))
-	gradient.set_color(1, Color(0.42, 0.44, 0.48, 0.0))
-	var texture: GradientTexture2D = GradientTexture2D.new()
-	texture.gradient = gradient
-	texture.fill = GradientTexture2D.FILL_RADIAL
-	texture.fill_from = Vector2(0.5, 0.5)
-	texture.fill_to = Vector2(0.5, 0.0)
-	texture.width = 64
-	texture.height = 64
-	return texture
-
-
-func _create_smoke_emitter(position_offset: Vector3, texture: Texture2D) -> GPUParticles3D:
-	var particles: GPUParticles3D = GPUParticles3D.new()
-	particles.position = position_offset
-	particles.amount = 24
-	particles.lifetime = 0.85
-	particles.emitting = false
-	particles.local_coords = false
-
-	var process_material: ParticleProcessMaterial = ParticleProcessMaterial.new()
-	process_material.direction = Vector3(0.0, 0.5, 1.0)
-	process_material.spread = 30.0
-	process_material.initial_velocity_min = 0.8
-	process_material.initial_velocity_max = 1.8
-	process_material.gravity = Vector3(0.0, 0.8, 0.0)
-	process_material.scale_min = 0.8
-	process_material.scale_max = 2.0
-	process_material.color = Color(0.62, 0.64, 0.68, 0.34)
-	particles.process_material = process_material
-
-	var quad: QuadMesh = QuadMesh.new()
-	quad.size = Vector2(0.8, 0.8)
-	var material: StandardMaterial3D = StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	material.albedo_texture = texture
-	material.albedo_color = Color(0.68, 0.70, 0.74, 0.38)
-	quad.material = material
-	particles.draw_pass_1 = quad
-	return particles
-
-
-func _setup_tire_smoke() -> void:
-	var texture: GradientTexture2D = _make_smoke_texture()
-	tire_smoke_left = _create_smoke_emitter(Vector3(-0.8, 0.12, 1.3), texture)
-	tire_smoke_right = _create_smoke_emitter(Vector3(0.8, 0.12, 1.3), texture)
-	add_child(tire_smoke_left)
-	add_child(tire_smoke_right)
-
-
-func _input(event: InputEvent) -> void:
-	if not driver_enabled:
-		return
-	if event is InputEventScreenTouch:
-		var touch: InputEventScreenTouch = event as InputEventScreenTouch
-		if touch.pressed and drag_touch_index == -1:
-			var viewport_size: Vector2 = get_viewport().get_visible_rect().size
-			var in_top_right: bool = touch.position.x > viewport_size.x * 0.72 and touch.position.y < viewport_size.y * 0.35
-			var in_top_left: bool = touch.position.x < viewport_size.x * 0.28 and touch.position.y < viewport_size.y * 0.35
-			if touch.position.y < viewport_size.y * 0.55 and not in_top_right and not in_top_left:
-				drag_touch_index = touch.index
-				is_dragging_cam = true
-		elif not touch.pressed and touch.index == drag_touch_index:
-			drag_touch_index = -1
-			is_dragging_cam = false
-	elif event is InputEventScreenDrag:
-		var drag: InputEventScreenDrag = event as InputEventScreenDrag
-		if drag.index == drag_touch_index:
-			cam_yaw -= drag.relative.x * 0.30
-			cam_pitch = clampf(cam_pitch - drag.relative.y * 0.20, -38.0, 5.0)
-	elif event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
-		var motion: InputEventMouseMotion = event as InputEventMouseMotion
-		cam_yaw -= motion.relative.x * 0.30
-		cam_pitch = clampf(cam_pitch - motion.relative.y * 0.20, -38.0, 5.0)
-		is_dragging_cam = true
-	elif event is InputEventMouseButton:
-		var mouse: InputEventMouseButton = event as InputEventMouseButton
-		if mouse.button_index == MOUSE_BUTTON_LEFT and not mouse.pressed:
-			is_dragging_cam = false
-
-
+# ==============================================================================
+# FISIKA & UPDATE BAN
+# ==============================================================================
 func _physics_process(delta: float) -> void:
-	if not wheels_ready:
-		return
-
 	var throttle: float = 0.0
 	var brake: float = 0.0
-	var steering: float = 0.0
-	var nitro_active: bool = false
+	var steer_in: float = 0.0
+	var drift: bool = touch_drift
+	var nos: bool = touch_nos
 
-	if driver_enabled:
-		throttle = clampf(Input.get_action_strength("ui_up") + throttle_input, 0.0, 1.0)
-		brake = clampf(Input.get_action_strength("ui_down") + brake_input, 0.0, 1.0)
-		steering = clampf(Input.get_axis("ui_right", "ui_left") + steer_input, -1.0, 1.0)
-		nitro_active = (nitro_input or Input.is_key_pressed(KEY_SHIFT)) and nitro > 0.5 and throttle > 0.05
+	if vehicle_active:
+		throttle = maxf(touch_throttle, 1.0 if Input.is_action_pressed("ui_up") else 0.0)
+		brake = maxf(touch_brake, 1.0 if Input.is_action_pressed("ui_down") else 0.0)
+		steer_in = clampf(touch_steer + Input.get_axis("ui_right", "ui_left"), -1.0, 1.0)
+		if Input.is_key_pressed(KEY_SPACE):
+			drift = true
+		if Input.is_key_pressed(KEY_SHIFT):
+			nos = true
 
-	if nitro_active:
-		nitro = maxf(0.0, nitro - 22.0 * delta)
-	else:
-		nitro = minf(100.0, nitro + 8.0 * delta)
+	var target_max: float = max_speed * (1.28 if nos else 1.0)
+	var boost_mul: float = 1.45 if nos else 1.0
 
-	if not driver_enabled:
-		current_speed = move_toward(current_speed, 0.0, brake_deceleration * 1.5 * delta)
-	elif throttle > 0.01:
-		var speed_limit: float = max_speed_mps * (1.30 if nitro_active else 1.0)
-		var engine_power: float = acceleration * (1.55 if nitro_active else 1.0)
-		current_speed = move_toward(current_speed, speed_limit, engine_power * throttle * delta)
+	if throttle > 0.01:
+		_current_speed += accel_rate * throttle * boost_mul * delta
 	elif brake > 0.01:
-		if current_speed > 0.5:
-			current_speed = move_toward(current_speed, 0.0, brake_deceleration * brake * delta)
+		if _current_speed > 0.6:
+			_current_speed -= brake_rate * brake * delta
 		else:
-			current_speed = move_toward(current_speed, -reverse_speed_mps, acceleration * 0.55 * brake * delta)
+			_current_speed -= accel_rate * 0.65 * brake * delta
 	else:
-		current_speed = move_toward(current_speed, 0.0, rolling_drag * delta)
+		_current_speed = move_toward(_current_speed, 0.0, coast_drag * delta)
 
-	var speed_ratio: float = clampf(absf(current_speed) / maxf(max_speed_mps, 0.1), 0.0, 1.0)
-	var steering_limit: float = lerpf(max_steer_angle, high_speed_steer_limit, speed_ratio)
-	var target_steering: float = steering * steering_limit
-	current_steer = move_toward(current_steer, target_steering, steering_response * delta)
+	_current_speed = clampf(_current_speed, -reverse_speed, target_max)
 
-	if absf(current_speed) > 0.15:
-		var direction_sign: float = 1.0 if current_speed >= 0.0 else -1.0
-		var turn_rate: float = lerpf(low_speed_turn_rate, high_speed_turn_rate, speed_ratio)
-		rotate_y(current_steer * turn_rate * direction_sign * delta)
+	# Belok halus berdasarkan kecepatan
+	var speed_factor: float = clampf(absf(_current_speed) / 8.0, 0.0, 1.0)
+	var dir_sign: float = 1.0 if _current_speed >= -0.05 else -1.0
+	var drift_mul: float = 1.38 if drift else 1.0
+	rotate_y(steer_in * turn_rate * drift_mul * speed_factor * dir_sign * delta)
 
-	if is_on_floor():
-		velocity.y = minf(velocity.y, 0.0)
-	else:
+	var forward_dir: Vector3 = -global_transform.basis.z
+	velocity.x = forward_dir.x * _current_speed
+	velocity.z = forward_dir.z * _current_speed
+
+	if not is_on_floor():
 		velocity.y -= gravity * delta
+	else:
+		velocity.y = 0.0
 
-	var forward: Vector3 = -global_transform.basis.z
-	var horizontal_velocity: Vector3 = forward * current_speed
-	velocity.x = horizontal_velocity.x
-	velocity.z = horizontal_velocity.z
 	move_and_slide()
 
-	for pivot in front_wheel_pivots:
-		if is_instance_valid(pivot):
-			pivot.rotation.y = current_steer
+	# Update rotasi & belok seluruh ban
+	var target_steer_rad: float = deg_to_rad(max_steer_deg) * steer_in
+	_update_wheel_visuals(delta, _current_speed, target_steer_rad)
 
-	var radius: float = maxf(wheel_radius, 0.05)
-	wheel_spin_angle = fposmod(wheel_spin_angle - (current_speed / radius) * delta, TAU)
-	for pivot in wheel_spin_pivots:
-		if is_instance_valid(pivot):
-			pivot.rotation.x = wheel_spin_angle
 
-	var drifting: bool = (absf(current_speed) > 9.0 and absf(steering) > 0.62) or (drift_input and absf(current_speed) > 7.0)
-	if tire_smoke_left != null:
-		tire_smoke_left.emitting = drifting
-	if tire_smoke_right != null:
-		tire_smoke_right.emitting = drifting
+func _update_wheel_visuals(delta: float, forward_speed: float, target_steer_rad: float) -> void:
+	_steer_angle = lerpf(_steer_angle, target_steer_rad, clampf(delta * steer_speed, 0.0, 1.0))
+	_wheel_spin_angle += (forward_speed / maxf(wheel_radius, 0.1)) * delta
 
-	for flame in exhaust_flames:
-		flame.visible = nitro_active
-		if nitro_active:
-			flame.scale = Vector3(1.0, randf_range(0.75, 1.3), 1.0)
+	for sp in front_steer_pivots:
+		sp.rotation = Vector3(0.0, _steer_angle, 0.0)
 
-	if not is_dragging_cam and driver_enabled and absf(current_speed) > 3.0:
-		cam_yaw = lerpf(cam_yaw, -steering * 12.0, delta * 1.8)
-		cam_pitch = lerpf(cam_pitch, -10.0, delta * 1.8)
+	for spin in front_spin_pivots:
+		spin.rotation = Vector3(-_wheel_spin_angle, 0.0, 0.0)
 
-	cam_pivot.rotation_degrees = Vector3(cam_pitch, cam_yaw, 0.0)
-	var target_fov: float = camera_fov + clampf(absf(current_speed) / maxf(max_speed_mps, 0.1), 0.0, 1.15) * 9.0
-	camera.fov = lerpf(camera.fov, target_fov, delta * 4.0)
+	for spin in rear_spin_pivots:
+		spin.rotation = Vector3(-_wheel_spin_angle, 0.0, 0.0)
+
+
+# Dipanggil oleh main.gd saat pemain keluar/masuk mobil
+func stop_for_exit() -> void:
+	_current_speed = 0.0
+	velocity = Vector3.ZERO
+	touch_throttle = 0.0
+	touch_brake = 0.0
+	touch_steer = 0.0
+	touch_drift = false
+	touch_nos = false
+
+
+func set_vehicle_active(active: bool) -> void:
+	vehicle_active = active
+
+
+func get_speed_kmh() -> float:
+	return absf(_current_speed) * 3.6
