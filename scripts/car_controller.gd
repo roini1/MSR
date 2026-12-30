@@ -1,7 +1,7 @@
 extends CharacterBody3D
 ## Madura Street Racing - stable arcade controller for Porsche 911.
 ## Fix: ReflectionProbe real-time, touch drag kamera aman dari tombol MENU/KELUAR,
-## dan auto-grounding AABB agar mobil tidak tenggelam ke aspal.
+## dan auto-grounding AABB lokal agar ban & kolisi presisi di y = 0.0 (tidak tenggelam/melayang).
 
 @export_group("Vehicle")
 @export var car_model_path: String = "res://assets/cars/player_car.glb"
@@ -22,8 +22,8 @@ extends CharacterBody3D
 @export var floor_snap: float = 0.35
 
 @export_group("Camera")
-@export var camera_distance: float = 5.8
-@export var camera_height: float = 1.8
+@export var camera_distance: float = 6.2
+@export var camera_height: float = 1.55
 @export var camera_fov: float = 70.0
 
 var steer_input: float = 0.0
@@ -97,11 +97,10 @@ func _resolve_car_model_path() -> String:
 func _ready() -> void:
 	add_to_group("player_vehicle")
 	floor_snap_length = floor_snap
-	safe_margin = 0.06
+	safe_margin = 0.04
 	motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
-	# Angkat sedikit saat spawn supaya tidak terjepit ke dalam aspal
-	if global_position.y < 0.25:
-		global_position.y = 0.25
+	if global_position.y < 0.15:
+		global_position.y = 0.15
 	_setup_camera()
 	_setup_collision()
 	_setup_wheel_rig()
@@ -126,12 +125,12 @@ func _setup_reflection_probe() -> void:
 func _setup_camera() -> void:
 	cam_pivot = Node3D.new()
 	cam_pivot.name = "CameraPivot"
-	cam_pivot.position = Vector3(0.0, camera_height - 0.8, 0.0)
+	cam_pivot.position = Vector3(0.0, camera_height, 0.0)
 	add_child(cam_pivot)
 
 	camera = Camera3D.new()
 	camera.name = "FollowCamera"
-	camera.position = Vector3(0.0, 0.8, camera_distance)
+	camera.position = Vector3(0.0, 0.85, camera_distance)
 	camera.fov = camera_fov
 	camera.far = 5500.0
 	cam_pivot.add_child(camera)
@@ -139,15 +138,17 @@ func _setup_camera() -> void:
 
 
 func _setup_collision() -> void:
-	if get_node_or_null("CollisionShape3D") != null:
-		return
-	var collision := CollisionShape3D.new()
-	collision.name = "CollisionShape3D"
-	var shape := BoxShape3D.new()
-	shape.size = Vector3(1.9, 1.1, 4.3)
-	collision.shape = shape
-	collision.position = Vector3(0.0, 0.55, 0.0)
-	add_child(collision)
+	var collision := get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if collision == null:
+		collision = CollisionShape3D.new()
+		collision.name = "CollisionShape3D"
+		var shape := BoxShape3D.new()
+		shape.size = Vector3(1.9, 1.2, 4.3)
+		collision.shape = shape
+		add_child(collision)
+	if collision.shape is BoxShape3D:
+		var box := collision.shape as BoxShape3D
+		collision.position = Vector3(0.0, box.size.y * 0.5, 0.0)
 
 
 func _setup_wheel_rig() -> void:
@@ -199,46 +200,50 @@ func _run_auto_rig() -> void:
 	else:
 		push_warning("[CAR] MSRCarRig gagal: " + str(rig_result.get("log", [])))
 
+	# Pastikan semua transform global sudah ter-update sebelum hitung AABB
+	await get_tree().process_frame
 	_ground_car_model_and_collision()
 	wheels_ready = true
 
 
-func _collect_model_aabb(node: Node, parent_xf: Transform3D, result: Array) -> void:
-	var xf := parent_xf
-	if node is Node3D:
-		xf = parent_xf * (node as Node3D).transform
+func _collect_local_aabb(node: Node, inv_root_xf: Transform3D, result: Array) -> void:
 	if node is MeshInstance3D:
 		var mi := node as MeshInstance3D
-		if mi.mesh != null:
-			var box: AABB = mi.mesh.get_aabb() * xf
+		if mi.mesh != null and mi.visible:
+			var local_xf: Transform3D = inv_root_xf * mi.global_transform
+			var local_box: AABB = local_xf * mi.mesh.get_aabb()
 			if not bool(result[1]):
-				result[0] = box
+				result[0] = local_box
 				result[1] = true
 			else:
-				result[0] = (result[0] as AABB).merge(box)
+				result[0] = (result[0] as AABB).merge(local_box)
 	for child in node.get_children():
-		_collect_model_aabb(child, xf, result)
+		_collect_local_aabb(child, inv_root_xf, result)
 
 
 func _ground_car_model_and_collision() -> void:
-	if car_model == null:
+	if car_model == null or not is_inside_tree():
 		return
 
+	var inv_root_xf: Transform3D = global_transform.affine_inverse()
 	var res: Array = [AABB(), false]
-	_collect_model_aabb(car_model, Transform3D.IDENTITY, res)
+	_collect_local_aabb(car_model, inv_root_xf, res)
 	if not bool(res[1]):
 		return
 
 	var bounds: AABB = res[0]
-	# Geser model naik/turun agar telapak ban paling bawah tepat di y = 0.0
-	car_model.position.y -= bounds.position.y
+	var min_y: float = bounds.position.y
+	var shift_y: float = clampf(-min_y, -2.5, 2.5)
+	car_model.position.y += shift_y
 
-	# Sesuaikan tinggi & posisi CollisionShape3D dengan bodi mobil
+	# Sinkronkan CollisionShape3D supaya dasarnya juga tepat di lokal y = 0.0
 	var col := get_node_or_null("CollisionShape3D") as CollisionShape3D
 	if col != null and col.shape is BoxShape3D:
 		var box_shape := col.shape as BoxShape3D
-		var car_h := clampf(bounds.size.y, 1.0, 2.2)
-		box_shape.size = Vector3(1.9, car_h, 4.3)
+		var car_w: float = clampf(bounds.size.x, 1.5, 2.2)
+		var car_h: float = clampf(bounds.size.y, 1.0, 2.0)
+		var car_l: float = clampf(bounds.size.z, 3.6, 5.2)
+		box_shape.size = Vector3(car_w, car_h, car_l)
 		col.position = Vector3(0.0, car_h * 0.5, 0.0)
 
 
