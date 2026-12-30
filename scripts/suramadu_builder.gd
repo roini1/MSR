@@ -19,6 +19,10 @@ const PALM_PATH: String = "res://assets/env/palm_trees.glb"
 const NPC_SCRIPT_PATH: String = "res://scripts/npc_actor.gd"
 const QUEST_MANAGER_SCRIPT_PATH: String = "res://scripts/quest_manager.gd"
 
+const SHADER_WET_ASPHALT: String = "res://shaders/wet_asphalt.gdshader"
+const SHADER_SEA_WATER: String = "res://shaders/sea_water.gdshader"
+const SHADER_GRASS_SWAY: String = "res://shaders/grass_sway.gdshader"
+
 const TRACK_START_Z: float = 200.0
 const TRACK_LENGTH: float = 3600.0
 const TRACK_WIDTH: float = 20.0
@@ -26,7 +30,7 @@ const FINISH_Z: float = -3350.0
 const SEA_LEVEL_Y: float = -22.0
 const PYLON_Z_LIST: Array[float] = [-900.0, -1600.0, -2300.0]
 
-var asphalt_mat: StandardMaterial3D
+var asphalt_mat: Material
 var concrete_mat: StandardMaterial3D
 var pylon_mat: StandardMaterial3D
 var steel_mat: StandardMaterial3D
@@ -147,24 +151,37 @@ func _make_grass_soil_material() -> StandardMaterial3D:
 	return mat
 
 func _setup_materials() -> void:
-	asphalt_mat = StandardMaterial3D.new()
-	if ResourceLoader.exists(ASPHALT_DIFF):
-		asphalt_mat.albedo_texture = load(ASPHALT_DIFF) as Texture2D
-		asphalt_mat.albedo_color = Color(0.76, 0.78, 0.82)
+	# Aspal basah dengan genangan air (ShaderMaterial) + fallback StandardMaterial3D
+	if ResourceLoader.exists(SHADER_WET_ASPHALT):
+		var a_shader_mat: ShaderMaterial = ShaderMaterial.new()
+		a_shader_mat.shader = load(SHADER_WET_ASPHALT) as Shader
+		if ResourceLoader.exists(ASPHALT_DIFF):
+			a_shader_mat.set_shader_parameter("albedo_tex", load(ASPHALT_DIFF) as Texture2D)
+		if ResourceLoader.exists(ASPHALT_NOR):
+			a_shader_mat.set_shader_parameter("normal_tex", load(ASPHALT_NOR) as Texture2D)
+		a_shader_mat.set_shader_parameter("uv_scale", 0.18)
+		a_shader_mat.set_shader_parameter("wetness", 0.58)
+		asphalt_mat = a_shader_mat
 	else:
-		asphalt_mat.albedo_color = Color(0.11, 0.12, 0.14)
-	if ResourceLoader.exists(ASPHALT_NOR):
-		asphalt_mat.normal_enabled = true
-		asphalt_mat.normal_texture = load(ASPHALT_NOR) as Texture2D
-		asphalt_mat.normal_scale = 1.1
-	if ResourceLoader.exists(ASPHALT_ROUGH):
-		asphalt_mat.roughness_texture = load(ASPHALT_ROUGH) as Texture2D
-	asphalt_mat.roughness = 0.44
-	asphalt_mat.metallic = 0.08
-	asphalt_mat.metallic_specular = 0.65
-	asphalt_mat.uv1_triplanar = true
-	asphalt_mat.uv1_world_triplanar = true
-	asphalt_mat.uv1_scale = Vector3(0.18, 0.18, 0.18)
+		var a_fb: StandardMaterial3D = StandardMaterial3D.new()
+		if ResourceLoader.exists(ASPHALT_DIFF):
+			a_fb.albedo_texture = load(ASPHALT_DIFF) as Texture2D
+			a_fb.albedo_color = Color(0.76, 0.78, 0.82)
+		else:
+			a_fb.albedo_color = Color(0.11, 0.12, 0.14)
+		if ResourceLoader.exists(ASPHALT_NOR):
+			a_fb.normal_enabled = true
+			a_fb.normal_texture = load(ASPHALT_NOR) as Texture2D
+			a_fb.normal_scale = 1.1
+		if ResourceLoader.exists(ASPHALT_ROUGH):
+			a_fb.roughness_texture = load(ASPHALT_ROUGH) as Texture2D
+		a_fb.roughness = 0.44
+		a_fb.metallic = 0.08
+		a_fb.metallic_specular = 0.65
+		a_fb.uv1_triplanar = true
+		a_fb.uv1_world_triplanar = true
+		a_fb.uv1_scale = Vector3(0.18, 0.18, 0.18)
+		asphalt_mat = a_fb
 
 	concrete_mat = StandardMaterial3D.new()
 	if ResourceLoader.exists(CONCRETE_DIFF):
@@ -501,10 +518,18 @@ func _build_suramadu_bridge() -> void:
 	var z_end: float = TRACK_START_Z - TRACK_LENGTH
 	var deck_center_z: float = TRACK_START_Z - TRACK_LENGTH * 0.5
 
-	var sea_mat: StandardMaterial3D = StandardMaterial3D.new()
-	sea_mat.albedo_color = Color(0.015, 0.045, 0.11)
-	sea_mat.roughness = 0.18
-	sea_mat.metallic = 0.65
+	# Air laut Selat Madura dengan shader gelombang & Fresnel
+	var sea_mat: Material
+	if ResourceLoader.exists(SHADER_SEA_WATER):
+		var s_mat: ShaderMaterial = ShaderMaterial.new()
+		s_mat.shader = load(SHADER_SEA_WATER) as Shader
+		sea_mat = s_mat
+	else:
+		var fb: StandardMaterial3D = StandardMaterial3D.new()
+		fb.albedo_color = Color(0.015, 0.045, 0.11)
+		fb.roughness = 0.18
+		fb.metallic = 0.65
+		sea_mat = fb
 	_make_box(Vector3(9000.0, 1.0, 9000.0), Vector3(0.0, SEA_LEVEL_Y, deck_center_z), sea_mat, false)
 
 	_make_box(Vector3(TRACK_WIDTH, 0.4, TRACK_LENGTH), Vector3(0.0, -0.2, deck_center_z), asphalt_mat, true)
@@ -778,7 +803,7 @@ func _populate_dense_foliage() -> void:
 		mmi.material_override = bush_mat
 		add_child(mmi)
 
-	# Rumpun rumput rapat di seluruh lahan sekitar rumah & NPC
+	# Rumpun rumput rapat di seluruh lahan sekitar rumah & NPC (dengan shader angin)
 	var grass_xfs: Array[Transform3D] = []
 	var gz: float = 120.0
 	while gz >= -780.0:
@@ -802,10 +827,19 @@ func _populate_dense_foliage() -> void:
 		gmm.instance_count = grass_xfs.size()
 		for i in range(grass_xfs.size()):
 			gmm.set_instance_transform(i, grass_xfs[i])
-		var gmat: StandardMaterial3D = StandardMaterial3D.new()
-		gmat.albedo_color = Color(0.20, 0.38, 0.13)
-		gmat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		gmat.roughness = 0.90
+
+		var gmat: Material
+		if ResourceLoader.exists(SHADER_GRASS_SWAY):
+			var gs_mat: ShaderMaterial = ShaderMaterial.new()
+			gs_mat.shader = load(SHADER_GRASS_SWAY) as Shader
+			gmat = gs_mat
+		else:
+			var fb_g: StandardMaterial3D = StandardMaterial3D.new()
+			fb_g.albedo_color = Color(0.20, 0.38, 0.13)
+			fb_g.cull_mode = BaseMaterial3D.CULL_DISABLED
+			fb_g.roughness = 0.90
+			gmat = fb_g
+
 		var gmmi: MultiMeshInstance3D = MultiMeshInstance3D.new()
 		gmmi.multimesh = gmm
 		gmmi.material_override = gmat
