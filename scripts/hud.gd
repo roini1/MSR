@@ -1,122 +1,59 @@
 extends CanvasLayer
-## Madura Street Racing - Responsive Touch HUD v5
-## Speedometer realistis (busur, jarum, gigi, digital km/h, NOS) di bawah tengah.
+## Madura Street Racing - HUD & Multi-Touch Controller (Godot 4.3)
+## Mendukung tekan bersamaan: GAS + Belok + REM + NOS + DRIFT.
 
-const LOADING_SCENE_PATH: String = "res://scenes/loading_screen.tscn"
+signal menu_requested
+signal exit_requested
 
-class RacingGauge extends Control:
-	var speed_kmh: float = 0.0
-	var max_speed_kmh: float = 280.0
-	var gear_text: String = "N"
-	var nitro_pct: float = 100.0
-	var font_ref: Font
+var car: Node3D = null
+var active_touches: Dictionary = {} # { touch_index: "left" | "right" | "gas" | "brake" | "nos" | "drift" }
+var elapsed_time: float = 0.0
 
-	func _ready() -> void:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		font_ref = ThemeDB.fallback_font
-
-	func _draw() -> void:
-		var w := size.x
-		var h := size.y
-		var center := Vector2(w * 0.5, h * 0.70)
-		var r := minf(w * 0.43, h * 0.62)
-
-		var start_ang := deg_to_rad(145.0)
-		var end_ang := deg_to_rad(395.0)
-		var total_ang := end_ang - start_ang
-		var ratio := clampf(speed_kmh / max_speed_kmh, 0.0, 1.0)
-		var curr_ang := start_ang + total_ang * ratio
-
-		# Latar piringan gelap semi-transparan
-		draw_circle(center, r + 10.0, Color(0.03, 0.05, 0.09, 0.80))
-		draw_arc(center, r + 10.0, start_ang - 0.12, end_ang + 0.12, 48, Color(0.28, 0.45, 0.72, 0.75), 2.5, true)
-
-		# Track busur abu-abu
-		draw_arc(center, r - 6.0, start_ang, end_ang, 48, Color(0.16, 0.20, 0.28, 0.92), 11.0, true)
-
-		# Redline zona tinggi (220-280)
-		var red_start := start_ang + total_ang * 0.78
-		draw_arc(center, r - 6.0, red_start, end_ang, 18, Color(0.92, 0.16, 0.18, 0.55), 11.0, true)
-
-		# Busur aktif sesuai kecepatan (biru -> kuning -> merah)
-		var active_col := Color(0.18, 0.74, 1.0, 0.95)
-		if ratio > 0.78:
-			active_col = Color(1.0, 0.20, 0.22, 0.98)
-		elif ratio > 0.52:
-			active_col = Color(1.0, 0.76, 0.18, 0.96)
-		if ratio > 0.005:
-			draw_arc(center, r - 6.0, start_ang, curr_ang, max(4, int(48.0 * ratio)), active_col, 11.0, true)
-
-		# Garis skala (ticks)
-		for i in range(15):
-			var t := float(i) / 14.0
-			var ang := start_ang + total_ang * t
-			var dir := Vector2(cos(ang), sin(ang))
-			var inner := r - (22.0 if i % 2 == 0 else 16.0)
-			var outer := r - 12.0
-			var col := Color(1.0, 0.30, 0.30, 0.95) if t >= 0.78 else Color(0.86, 0.92, 1.0, 0.85)
-			draw_line(center + dir * inner, center + dir * outer, col, 2.5 if i % 2 == 0 else 1.5, true)
-
-		# Jarum (needle)
-		var ndir := Vector2(cos(curr_ang), sin(curr_ang))
-		var tip := center + ndir * (r - 16.0)
-		var tail := center - ndir * 14.0
-		draw_line(tail, tip, Color(1.0, 0.22, 0.20, 1.0), 3.5, true)
-		draw_circle(center, 7.0, Color(0.85, 0.88, 0.94, 1.0))
-		draw_circle(center, 3.5, Color(0.10, 0.12, 0.16, 1.0))
-
-		# Angka kecepatan digital + KM/H + Gear
-		if font_ref != null:
-			var spd_str := "%d" % int(round(speed_kmh))
-			draw_string(font_ref, center + Vector2(-34.0, -14.0), spd_str, HORIZONTAL_ALIGNMENT_CENTER, 68.0, 34, Color(1.0, 1.0, 1.0))
-			draw_string(font_ref, center + Vector2(-28.0, 2.0), "KM/H", HORIZONTAL_ALIGNMENT_CENTER, 56.0, 11, Color(0.75, 0.84, 0.98))
-			draw_string(font_ref, center + Vector2(-18.0, 31.0), gear_text, HORIZONTAL_ALIGNMENT_CENTER, 36.0, 18, Color(1.0, 0.82, 0.26))
-
-		# Bar NOS di bagian bawah gauge
-		var bar_w := r * 1.30
-		var bar_h := 7.0
-		var bar_pos := Vector2(center.x - bar_w * 0.5, h - 14.0)
-		draw_rect(Rect2(bar_pos, Vector2(bar_w, bar_h)), Color(0.12, 0.16, 0.24, 0.92), true)
-		draw_rect(Rect2(bar_pos, Vector2(bar_w * clampf(nitro_pct / 100.0, 0.0, 1.0), bar_h)), Color(0.16, 0.72, 1.0, 1.0), true)
-
-
-var car: Node3D
-var player: Node3D
-var on_foot: bool = false
-
-var info_label: Label
-var speed_gauge: RacingGauge
-
-var btn_exit_enter: Button
+# UI Info
+var info_panel: PanelContainer
+var mode_label: Label
+var time_label: Label
+var pos_label: Label
 var btn_menu: Button
-var btn_gas: Button
-var btn_brake: Button
+var btn_exit: Button
+
+# Tombol Kontrol Mengemudi
 var btn_left: Button
 var btn_right: Button
+var btn_gas: Button
+var btn_brake: Button
 var btn_nos: Button
 var btn_drift: Button
 
-var joy_base: Panel
-var joy_knob: Panel
-var joy_active_idx: int = -1
-var joy_center: Vector2 = Vector2.ZERO
-const JOY_SIZE: float = 170.0
-const KNOB_SIZE: float = 66.0
-const JOY_RADIUS: float = 54.0
-
-var elapsed_time: float = 0.0
+# Speedometer
+var speedo_panel: PanelContainer
+var speed_label: Label
+var gear_label: Label
+var nos_bar: ProgressBar
+var rpm_bar: ProgressBar
 
 
 func _ready() -> void:
-	var root: Node = get_parent()
-	if root != null:
-		car = root.get_node_or_null("Car") as Node3D
-		player = root.get_node_or_null("Player") as Node3D
+	layer = 10
 	_build_ui()
-	_update_mode_visibility()
+	_setup_multitouch_buttons()
+	call_deferred("_find_player_car")
 
 
-func _make_style(bg: Color, border: Color, radius: int = 16, border_w: int = 2) -> StyleBoxFlat:
+func _find_player_car() -> void:
+	car = get_tree().get_first_node_in_group("player_vehicle") as Node3D
+
+
+func _setup_multitouch_buttons() -> void:
+	# Matikan mouse_filter pada tombol kontrol agar Godot tidak membatalkan
+	# sentuhan kedua saat satu tombol sedang ditekan.
+	for btn in [btn_left, btn_right, btn_gas, btn_brake, btn_nos, btn_drift]:
+		if btn != null:
+			btn.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			btn.focus_mode = Control.FOCUS_NONE
+
+
+func _make_stylebox(bg: Color, border: Color, radius: int = 12, border_w: int = 2) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.border_color = border
@@ -125,274 +62,285 @@ func _make_style(bg: Color, border: Color, radius: int = 16, border_w: int = 2) 
 	return sb
 
 
-func _create_touch_btn(txt: String, bg: Color, border: Color, font_sz: int = 22) -> Button:
+func _create_drive_button(text_val: String, base_color: Color, size_vec: Vector2) -> Button:
 	var b := Button.new()
-	b.text = txt
-	b.focus_mode = Control.FOCUS_NONE
-	b.mouse_filter = Control.MOUSE_FILTER_STOP
-	b.add_theme_font_size_override("font_size", font_sz)
+	b.text = text_val
+	b.custom_minimum_size = size_vec
+	b.size = size_vec
+	b.add_theme_font_size_override("font_size", 22)
 	b.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0))
-	b.add_theme_stylebox_override("normal", _make_style(bg, border, 16, 2))
-	b.add_theme_stylebox_override("hover", _make_style(bg.lightened(0.10), border, 16, 2))
-	b.add_theme_stylebox_override("pressed", _make_style(bg.lightened(0.28), Color(1.0, 1.0, 1.0), 16, 3))
+	b.add_theme_stylebox_override("normal", _make_stylebox(Color(base_color.r, base_color.g, base_color.b, 0.42), base_color, 14, 2))
+	b.add_theme_stylebox_override("pressed", _make_stylebox(Color(base_color.r, base_color.g, base_color.b, 0.85), Color.WHITE, 14, 3))
+	b.add_theme_stylebox_override("hover", _make_stylebox(Color(base_color.r, base_color.g, base_color.b, 0.52), base_color, 14, 2))
 	return b
 
 
 func _build_ui() -> void:
-	# === PANEL INFO KIRI ATAS ===
-	var panel := PanelContainer.new()
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.anchor_left = 0.0
-	panel.anchor_top = 0.0
-	panel.offset_left = 20.0
-	panel.offset_top = 16.0
-	panel.offset_right = 250.0
-	panel.offset_bottom = 112.0
-	panel.add_theme_stylebox_override("panel", _make_style(Color(0.04, 0.06, 0.11, 0.80), Color(0.28, 0.50, 0.82, 0.85), 12, 2))
-	add_child(panel)
+	var root := Control.new()
+	root.name = "HUDRoot"
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(root)
 
-	info_label = Label.new()
-	info_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	info_label.text = "MODE: MENGEMUDI\nTIME: 00:00.00\nPOS: (0, 0)"
-	info_label.add_theme_font_size_override("font_size", 14)
-	info_label.add_theme_color_override("font_color", Color(0.92, 0.95, 1.0))
-	panel.add_child(info_label)
+	# --- PANEL INFO KIRI ATAS ---
+	info_panel = PanelContainer.new()
+	info_panel.position = Vector2(20, 16)
+	info_panel.add_theme_stylebox_override("panel", _make_stylebox(Color(0.05, 0.08, 0.14, 0.65), Color(0.35, 0.55, 0.85, 0.55), 10, 1))
+	root.add_child(info_panel)
 
-	# === TOMBOL MENU ===
-	btn_menu = _create_touch_btn("◀ MENU", Color(0.08, 0.10, 0.16, 0.88), Color(0.45, 0.58, 0.78, 0.90), 16)
-	btn_menu.anchor_left = 0.0
-	btn_menu.anchor_top = 0.0
-	btn_menu.offset_left = 20.0
-	btn_menu.offset_top = 122.0
-	btn_menu.offset_right = 136.0
-	btn_menu.offset_bottom = 166.0
+	var info_vbox := VBoxContainer.new()
+	info_vbox.add_theme_constant_override("separation", 2)
+	info_panel.add_child(info_vbox)
+
+	mode_label = Label.new()
+	mode_label.text = "MODE: MENGEMUDI"
+	mode_label.add_theme_font_size_override("font_size", 16)
+	info_vbox.add_child(mode_label)
+
+	time_label = Label.new()
+	time_label.text = "TIME: 00:00.00"
+	time_label.add_theme_font_size_override("font_size", 15)
+	info_vbox.add_child(time_label)
+
+	pos_label = Label.new()
+	pos_label.text = "POS: (0, 0)"
+	pos_label.add_theme_font_size_override("font_size", 15)
+	info_vbox.add_child(pos_label)
+
+	# --- TOMBOL MENU (KIRI ATAS DI BAWAH INFO) ---
+	btn_menu = Button.new()
+	btn_menu.text = "◀ MENU"
+	btn_menu.position = Vector2(20, 108)
+	btn_menu.custom_minimum_size = Vector2(118, 42)
+	btn_menu.add_theme_font_size_override("font_size", 16)
+	btn_menu.add_theme_stylebox_override("normal", _make_stylebox(Color(0.08, 0.12, 0.20, 0.78), Color(0.55, 0.72, 0.95, 0.7), 10, 1))
 	btn_menu.pressed.connect(_on_menu_pressed)
-	add_child(btn_menu)
+	root.add_child(btn_menu)
 
-	# === TOMBOL KELUAR / MASUK (KANAN ATAS, BEBAS HALANGAN) ===
-	btn_exit_enter = _create_touch_btn("KELUAR", Color(0.84, 0.54, 0.08, 0.94), Color(1.0, 0.82, 0.34, 1.0), 18)
-	btn_exit_enter.anchor_left = 1.0
-	btn_exit_enter.anchor_top = 0.0
-	btn_exit_enter.offset_left = -168.0
-	btn_exit_enter.offset_right = -24.0
-	btn_exit_enter.offset_top = 20.0
-	btn_exit_enter.offset_bottom = 74.0
-	btn_exit_enter.pressed.connect(_on_toggle_vehicle)
-	add_child(btn_exit_enter)
+	# --- TOMBOL KELUAR (KANAN ATAS) ---
+	btn_exit = Button.new()
+	btn_exit.text = "KELUAR"
+	btn_exit.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	btn_exit.position = Vector2(-150, 18)
+	btn_exit.custom_minimum_size = Vector2(130, 48)
+	btn_exit.add_theme_font_size_override("font_size", 18)
+	btn_exit.add_theme_stylebox_override("normal", _make_stylebox(Color(0.85, 0.45, 0.10, 0.82), Color(1.0, 0.78, 0.42), 12, 2))
+	btn_exit.pressed.connect(_on_exit_pressed)
+	root.add_child(btn_exit)
 
-	# === SPEEDOMETER ANALOG + DIGITAL (BAWAH TENGAH) ===
-	speed_gauge = RacingGauge.new()
-	speed_gauge.anchor_left = 0.5
-	speed_gauge.anchor_right = 0.5
-	speed_gauge.anchor_top = 1.0
-	speed_gauge.anchor_bottom = 1.0
-	speed_gauge.offset_left = -115.0
-	speed_gauge.offset_right = 115.0
-	speed_gauge.offset_top = -170.0
-	speed_gauge.offset_bottom = -10.0
-	add_child(speed_gauge)
+	# --- TOMBOL KIRI & KANAN (BAWAH KIRI) ---
+	var steer_hbox := HBoxContainer.new()
+	steer_hbox.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	steer_hbox.position = Vector2(26, -124)
+	steer_hbox.add_theme_constant_override("separation", 16)
+	steer_hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(steer_hbox)
 
-	# === TOMBOL BELOK KIRI/KANAN ===
-	btn_left = _create_touch_btn("◀", Color(0.08, 0.12, 0.20, 0.84), Color(0.42, 0.68, 1.0, 0.95), 34)
-	btn_left.anchor_left = 0.0
-	btn_left.anchor_top = 1.0
-	btn_left.offset_left = 28.0
-	btn_left.offset_right = 152.0
-	btn_left.offset_top = -142.0
-	btn_left.offset_bottom = -28.0
-	btn_left.button_down.connect(func(): _set_car_val("steer_input", 1.0))
-	btn_left.button_up.connect(func(): _set_car_val("steer_input", 0.0))
-	add_child(btn_left)
+	btn_left = _create_drive_button("◀", Color(0.32, 0.56, 0.96), Vector2(100, 92))
+	btn_right = _create_drive_button("▶", Color(0.32, 0.56, 0.96), Vector2(100, 92))
+	steer_hbox.add_child(btn_left)
+	steer_hbox.add_child(btn_right)
 
-	btn_right = _create_touch_btn("▶", Color(0.08, 0.12, 0.20, 0.84), Color(0.42, 0.68, 1.0, 0.95), 34)
-	btn_right.anchor_left = 0.0
-	btn_right.anchor_top = 1.0
-	btn_right.offset_left = 168.0
-	btn_right.offset_right = 292.0
-	btn_right.offset_top = -142.0
-	btn_right.offset_bottom = -28.0
-	btn_right.button_down.connect(func(): _set_car_val("steer_input", -1.0))
-	btn_right.button_up.connect(func(): _set_car_val("steer_input", 0.0))
-	add_child(btn_right)
+	# --- TOMBOL KANAN (GAS, REM, NOS, DRIFT) ---
+	var right_container := Control.new()
+	right_container.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	right_container.position = Vector2(-360, -210)
+	right_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(right_container)
 
-	# === TOMBOL GAS, REM, NOS, DRIFT ===
-	btn_gas = _create_touch_btn("GAS", Color(0.08, 0.58, 0.24, 0.90), Color(0.35, 0.96, 0.54, 1.0), 24)
-	btn_gas.anchor_left = 1.0
-	btn_gas.anchor_top = 1.0
-	btn_gas.offset_left = -158.0
-	btn_gas.offset_right = -26.0
-	btn_gas.offset_top = -174.0
-	btn_gas.offset_bottom = -28.0
-	btn_gas.button_down.connect(func(): _set_car_val("throttle_input", 1.0))
-	btn_gas.button_up.connect(func(): _set_car_val("throttle_input", 0.0))
-	add_child(btn_gas)
+	btn_gas = _create_drive_button("GAS", Color(0.18, 0.82, 0.36), Vector2(108, 162))
+	btn_gas.position = Vector2(228, 18)
+	right_container.add_child(btn_gas)
 
-	btn_brake = _create_touch_btn("REM", Color(0.72, 0.12, 0.14, 0.90), Color(1.0, 0.36, 0.38, 1.0), 22)
-	btn_brake.anchor_left = 1.0
-	btn_brake.anchor_top = 1.0
-	btn_brake.offset_left = -296.0
-	btn_brake.offset_right = -174.0
-	btn_brake.offset_top = -138.0
-	btn_brake.offset_bottom = -28.0
-	btn_brake.button_down.connect(func(): _set_car_val("brake_input", 1.0))
-	btn_brake.button_up.connect(func(): _set_car_val("brake_input", 0.0))
-	add_child(btn_brake)
+	btn_brake = _create_drive_button("REM", Color(0.90, 0.22, 0.22), Vector2(96, 86))
+	btn_brake.position = Vector2(118, 94)
+	right_container.add_child(btn_brake)
 
-	btn_nos = _create_touch_btn("NOS", Color(0.08, 0.44, 0.92, 0.92), Color(0.42, 0.84, 1.0, 1.0), 20)
-	btn_nos.anchor_left = 1.0
-	btn_nos.anchor_top = 1.0
-	btn_nos.offset_left = -296.0
-	btn_nos.offset_right = -174.0
-	btn_nos.offset_top = -222.0
-	btn_nos.offset_bottom = -154.0
-	btn_nos.button_down.connect(func(): _set_car_val("nitro_input", true))
-	btn_nos.button_up.connect(func(): _set_car_val("nitro_input", false))
-	add_child(btn_nos)
+	btn_nos = _create_drive_button("NOS", Color(0.18, 0.68, 0.98), Vector2(96, 62))
+	btn_nos.position = Vector2(118, 18)
+	right_container.add_child(btn_nos)
 
-	btn_drift = _create_touch_btn("DRIFT", Color(0.56, 0.18, 0.78, 0.88), Color(0.86, 0.50, 1.0, 1.0), 18)
-	btn_drift.anchor_left = 1.0
-	btn_drift.anchor_top = 1.0
-	btn_drift.offset_left = -426.0
-	btn_drift.offset_right = -312.0
-	btn_drift.offset_top = -114.0
-	btn_drift.offset_bottom = -28.0
-	btn_drift.button_down.connect(func(): _set_car_val("drift_input", true))
-	btn_drift.button_up.connect(func(): _set_car_val("drift_input", false))
-	add_child(btn_drift)
+	btn_drift = _create_drive_button("DRIFT", Color(0.72, 0.28, 0.92), Vector2(100, 86))
+	btn_drift.position = Vector2(4, 94)
+	right_container.add_child(btn_drift)
 
-	# === JOYSTICK JALAN KAKI (BULAT SEMPURNA) ===
-	joy_base = Panel.new()
-	joy_base.anchor_left = 0.0
-	joy_base.anchor_top = 1.0
-	joy_base.offset_left = 36.0
-	joy_base.offset_right = 36.0 + JOY_SIZE
-	joy_base.offset_top = -36.0 - JOY_SIZE
-	joy_base.offset_bottom = -36.0
-	joy_base.add_theme_stylebox_override("panel", _make_style(Color(0.06, 0.10, 0.18, 0.62), Color(0.45, 0.72, 1.0, 0.88), int(JOY_SIZE * 0.5), 3))
-	add_child(joy_base)
+	# --- SPEEDOMETER BAWAH TENGAH (RAPI & TIDAK NUMPUK) ---
+	speedo_panel = PanelContainer.new()
+	speedo_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	speedo_panel.position = Vector2(-105, -138)
+	speedo_panel.custom_minimum_size = Vector2(210, 122)
+	speedo_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	speedo_panel.add_theme_stylebox_override("panel", _make_stylebox(Color(0.04, 0.06, 0.11, 0.78), Color(0.95, 0.68, 0.18, 0.85), 18, 2))
+	root.add_child(speedo_panel)
 
-	joy_knob = Panel.new()
-	joy_knob.size = Vector2(KNOB_SIZE, KNOB_SIZE)
-	joy_knob.custom_minimum_size = Vector2(KNOB_SIZE, KNOB_SIZE)
-	joy_knob.position = Vector2((JOY_SIZE - KNOB_SIZE) * 0.5, (JOY_SIZE - KNOB_SIZE) * 0.5)
-	joy_knob.add_theme_stylebox_override("panel", _make_style(Color(0.24, 0.64, 1.0, 0.92), Color(1.0, 1.0, 1.0, 0.90), int(KNOB_SIZE * 0.5), 2))
-	joy_base.add_child(joy_knob)
+	var s_vbox := VBoxContainer.new()
+	s_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	s_vbox.add_theme_constant_override("separation", 4)
+	s_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	speedo_panel.add_child(s_vbox)
 
+	rpm_bar = ProgressBar.new()
+	rpm_bar.min_value = 0.0
+	rpm_bar.max_value = 100.0
+	rpm_bar.show_percentage = false
+	rpm_bar.custom_minimum_size = Vector2(170, 8)
+	rpm_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rpm_bar.add_theme_stylebox_override("fill", _make_stylebox(Color(0.98, 0.36, 0.14), Color.TRANSPARENT, 4, 0))
+	s_vbox.add_child(rpm_bar)
 
-func _set_car_val(prop: String, val: Variant) -> void:
-	if car != null and is_instance_valid(car):
-		car.set(prop, val)
+	speed_label = Label.new()
+	speed_label.text = "0 KM/H"
+	speed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	speed_label.add_theme_font_size_override("font_size", 32)
+	speed_label.add_theme_color_override("font_color", Color.WHITE)
+	s_vbox.add_child(speed_label)
 
+	gear_label = Label.new()
+	gear_label.text = "GEAR N"
+	gear_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	gear_label.add_theme_font_size_override("font_size", 16)
+	gear_label.add_theme_color_override("font_color", Color(1.0, 0.82, 0.32))
+	s_vbox.add_child(gear_label)
 
-func _update_mode_visibility() -> void:
-	btn_left.visible = not on_foot
-	btn_right.visible = not on_foot
-	btn_gas.visible = not on_foot
-	btn_brake.visible = not on_foot
-	btn_nos.visible = not on_foot
-	btn_drift.visible = not on_foot
-	speed_gauge.visible = not on_foot
-	joy_base.visible = on_foot
-	btn_exit_enter.text = "MASUK" if on_foot else "KELUAR"
-
-
-func _on_toggle_vehicle() -> void:
-	if car == null or player == null:
-		return
-	if not on_foot:
-		on_foot = true
-		if player.has_method("exit_car"):
-			player.call("exit_car", car)
-		var p_cam = player.get("camera")
-		if p_cam is Camera3D:
-			(p_cam as Camera3D).current = true
-			(p_cam as Camera3D).make_current()
-	else:
-		on_foot = false
-		if player.has_method("enter_car"):
-			player.call("enter_car")
-		var c_cam = car.get("camera")
-		if c_cam is Camera3D:
-			(c_cam as Camera3D).current = true
-			(c_cam as Camera3D).make_current()
-	_update_mode_visibility()
-
-
-func _on_menu_pressed() -> void:
-	var loading_script: GDScript = load("res://scripts/loading_screen.gd") as GDScript
-	if loading_script != null:
-		loading_script.target_scene_path = "res://scenes/main_menu.tscn"
-		loading_script.target_label = "KEMBALI KE MENU..."
-	if ResourceLoader.exists(LOADING_SCENE_PATH):
-		get_tree().change_scene_to_file(LOADING_SCENE_PATH)
-	else:
-		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+	nos_bar = ProgressBar.new()
+	nos_bar.min_value = 0.0
+	nos_bar.max_value = 100.0
+	nos_bar.value = 100.0
+	nos_bar.show_percentage = false
+	nos_bar.custom_minimum_size = Vector2(170, 10)
+	nos_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	nos_bar.add_theme_stylebox_override("fill", _make_stylebox(Color(0.18, 0.78, 1.0), Color.TRANSPARENT, 4, 0))
+	s_vbox.add_child(nos_bar)
 
 
 func _input(event: InputEvent) -> void:
-	if not on_foot:
-		return
 	if event is InputEventScreenTouch:
-		var t := event as InputEventScreenTouch
-		var rect: Rect2 = joy_base.get_global_rect()
-		if t.pressed and joy_active_idx == -1 and rect.grow(36.0).has_point(t.position):
-			joy_active_idx = t.index
-			joy_center = rect.get_center()
-			_update_joystick(t.position)
-		elif not t.pressed and t.index == joy_active_idx:
-			joy_active_idx = -1
-			joy_knob.position = Vector2((JOY_SIZE - KNOB_SIZE) * 0.5, (JOY_SIZE - KNOB_SIZE) * 0.5)
-			if player != null:
-				player.set("move_input", Vector2.ZERO)
+		var touch := event as InputEventScreenTouch
+		if touch.pressed:
+			var action := _get_button_action_at(touch.position)
+			if action != "":
+				active_touches[touch.index] = action
+		else:
+			active_touches.erase(touch.index)
+		_apply_touch_inputs()
+
 	elif event is InputEventScreenDrag:
-		var d := event as InputEventScreenDrag
-		if d.index == joy_active_idx:
-			_update_joystick(d.position)
+		var drag := event as InputEventScreenDrag
+		if active_touches.has(drag.index):
+			var action := _get_button_action_at(drag.position)
+			if action != "":
+				active_touches[drag.index] = action
+			else:
+				active_touches.erase(drag.index)
+			_apply_touch_inputs()
 
 
-func _update_joystick(pos: Vector2) -> void:
-	var diff: Vector2 = pos - joy_center
-	var clamped: Vector2 = diff.limit_length(JOY_RADIUS)
-	var rest := Vector2((JOY_SIZE - KNOB_SIZE) * 0.5, (JOY_SIZE - KNOB_SIZE) * 0.5)
-	joy_knob.position = rest + clamped
-	if player != null:
-		player.set("move_input", clamped / JOY_RADIUS)
+func _get_button_action_at(pos: Vector2) -> String:
+	if btn_left != null and btn_left.visible and btn_left.get_global_rect().grow(10.0).has_point(pos):
+		return "left"
+	if btn_right != null and btn_right.visible and btn_right.get_global_rect().grow(10.0).has_point(pos):
+		return "right"
+	if btn_gas != null and btn_gas.visible and btn_gas.get_global_rect().grow(10.0).has_point(pos):
+		return "gas"
+	if btn_brake != null and btn_brake.visible and btn_brake.get_global_rect().grow(10.0).has_point(pos):
+		return "brake"
+	if btn_nos != null and btn_nos.visible and btn_nos.get_global_rect().grow(10.0).has_point(pos):
+		return "nos"
+	if btn_drift != null and btn_drift.visible and btn_drift.get_global_rect().grow(10.0).has_point(pos):
+		return "drift"
+	return ""
 
 
-func _compute_gear(spd_mps: float) -> String:
-	if spd_mps < -0.5:
-		return "R"
-	var kmh := absf(spd_mps) * 3.6
-	if kmh < 2.0:
-		return "N"
-	if kmh < 42.0:
-		return "1"
-	if kmh < 82.0:
-		return "2"
-	if kmh < 125.0:
-		return "3"
-	if kmh < 170.0:
-		return "4"
-	if kmh < 215.0:
-		return "5"
-	return "6"
+func _update_button_visuals(vals: Array) -> void:
+	_set_btn_highlight(btn_left, "left" in vals, Color(0.32, 0.56, 0.96))
+	_set_btn_highlight(btn_right, "right" in vals, Color(0.32, 0.56, 0.96))
+	_set_btn_highlight(btn_gas, "gas" in vals, Color(0.18, 0.82, 0.36))
+	_set_btn_highlight(btn_brake, "brake" in vals, Color(0.90, 0.22, 0.22))
+	_set_btn_highlight(btn_nos, "nos" in vals, Color(0.18, 0.68, 0.98))
+	_set_btn_highlight(btn_drift, "drift" in vals, Color(0.72, 0.28, 0.92))
+
+
+func _set_btn_highlight(btn: Button, active: bool, col: Color) -> void:
+	if btn == null:
+		return
+	var alpha := 0.86 if active else 0.42
+	var border_col := Color.WHITE if active else col
+	btn.add_theme_stylebox_override("normal", _make_stylebox(Color(col.r, col.g, col.b, alpha), border_col, 14, 3 if active else 2))
+
+
+func _apply_touch_inputs() -> void:
+	if car == null:
+		_find_player_car()
+	var vals := active_touches.values()
+	_update_button_visuals(vals)
+
+	if car == null:
+		return
+
+	var steer: float = 0.0
+	if "left" in vals:
+		steer += 1.0
+	if "right" in vals:
+		steer -= 1.0
+
+	car.set("steer_input", steer)
+	car.set("throttle_input", 1.0 if "gas" in vals else 0.0)
+	car.set("brake_input", 1.0 if "brake" in vals else 0.0)
+	car.set("nitro_input", "nos" in vals)
+	car.set("drift_input", "drift" in vals)
 
 
 func _process(delta: float) -> void:
 	elapsed_time += delta
-	var mins: int = int(elapsed_time) / 60
-	var secs: float = fmod(elapsed_time, 60.0)
-	var active_node: Node3D = player if (on_foot and player != null) else car
-	var px: int = int(active_node.global_position.x) if active_node != null else 0
-	var pz: int = int(active_node.global_position.z) if active_node != null else 0
-	var mode_txt: String = "JALAN KAKI" if on_foot else "MENGEMUDI"
-	info_label.text = "MODE: %s\nTIME: %02d:%05.2f\nPOS: (%d, %d)" % [mode_txt, mins, secs, px, pz]
+	var mins := int(elapsed_time) / 60
+	var secs := fmod(elapsed_time, 60.0)
+	time_label.text = "TIME: %02d:%05.2f" % [mins, secs]
 
-	if car != null and is_instance_valid(car) and speed_gauge != null:
-		var spd_mps: float = float(car.get("current_speed")) if car.get("current_speed") != null else 0.0
-		speed_gauge.speed_kmh = absf(spd_mps) * 3.6
-		speed_gauge.gear_text = _compute_gear(spd_mps)
-		var nitro_val = car.get("nitro")
-		if nitro_val != null:
-			speed_gauge.nitro_pct = float(nitro_val)
-		speed_gauge.queue_redraw()
+	if car == null:
+		_find_player_car()
+		return
+
+	var p := car.global_position
+	pos_label.text = "POS: (%d, %d)" % [int(p.x), int(p.z)]
+
+	var kmh: float = 0.0
+	if car.has_method("get_speed_kmh"):
+		kmh = float(car.call("get_speed_kmh"))
+	speed_label.text = "%d KM/H" % int(round(kmh))
+
+	var gear := "N"
+	if kmh > 1.0:
+		if kmh < 45.0:
+			gear = "1"
+		elif kmh < 85.0:
+			gear = "2"
+		elif kmh < 130.0:
+			gear = "3"
+		elif kmh < 175.0:
+			gear = "4"
+		else:
+			gear = "5"
+	gear_label.text = "GEAR " + gear
+
+	var rpm_pct := clampf(fmod(kmh, 45.0) / 45.0 * 100.0, 12.0, 100.0) if kmh > 2.0 else 8.0
+	rpm_bar.value = rpm_pct
+
+	var nitro_val = car.get("nitro")
+	if nitro_val != null:
+		nos_bar.value = float(nitro_val)
+
+
+func _on_menu_pressed() -> void:
+	active_touches.clear()
+	_apply_touch_inputs()
+	emit_signal("menu_requested")
+	if ResourceLoader.exists("res://scenes/main_menu.tscn"):
+		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+
+
+func _on_exit_pressed() -> void:
+	active_touches.clear()
+	_apply_touch_inputs()
+	if car != null and car.has_method("stop_for_exit"):
+		car.call("stop_for_exit")
+	emit_signal("exit_requested")
