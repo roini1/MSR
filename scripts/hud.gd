@@ -1,26 +1,49 @@
 extends CanvasLayer
 
 var car: Node = null
+var player: Node = null
+var quest_manager: Node = null
 var is_sandbox: bool = false
+var is_on_foot: bool = false
 var race_time: float = 0.0
 var is_map_expanded: bool = false
+var active_npc_for_dialog: Node = null
 
 # UI References
 var info_title_lbl: Label
 var info_sub_lbl: Label
 var timer_lbl: Label
 var dist_lbl: Label
+var cash_lbl: Label
 var minimap_btn: Control
 var full_map_overlay: Control
 var full_map_canvas: Control
 var speedo_canvas: Control
+
 var gas_btn: Button
 var rem_btn: Button
 var nos_btn: Button
 var left_btn: Button
 var right_btn: Button
+var exit_enter_btn: Button
+var talk_btn: Button
 
-# Koordinat dunia (sinkron dengan suramadu_builder.gd)
+# Joystick jalan kaki
+var joy_base: Control
+var joy_knob: Vector2 = Vector2.ZERO
+var joy_touch_index: int = -1
+
+# Panel Dialog NPC
+var dialog_panel: Panel
+var dialog_name_lbl: Label
+var dialog_text_lbl: Label
+
+# Panel Misi Utama (kiri) & Kerja Sampingan (kanan)
+var main_quest_panel: PanelContainer
+var main_quest_lbl: Label
+var side_quest_panel: PanelContainer
+var side_quest_lbl: Label
+
 const SURABAYA_START_Z: float = 1600.0
 const BRIDGE_START_Z: float = 200.0
 const BRIDGE_END_Z: float = -3400.0
@@ -31,6 +54,7 @@ const PYLON_Z_LIST: Array[float] = [-900.0, -1600.0, -2300.0]
 const SANDBOX_X_ROADS: Array[float] = [-280.0, 0.0, 280.0]
 const SANDBOX_Z_ROADS: Array[float] = [100.0, -180.0, -460.0, -740.0]
 
+const PLAYER_SCRIPT_PATH: String = "res://scripts/player_character.gd"
 const MENU_SCENE_PATHS: Array[String] = [
 	"res://scenes/main_menu.tscn",
 	"res://scenes/menu.tscn",
@@ -40,12 +64,17 @@ const MENU_SCENE_PATHS: Array[String] = [
 func _ready() -> void:
 	layer = 10
 	_detect_mode()
-	_find_car()
+	_find_scene_refs()
+	_ensure_player_character()
 	_build_info_panel()
+	_build_quest_panels()
 	_build_minimap()
 	_build_full_map_overlay()
 	_build_touch_controls()
+	_build_walk_controls()
+	_build_dialog_panel()
 	_build_speedometer()
+	_refresh_quest_ui()
 
 func _detect_mode() -> void:
 	is_sandbox = false
@@ -56,11 +85,18 @@ func _detect_mode() -> void:
 			if "sandbox" in m or "madura" in m:
 				is_sandbox = true
 
-func _find_car() -> void:
+func _find_scene_refs() -> void:
 	var root: Node = get_tree().current_scene
 	if root == null:
 		return
-	car = _search_car_recursive(root)
+	if car == null or not is_instance_valid(car):
+		car = _search_car_recursive(root)
+	if quest_manager == null or not is_instance_valid(quest_manager):
+		quest_manager = root.find_child("QuestManager", true, false)
+		if quest_manager != null and quest_manager.has_signal("quest_updated"):
+			var cb: Callable = Callable(self, "_refresh_quest_ui")
+			if not quest_manager.is_connected("quest_updated", cb):
+				quest_manager.connect("quest_updated", cb)
 
 func _search_car_recursive(node: Node) -> Node:
 	if node is VehicleBody3D:
@@ -70,6 +106,19 @@ func _search_car_recursive(node: Node) -> Node:
 		if found != null:
 			return found
 	return null
+
+func _ensure_player_character() -> void:
+	var root: Node = get_tree().current_scene
+	if root == null:
+		return
+	if player == null or not is_instance_valid(player):
+		player = root.find_child("PlayerCharacter", true, false)
+	if player == null and ResourceLoader.exists(PLAYER_SCRIPT_PATH):
+		var ps: GDScript = load(PLAYER_SCRIPT_PATH) as GDScript
+		if ps != null:
+			player = ps.new()
+			player.name = "PlayerCharacter"
+			root.add_child(player)
 
 func _make_panel_style(bg: Color, border: Color, radius: int = 12, border_w: int = 2) -> StyleBoxFlat:
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
@@ -89,7 +138,7 @@ func _build_info_panel() -> void:
 	var panel: PanelContainer = PanelContainer.new()
 	panel.position = Vector2(18, 16)
 	panel.custom_minimum_size = Vector2(215, 0)
-	panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.05, 0.10, 0.18, 0.80), Color(0.28, 0.62, 0.95, 0.85), 10, 2))
+	panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.05, 0.10, 0.18, 0.82), Color(0.28, 0.62, 0.95, 0.88), 10, 2))
 	add_child(panel)
 
 	var margin: MarginContainer = MarginContainer.new()
@@ -127,15 +176,111 @@ func _build_info_panel() -> void:
 	dist_lbl.add_theme_color_override("font_color", Color(0.50, 0.85, 1.0))
 	vbox.add_child(dist_lbl)
 
+	cash_lbl = Label.new()
+	cash_lbl.text = "UANG: Rp100.000"
+	cash_lbl.add_theme_font_size_override("font_size", 13)
+	cash_lbl.add_theme_color_override("font_color", Color(0.45, 0.96, 0.58))
+	vbox.add_child(cash_lbl)
+
 	var menu_btn: Button = Button.new()
 	menu_btn.text = "◀ MENU"
-	menu_btn.position = Vector2(18, 128)
-	menu_btn.custom_minimum_size = Vector2(108, 38)
+	menu_btn.focus_mode = Control.FOCUS_NONE
+	menu_btn.position = Vector2(18, 152)
+	menu_btn.custom_minimum_size = Vector2(108, 36)
 	menu_btn.add_theme_font_size_override("font_size", 14)
-	menu_btn.add_theme_stylebox_override("normal", _make_panel_style(Color(0.06, 0.12, 0.22, 0.85), Color(0.35, 0.68, 1.0, 0.8), 8, 2))
+	menu_btn.add_theme_stylebox_override("normal", _make_panel_style(Color(0.06, 0.12, 0.22, 0.86), Color(0.35, 0.68, 1.0, 0.85), 8, 2))
 	menu_btn.add_theme_stylebox_override("pressed", _make_panel_style(Color(0.14, 0.28, 0.48, 0.95), Color(0.55, 0.82, 1.0, 1.0), 8, 2))
 	menu_btn.pressed.connect(_on_menu_pressed)
 	add_child(menu_btn)
+
+func _build_quest_panels() -> void:
+	# Panel Misi Utama (kiri bawah tombol MENU)
+	main_quest_panel = PanelContainer.new()
+	main_quest_panel.position = Vector2(18, 198)
+	main_quest_panel.custom_minimum_size = Vector2(215, 0)
+	main_quest_panel.visible = false
+	main_quest_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.04, 0.09, 0.16, 0.80), Color(1.0, 0.80, 0.28, 0.90), 10, 2))
+	add_child(main_quest_panel)
+
+	var m_margin: MarginContainer = MarginContainer.new()
+	m_margin.add_theme_constant_override("margin_left", 10)
+	m_margin.add_theme_constant_override("margin_right", 10)
+	m_margin.add_theme_constant_override("margin_top", 8)
+	m_margin.add_theme_constant_override("margin_bottom", 8)
+	main_quest_panel.add_child(m_margin)
+
+	main_quest_lbl = Label.new()
+	main_quest_lbl.add_theme_font_size_override("font_size", 12)
+	main_quest_lbl.add_theme_color_override("font_color", Color(1.0, 0.94, 0.72))
+	main_quest_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	m_margin.add_child(main_quest_lbl)
+
+	# Panel Side Quest (kanan bawah minimap)
+	side_quest_panel = PanelContainer.new()
+	side_quest_panel.anchor_left = 1.0
+	side_quest_panel.anchor_right = 1.0
+	side_quest_panel.anchor_top = 0.0
+	side_quest_panel.anchor_bottom = 0.0
+	side_quest_panel.offset_left = -226
+	side_quest_panel.offset_right = -18
+	side_quest_panel.offset_top = 190
+	side_quest_panel.visible = false
+	side_quest_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.04, 0.10, 0.18, 0.80), Color(0.35, 0.80, 1.0, 0.88), 10, 2))
+	add_child(side_quest_panel)
+
+	var s_margin: MarginContainer = MarginContainer.new()
+	s_margin.add_theme_constant_override("margin_left", 10)
+	s_margin.add_theme_constant_override("margin_right", 10)
+	s_margin.add_theme_constant_override("margin_top", 8)
+	s_margin.add_theme_constant_override("margin_bottom", 8)
+	side_quest_panel.add_child(s_margin)
+
+	side_quest_lbl = Label.new()
+	side_quest_lbl.add_theme_font_size_override("font_size", 12)
+	side_quest_lbl.add_theme_color_override("font_color", Color(0.84, 0.95, 1.0))
+	side_quest_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	s_margin.add_child(side_quest_lbl)
+
+func _format_rp(val: int) -> String:
+	var s: String = str(absi(val))
+	var out: String = ""
+	var count: int = 0
+	for i in range(s.length() - 1, -1, -1):
+		if count > 0 and count % 3 == 0:
+			out = "." + out
+		out = s[i] + out
+		count += 1
+	return ("-" if val < 0 else "") + "Rp" + out
+
+func _refresh_quest_ui() -> void:
+	if quest_manager == null or not is_instance_valid(quest_manager):
+		return
+	var cash_val = quest_manager.get("cash_rp")
+	if cash_val != null and cash_lbl != null:
+		cash_lbl.text = "UANG: " + _format_rp(int(cash_val))
+
+	var mq: Array = quest_manager.get("main_quests") if quest_manager.get("main_quests") != null else []
+	var sq: Array = quest_manager.get("side_quests") if quest_manager.get("side_quests") != null else []
+
+	var m_lines: Array[String] = []
+	for q in mq:
+		var st: String = "✓ " if bool(q.get("done", false)) else "• "
+		m_lines.append(st + str(q.get("title", "")))
+	if m_lines.is_empty():
+		main_quest_panel.visible = false
+	else:
+		main_quest_panel.visible = true
+		main_quest_lbl.text = "MISI UTAMA\n" + "\n".join(m_lines)
+
+	var s_lines: Array[String] = []
+	for q in sq:
+		var st: String = "✓ " if bool(q.get("done", false)) else "• "
+		s_lines.append(st + str(q.get("title", "")))
+	if s_lines.is_empty():
+		side_quest_panel.visible = false
+	else:
+		side_quest_panel.visible = true
+		side_quest_lbl.text = "KERJA SAMPINGAN\n" + "\n".join(s_lines)
 
 func _on_menu_pressed() -> void:
 	for p in MENU_SCENE_PATHS:
@@ -178,8 +323,8 @@ func _build_full_map_overlay() -> void:
 	full_map_overlay.add_child(dim)
 
 	var card: Panel = Panel.new()
-	card.anchor_left = 0.12
-	card.anchor_right = 0.88
+	card.anchor_left = 0.10
+	card.anchor_right = 0.90
 	card.anchor_top = 0.08
 	card.anchor_bottom = 0.92
 	card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.04, 0.08, 0.16, 0.96), Color(0.32, 0.72, 1.0, 0.95), 16, 3))
@@ -192,12 +337,13 @@ func _build_full_map_overlay() -> void:
 	title.offset_top = 12
 	title.offset_bottom = 44
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_font_size_override("font_size", 19)
 	title.add_theme_color_override("font_color", Color(0.88, 0.95, 1.0))
 	card.add_child(title)
 
 	var close_btn: Button = Button.new()
 	close_btn.text = "✕ TUTUP"
+	close_btn.focus_mode = Control.FOCUS_NONE
 	close_btn.anchor_left = 1.0
 	close_btn.anchor_right = 1.0
 	close_btn.offset_left = -124
@@ -243,9 +389,7 @@ func _make_touch_btn(text_val: String, bg: Color, border: Color, font_sz: int = 
 	return btn
 
 func _build_touch_controls() -> void:
-	# Tombol kemudi kiri & kanan (bawah kiri)
-	left_btn = _make_touch_btn("◀", Color(0.10, 0.22, 0.36, 0.72), Color(0.38, 0.72, 1.0, 0.85), 28)
-	left_btn.anchor_left = 0.0
+	left_btn = _make_touch_btn("◀", Color(0.10, 0.22, 0.36, 0.76), Color(0.38, 0.72, 1.0, 0.88), 28)
 	left_btn.anchor_top = 1.0
 	left_btn.anchor_bottom = 1.0
 	left_btn.offset_left = 24
@@ -254,8 +398,7 @@ func _build_touch_controls() -> void:
 	left_btn.offset_bottom = -28
 	add_child(left_btn)
 
-	right_btn = _make_touch_btn("▶", Color(0.10, 0.22, 0.36, 0.72), Color(0.38, 0.72, 1.0, 0.85), 28)
-	right_btn.anchor_left = 0.0
+	right_btn = _make_touch_btn("▶", Color(0.10, 0.22, 0.36, 0.76), Color(0.38, 0.72, 1.0, 0.88), 28)
 	right_btn.anchor_top = 1.0
 	right_btn.anchor_bottom = 1.0
 	right_btn.offset_left = 138
@@ -264,8 +407,7 @@ func _build_touch_controls() -> void:
 	right_btn.offset_bottom = -28
 	add_child(right_btn)
 
-	# Tombol GAS, REM, NOS (bawah kanan, sebelah kiri speedometer)
-	gas_btn = _make_touch_btn("GAS", Color(0.12, 0.62, 0.36, 0.84), Color(0.45, 0.96, 0.66, 0.92), 20)
+	gas_btn = _make_touch_btn("GAS", Color(0.12, 0.62, 0.36, 0.86), Color(0.45, 0.96, 0.66, 0.95), 20)
 	gas_btn.anchor_left = 1.0
 	gas_btn.anchor_right = 1.0
 	gas_btn.anchor_top = 1.0
@@ -276,7 +418,7 @@ func _build_touch_controls() -> void:
 	gas_btn.offset_bottom = -132
 	add_child(gas_btn)
 
-	rem_btn = _make_touch_btn("REM", Color(0.76, 0.18, 0.20, 0.84), Color(1.0, 0.48, 0.48, 0.92), 20)
+	rem_btn = _make_touch_btn("REM", Color(0.76, 0.18, 0.20, 0.86), Color(1.0, 0.48, 0.48, 0.95), 20)
 	rem_btn.anchor_left = 1.0
 	rem_btn.anchor_right = 1.0
 	rem_btn.anchor_top = 1.0
@@ -287,7 +429,7 @@ func _build_touch_controls() -> void:
 	rem_btn.offset_bottom = -26
 	add_child(rem_btn)
 
-	nos_btn = _make_touch_btn("NOS", Color(0.12, 0.44, 0.82, 0.86), Color(0.45, 0.82, 1.0, 0.95), 20)
+	nos_btn = _make_touch_btn("NOS", Color(0.12, 0.44, 0.82, 0.88), Color(0.45, 0.82, 1.0, 0.95), 20)
 	nos_btn.anchor_left = 1.0
 	nos_btn.anchor_right = 1.0
 	nos_btn.anchor_top = 1.0
@@ -298,17 +440,205 @@ func _build_touch_controls() -> void:
 	nos_btn.offset_bottom = -26
 	add_child(nos_btn)
 
+	# Tombol KELUAR / MASUK MOBIL (di atas tombol NOS)
+	exit_enter_btn = _make_touch_btn("KELUAR", Color(0.78, 0.50, 0.10, 0.92), Color(1.0, 0.82, 0.35, 0.98), 16)
+	exit_enter_btn.anchor_left = 1.0
+	exit_enter_btn.anchor_right = 1.0
+	exit_enter_btn.anchor_top = 1.0
+	exit_enter_btn.anchor_bottom = 1.0
+	exit_enter_btn.offset_left = -418
+	exit_enter_btn.offset_right = -324
+	exit_enter_btn.offset_top = -224
+	exit_enter_btn.offset_bottom = -132
+	exit_enter_btn.pressed.connect(_on_exit_enter_pressed)
+	add_child(exit_enter_btn)
+
+	# Tombol kontekstual Sapa NPC saat jalan kaki
+	talk_btn = _make_touch_btn("SAPA", Color(0.14, 0.58, 0.72, 0.94), Color(0.55, 0.92, 1.0, 1.0), 15)
+	talk_btn.anchor_left = 1.0
+	talk_btn.anchor_right = 1.0
+	talk_btn.anchor_top = 1.0
+	talk_btn.anchor_bottom = 1.0
+	talk_btn.offset_left = -220
+	talk_btn.offset_right = -24
+	talk_btn.offset_top = -110
+	talk_btn.offset_bottom = -50
+	talk_btn.visible = false
+	talk_btn.pressed.connect(_on_talk_pressed)
+	add_child(talk_btn)
+
 	left_btn.button_down.connect(func(): _set_car_prop("steer_input", 1.0))
 	left_btn.button_up.connect(func(): _set_car_prop("steer_input", 0.0))
 	right_btn.button_down.connect(func(): _set_car_prop("steer_input", -1.0))
 	right_btn.button_up.connect(func(): _set_car_prop("steer_input", 0.0))
-
 	gas_btn.button_down.connect(func(): _set_car_prop("throttle_input", 1.0))
 	gas_btn.button_up.connect(func(): _set_car_prop("throttle_input", 0.0))
 	rem_btn.button_down.connect(func(): _set_car_prop("brake_input", 1.0))
 	rem_btn.button_up.connect(func(): _set_car_prop("brake_input", 0.0))
 	nos_btn.button_down.connect(func(): _set_car_prop("nitro_input", true))
 	nos_btn.button_up.connect(func(): _set_car_prop("nitro_input", false))
+
+func _build_walk_controls() -> void:
+	joy_base = Control.new()
+	joy_base.anchor_top = 1.0
+	joy_base.anchor_bottom = 1.0
+	joy_base.offset_left = 34
+	joy_base.offset_right = 194
+	joy_base.offset_top = -194
+	joy_base.offset_bottom = -34
+	joy_base.visible = false
+	joy_base.mouse_filter = Control.MOUSE_FILTER_STOP
+	joy_base.draw.connect(_draw_joystick)
+	joy_base.gui_input.connect(_on_joystick_input)
+	add_child(joy_base)
+
+func _draw_joystick() -> void:
+	var c: Vector2 = joy_base.size * 0.5
+	var r: float = minf(c.x, c.y) - 6.0
+	joy_base.draw_circle(c, r, Color(0.08, 0.14, 0.24, 0.58))
+	joy_base.draw_arc(c, r, 0.0, TAU, 40, Color(0.45, 0.78, 1.0, 0.88), 3.0)
+	joy_base.draw_circle(c + joy_knob * (r * 0.55), 26.0, Color(0.32, 0.78, 1.0, 0.88))
+
+func _on_joystick_input(event: InputEvent) -> void:
+	var c: Vector2 = joy_base.size * 0.5
+	var max_r: float = minf(c.x, c.y) * 0.65
+	if event is InputEventScreenTouch:
+		var t: InputEventScreenTouch = event as InputEventScreenTouch
+		if t.pressed and joy_touch_index == -1:
+			joy_touch_index = t.index
+			joy_knob = ((t.position - c) / max_r).limit_length(1.0)
+		elif not t.pressed and t.index == joy_touch_index:
+			joy_touch_index = -1
+			joy_knob = Vector2.ZERO
+	elif event is InputEventScreenDrag:
+		var d: InputEventScreenDrag = event as InputEventScreenDrag
+		if d.index == joy_touch_index:
+			joy_knob = ((d.position - c) / max_r).limit_length(1.0)
+	elif event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+		var mb: InputEventMouseButton = event as InputEventMouseButton
+		joy_knob = ((mb.position - c) / max_r).limit_length(1.0) if mb.pressed else Vector2.ZERO
+	elif event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		var mm: InputEventMouseMotion = event as InputEventMouseMotion
+		joy_knob = ((mm.position - c) / max_r).limit_length(1.0)
+
+	if player != null and is_instance_valid(player):
+		player.set("move_input", joy_knob)
+	joy_base.queue_redraw()
+
+func _build_dialog_panel() -> void:
+	dialog_panel = Panel.new()
+	dialog_panel.anchor_left = 0.14
+	dialog_panel.anchor_right = 0.86
+	dialog_panel.anchor_top = 1.0
+	dialog_panel.anchor_bottom = 1.0
+	dialog_panel.offset_top = -182
+	dialog_panel.offset_bottom = -20
+	dialog_panel.visible = false
+	dialog_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.05, 0.09, 0.16, 0.95), Color(1.0, 0.82, 0.30, 0.95), 14, 3))
+	add_child(dialog_panel)
+
+	dialog_name_lbl = Label.new()
+	dialog_name_lbl.anchor_left = 0.0
+	dialog_name_lbl.anchor_right = 1.0
+	dialog_name_lbl.offset_left = 20
+	dialog_name_lbl.offset_right = -20
+	dialog_name_lbl.offset_top = 12
+	dialog_name_lbl.offset_bottom = 40
+	dialog_name_lbl.add_theme_font_size_override("font_size", 18)
+	dialog_name_lbl.add_theme_color_override("font_color", Color(1.0, 0.84, 0.30))
+	dialog_panel.add_child(dialog_name_lbl)
+
+	dialog_text_lbl = Label.new()
+	dialog_text_lbl.anchor_left = 0.0
+	dialog_text_lbl.anchor_right = 1.0
+	dialog_text_lbl.offset_left = 20
+	dialog_text_lbl.offset_right = -20
+	dialog_text_lbl.offset_top = 42
+	dialog_text_lbl.offset_bottom = 104
+	dialog_text_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	dialog_text_lbl.add_theme_font_size_override("font_size", 15)
+	dialog_text_lbl.add_theme_color_override("font_color", Color.WHITE)
+	dialog_panel.add_child(dialog_text_lbl)
+
+	var accept_btn: Button = _make_touch_btn("TERIMA", Color(0.12, 0.62, 0.34, 0.95), Color(0.45, 0.96, 0.64, 1.0), 15)
+	accept_btn.anchor_left = 1.0
+	accept_btn.anchor_right = 1.0
+	accept_btn.anchor_top = 1.0
+	accept_btn.anchor_bottom = 1.0
+	accept_btn.offset_left = -224
+	accept_btn.offset_right = -120
+	accept_btn.offset_top = -50
+	accept_btn.offset_bottom = -12
+	accept_btn.pressed.connect(_on_accept_quest_pressed)
+	dialog_panel.add_child(accept_btn)
+
+	var close_btn: Button = _make_touch_btn("TUTUP", Color(0.68, 0.18, 0.20, 0.95), Color(1.0, 0.45, 0.45, 1.0), 15)
+	close_btn.anchor_left = 1.0
+	close_btn.anchor_right = 1.0
+	close_btn.anchor_top = 1.0
+	close_btn.anchor_bottom = 1.0
+	close_btn.offset_left = -110
+	close_btn.offset_right = -16
+	close_btn.offset_top = -50
+	close_btn.offset_bottom = -12
+	close_btn.pressed.connect(func(): dialog_panel.visible = false)
+	dialog_panel.add_child(close_btn)
+
+func _on_exit_enter_pressed() -> void:
+	_find_scene_refs()
+	_ensure_player_character()
+	if player == null or car == null:
+		return
+
+	if not is_on_foot:
+		is_on_foot = true
+		car.set("throttle_input", 0.0)
+		car.set("brake_input", 0.0)
+		car.set("steer_input", 0.0)
+		car.set("nitro_input", false)
+		player.call("exit_car", car)
+		exit_enter_btn.text = "MASUK"
+		_set_driving_ui_visible(false)
+	else:
+		is_on_foot = false
+		dialog_panel.visible = false
+		joy_knob = Vector2.ZERO
+		joy_touch_index = -1
+		player.set("move_input", Vector2.ZERO)
+		player.call("enter_car")
+		exit_enter_btn.text = "KELUAR"
+		_set_driving_ui_visible(true)
+
+func _set_driving_ui_visible(show_drive: bool) -> void:
+	left_btn.visible = show_drive
+	right_btn.visible = show_drive
+	gas_btn.visible = show_drive
+	rem_btn.visible = show_drive
+	nos_btn.visible = show_drive
+	speedo_canvas.visible = show_drive
+	joy_base.visible = not show_drive
+	if show_drive:
+		talk_btn.visible = false
+
+func _on_talk_pressed() -> void:
+	if player == null or not is_instance_valid(player):
+		return
+	var npc: Node = player.get("nearby_npc")
+	if npc == null or not is_instance_valid(npc):
+		return
+	active_npc_for_dialog = npc
+	var info: Dictionary = npc.call("get_quest_info")
+	dialog_name_lbl.text = str(info.get("npc", "NPC"))
+	dialog_text_lbl.text = str(info.get("dialogue", "..."))
+	dialog_panel.visible = true
+
+func _on_accept_quest_pressed() -> void:
+	if active_npc_for_dialog != null and is_instance_valid(active_npc_for_dialog):
+		var info: Dictionary = active_npc_for_dialog.call("get_quest_info")
+		active_npc_for_dialog.call("mark_accepted")
+		if quest_manager != null and is_instance_valid(quest_manager):
+			quest_manager.call("accept_quest", info)
+	dialog_panel.visible = false
 
 func _set_car_prop(prop: String, val) -> void:
 	if car != null and is_instance_valid(car):
@@ -328,9 +658,18 @@ func _build_speedometer() -> void:
 	speedo_canvas.draw.connect(_draw_speedometer)
 	add_child(speedo_canvas)
 
+func _get_active_actor() -> Node3D:
+	if is_on_foot and player != null and is_instance_valid(player):
+		return player as Node3D
+	if car != null and is_instance_valid(car):
+		return car as Node3D
+	return null
+
 func _process(delta: float) -> void:
-	if car == null or not is_instance_valid(car):
-		_find_car()
+	if car == null or not is_instance_valid(car) or quest_manager == null or not is_instance_valid(quest_manager):
+		_find_scene_refs()
+	if player == null or not is_instance_valid(player):
+		_ensure_player_character()
 
 	race_time += delta
 	var mins: int = int(race_time / 60.0)
@@ -338,25 +677,34 @@ func _process(delta: float) -> void:
 	if timer_lbl != null:
 		timer_lbl.text = "TIME: %02d:%05.2f" % [mins, secs]
 
-	if car != null and is_instance_valid(car) and dist_lbl != null:
-		if is_sandbox:
-			var p: Vector3 = (car as Node3D).global_position
-			if p.x > 80.0 and p.z < -260.0 and p.z > -380.0:
-				dist_lbl.text = "AREA: DRIFT PLAZA"
+	var actor: Node3D = _get_active_actor()
+	if actor != null:
+		if quest_manager != null and is_instance_valid(quest_manager):
+			quest_manager.call("check_player_or_car_pos", actor.global_position)
+		if dist_lbl != null:
+			if is_sandbox:
+				var p: Vector3 = actor.global_position
+				dist_lbl.text = "AREA: DRIFT PLAZA" if (p.x > 80.0 and p.z < -260.0 and p.z > -380.0) else "POS: (%d, %d)" % [int(p.x), int(p.z)]
 			else:
-				dist_lbl.text = "POS: (%d, %d)" % [int(p.x), int(p.z)]
+				var d_finish: float = maxf(0.0, actor.global_position.z - FINISH_Z)
+				dist_lbl.text = ("FINIS: %.2f km" % (d_finish / 1000.0)) if d_finish >= 1000.0 else ("FINIS: %d m" % int(d_finish))
+
+	if is_on_foot and player != null and is_instance_valid(player):
+		exit_enter_btn.visible = bool(player.get("near_car"))
+		var npc: Node = player.get("nearby_npc")
+		if npc != null and is_instance_valid(npc):
+			talk_btn.visible = true
+			talk_btn.text = "SAPA " + str(npc.get("npc_name")).to_upper()
 		else:
-			var d_finish: float = maxf(0.0, (car as Node3D).global_position.z - FINISH_Z)
-			if d_finish >= 1000.0:
-				dist_lbl.text = "FINIS: %.2f km" % (d_finish / 1000.0)
-			else:
-				dist_lbl.text = "FINIS: %d m" % int(d_finish)
+			talk_btn.visible = false
+	else:
+		exit_enter_btn.visible = true
 
 	if minimap_btn != null:
 		minimap_btn.queue_redraw()
 	if is_map_expanded and full_map_canvas != null:
 		full_map_canvas.queue_redraw()
-	if speedo_canvas != null:
+	if speedo_canvas != null and speedo_canvas.visible:
 		speedo_canvas.queue_redraw()
 
 func _draw_player_arrow(canvas: Control, center: Vector2, angle: float, size_f: float) -> void:
@@ -368,6 +716,20 @@ func _draw_player_arrow(canvas: Control, center: Vector2, angle: float, size_f: 
 	])
 	canvas.draw_colored_polygon(pts, Color(0.28, 0.86, 1.0))
 
+func _get_active_quest_targets() -> Array[Vector3]:
+	var targets: Array[Vector3] = []
+	if quest_manager == null or not is_instance_valid(quest_manager):
+		return targets
+	for key in ["main_quests", "side_quests"]:
+		var arr = quest_manager.get(key)
+		if arr is Array:
+			for q in arr:
+				if not bool(q.get("done", false)):
+					var t = q.get("target")
+					if t is Vector3:
+						targets.append(t as Vector3)
+	return targets
+
 func _draw_minimap() -> void:
 	var size_v: Vector2 = minimap_btn.size
 	var center: Vector2 = size_v * 0.5
@@ -376,51 +738,46 @@ func _draw_minimap() -> void:
 	minimap_btn.draw_circle(center, radius, Color(0.03, 0.08, 0.16, 0.90))
 	minimap_btn.draw_arc(center, radius, 0.0, TAU, 56, Color(0.32, 0.72, 1.0, 0.95), 3.0)
 
-	if car == null or not is_instance_valid(car):
+	var actor: Node3D = _get_active_actor()
+	if actor == null:
 		return
 
-	var car_pos: Vector3 = (car as Node3D).global_position
-	var car_yaw: float = (car as Node3D).rotation.y
+	var actor_pos: Vector3 = actor.global_position
+	var actor_yaw: float = actor.rotation.y
 	var scale_px: float = 0.22 if is_sandbox else 0.06
 
 	var to_map = func(w: Vector3) -> Vector2:
-		var rel: Vector2 = Vector2(w.x - car_pos.x, w.z - car_pos.z) * scale_px
-		return center + rel.rotated(car_yaw)
+		var rel: Vector2 = Vector2(w.x - actor_pos.x, w.z - actor_pos.z) * scale_px
+		return center + rel.rotated(actor_yaw)
 
 	var clamp_in = func(pt: Vector2, pad: float) -> Vector2:
 		var d: Vector2 = pt - center
 		var max_r: float = radius - pad
-		if d.length() > max_r:
-			return center + d.normalized() * max_r
-		return pt
+		return center + d.normalized() * max_r if d.length() > max_r else pt
 
 	if is_sandbox:
 		for xr in SANDBOX_X_ROADS:
-			var p1: Vector2 = clamp_in.call(to_map.call(Vector3(xr, 0.0, 110.0)), 6.0)
-			var p2: Vector2 = clamp_in.call(to_map.call(Vector3(xr, 0.0, -750.0)), 6.0)
-			minimap_btn.draw_line(p1, p2, Color(0.72, 0.78, 0.86, 0.85), 4.0)
+			minimap_btn.draw_line(clamp_in.call(to_map.call(Vector3(xr, 0.0, 110.0)), 6.0), clamp_in.call(to_map.call(Vector3(xr, 0.0, -750.0)), 6.0), Color(0.72, 0.78, 0.86, 0.85), 4.0)
 		for zr in SANDBOX_Z_ROADS:
-			var p1: Vector2 = clamp_in.call(to_map.call(Vector3(-290.0, 0.0, zr)), 6.0)
-			var p2: Vector2 = clamp_in.call(to_map.call(Vector3(290.0, 0.0, zr)), 6.0)
-			minimap_btn.draw_line(p1, p2, Color(0.72, 0.78, 0.86, 0.85), 4.0)
+			minimap_btn.draw_line(clamp_in.call(to_map.call(Vector3(-290.0, 0.0, zr)), 6.0), clamp_in.call(to_map.call(Vector3(290.0, 0.0, zr)), 6.0), Color(0.72, 0.78, 0.86, 0.85), 4.0)
+
+		# Pin NPC di minimap
+		for n in get_tree().get_nodes_in_group("npcs"):
+			if n is Node3D:
+				var qtype: String = str(n.get("quest_type"))
+				var ncol: Color = Color(1.0, 0.84, 0.20) if qtype == "main" else Color(1.0, 0.34, 0.28)
+				minimap_btn.draw_circle(clamp_in.call(to_map.call((n as Node3D).global_position), 8.0), 4.0, ncol)
 	else:
-		# Pulau Surabaya -> Jembatan Suramadu -> Pulau Madura
-		var s_a: Vector2 = clamp_in.call(to_map.call(Vector3(0.0, 0.0, SURABAYA_START_Z)), 6.0)
-		var b_a: Vector2 = clamp_in.call(to_map.call(Vector3(0.0, 0.0, BRIDGE_START_Z)), 6.0)
-		var b_b: Vector2 = clamp_in.call(to_map.call(Vector3(0.0, 0.0, BRIDGE_END_Z)), 6.0)
-		var m_b: Vector2 = clamp_in.call(to_map.call(Vector3(0.0, 0.0, MADURA_END_Z)), 6.0)
+		minimap_btn.draw_line(clamp_in.call(to_map.call(Vector3(0.0, 0.0, SURABAYA_START_Z)), 6.0), clamp_in.call(to_map.call(Vector3(0.0, 0.0, BRIDGE_START_Z)), 6.0), Color(0.24, 0.58, 0.34, 0.90), 9.0)
+		minimap_btn.draw_line(clamp_in.call(to_map.call(Vector3(0.0, 0.0, BRIDGE_START_Z)), 6.0), clamp_in.call(to_map.call(Vector3(0.0, 0.0, BRIDGE_END_Z)), 6.0), Color(0.88, 0.90, 0.95, 0.95), 5.0)
+		minimap_btn.draw_line(clamp_in.call(to_map.call(Vector3(0.0, 0.0, BRIDGE_END_Z)), 6.0), clamp_in.call(to_map.call(Vector3(0.0, 0.0, MADURA_END_Z)), 6.0), Color(0.24, 0.58, 0.34, 0.90), 9.0)
+		minimap_btn.draw_circle(clamp_in.call(to_map.call(Vector3(0.0, 0.0, FINISH_Z)), 8.0), 5.5, Color(1.0, 0.22, 0.22))
 
-		minimap_btn.draw_line(s_a, b_a, Color(0.24, 0.58, 0.34, 0.90), 9.0)
-		minimap_btn.draw_line(b_a, b_b, Color(0.88, 0.90, 0.95, 0.95), 5.0)
-		minimap_btn.draw_line(b_b, m_b, Color(0.24, 0.58, 0.34, 0.90), 9.0)
-
-		# Pin titik merah FINISH (selalu terlihat di tepi lingkaran jika jauh)
-		var f_pt: Vector2 = clamp_in.call(to_map.call(Vector3(0.0, 0.0, FINISH_Z)), 8.0)
-		minimap_btn.draw_circle(f_pt, 5.5, Color(1.0, 0.22, 0.22))
+	# Pin hijau checkpoint quest aktif
+	for tpos in _get_active_quest_targets():
+		minimap_btn.draw_circle(clamp_in.call(to_map.call(tpos), 8.0), 5.0, Color(0.25, 0.96, 0.48))
 
 	_draw_player_arrow(minimap_btn, center, 0.0, 7.5)
-
-	# Hint kecil untuk buka peta besar
 	var font: Font = ThemeDB.fallback_font
 	if font != null:
 		minimap_btn.draw_string(font, Vector2(center.x - 42, size_v.y - 12), "TAP: PETA", HORIZONTAL_ALIGNMENT_CENTER, 84, 11, Color(0.75, 0.90, 1.0, 0.9))
@@ -429,62 +786,61 @@ func _draw_full_map() -> void:
 	var sz: Vector2 = full_map_canvas.size
 	var font: Font = ThemeDB.fallback_font
 	full_map_canvas.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.02, 0.06, 0.13, 1.0))
+	var actor: Node3D = _get_active_actor()
 
 	if is_sandbox:
-		# Peta penuh jaringan jalan Pulau Madura Sandbox
 		var margin: float = 42.0
 		var map_rect: Rect2 = Rect2(margin, margin, sz.x - margin * 2.0, sz.y - margin * 2.0)
 		full_map_canvas.draw_rect(map_rect, Color(0.11, 0.18, 0.12, 0.95))
-
 		var to_full_sb = func(wx: float, wz: float) -> Vector2:
-			var nx: float = (wx - (-360.0)) / 720.0
-			var nz: float = (wz - 180.0) / (-1000.0)
-			return Vector2(map_rect.position.x + nx * map_rect.size.x, map_rect.position.y + nz * map_rect.size.y)
+			return Vector2(map_rect.position.x + ((wx + 360.0) / 720.0) * map_rect.size.x, map_rect.position.y + ((wz - 180.0) / -1000.0) * map_rect.size.y)
 
-		# Drift Plaza
 		var dp1: Vector2 = to_full_sb.call(85.0, -265.0)
 		var dp2: Vector2 = to_full_sb.call(195.0, -375.0)
 		full_map_canvas.draw_rect(Rect2(dp1, dp2 - dp1), Color(0.28, 0.34, 0.42, 0.95))
 		if font != null:
 			full_map_canvas.draw_string(font, Vector2(dp1.x, dp1.y - 6), "DRIFT PLAZA", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1.0, 0.85, 0.35))
-
 		for xr in SANDBOX_X_ROADS:
 			full_map_canvas.draw_line(to_full_sb.call(xr, 110.0), to_full_sb.call(xr, -750.0), Color(0.80, 0.84, 0.90), 8.0)
 		for zr in SANDBOX_Z_ROADS:
 			full_map_canvas.draw_line(to_full_sb.call(-290.0, zr), to_full_sb.call(290.0, zr), Color(0.80, 0.84, 0.90), 8.0)
 
-		if car != null and is_instance_valid(car):
-			var p: Vector3 = (car as Node3D).global_position
-			_draw_player_arrow(full_map_canvas, to_full_sb.call(p.x, p.z), -(car as Node3D).rotation.y, 11.0)
+		for n in get_tree().get_nodes_in_group("npcs"):
+			if n is Node3D:
+				var np: Vector2 = to_full_sb.call((n as Node3D).global_position.x, (n as Node3D).global_position.z)
+				var qtype: String = str(n.get("quest_type"))
+				var ncol: Color = Color(1.0, 0.84, 0.20) if qtype == "main" else Color(1.0, 0.34, 0.28)
+				full_map_canvas.draw_circle(np, 6.5, ncol)
+				if font != null:
+					full_map_canvas.draw_string(font, np + Vector2(9, 4), str(n.get("npc_name")), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
+
+		for tpos in _get_active_quest_targets():
+			var tp: Vector2 = to_full_sb.call(tpos.x, tpos.z)
+			full_map_canvas.draw_circle(tp, 8.5, Color(0.25, 0.96, 0.48))
+			if font != null:
+				full_map_canvas.draw_string(font, tp + Vector2(10, 4), "TUJUAN", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.45, 1.0, 0.62))
+
+		if actor != null:
+			_draw_player_arrow(full_map_canvas, to_full_sb.call(actor.global_position.x, actor.global_position.z), -actor.rotation.y, 11.0)
 	else:
-		# Peta horizontal seluruh koridor Surabaya -> Suramadu -> Madura
 		var mid_y: float = sz.y * 0.52
 		var pad_x: float = 44.0
 		var usable_w: float = sz.x - pad_x * 2.0
-
 		var z_to_x = func(wz: float) -> float:
-			var t: float = (SURABAYA_START_Z - wz) / (SURABAYA_START_Z - MADURA_END_Z)
-			return pad_x + clampf(t, 0.0, 1.0) * usable_w
+			return pad_x + clampf((SURABAYA_START_Z - wz) / (SURABAYA_START_Z - MADURA_END_Z), 0.0, 1.0) * usable_w
 
 		var s_x0: float = z_to_x.call(SURABAYA_START_Z)
 		var b_x0: float = z_to_x.call(BRIDGE_START_Z)
 		var b_x1: float = z_to_x.call(BRIDGE_END_Z)
 		var m_x1: float = z_to_x.call(MADURA_END_Z)
 
-		# Daratan Pulau Surabaya (kiri) & Pulau Madura (kanan)
 		full_map_canvas.draw_rect(Rect2(s_x0, mid_y - 95.0, b_x0 - s_x0, 190.0), Color(0.16, 0.38, 0.22, 0.95))
 		full_map_canvas.draw_rect(Rect2(b_x1, mid_y - 95.0, m_x1 - b_x1, 190.0), Color(0.16, 0.38, 0.22, 0.95))
-
-		# Garis jalan & bentang jembatan
 		full_map_canvas.draw_line(Vector2(s_x0, mid_y), Vector2(m_x1, mid_y), Color(0.88, 0.92, 0.98), 10.0)
 		full_map_canvas.draw_line(Vector2(b_x0, mid_y), Vector2(b_x1, mid_y), Color(0.95, 0.30, 0.25), 4.0)
-
-		# Tanda 3 menara pylon Suramadu
 		for pz in PYLON_Z_LIST:
 			var px: float = z_to_x.call(pz)
 			full_map_canvas.draw_line(Vector2(px, mid_y - 26.0), Vector2(px, mid_y + 26.0), Color(1.0, 0.85, 0.35), 4.0)
-
-		# Pin titik FINISH
 		var fx: float = z_to_x.call(FINISH_Z)
 		full_map_canvas.draw_circle(Vector2(fx, mid_y), 9.0, Color(1.0, 0.20, 0.20))
 
@@ -493,12 +849,8 @@ func _draw_full_map() -> void:
 			full_map_canvas.draw_string(font, Vector2((b_x0 + b_x1) * 0.5 - 78, mid_y - 42), "JEMBATAN SURAMADU", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1.0, 0.88, 0.42))
 			full_map_canvas.draw_string(font, Vector2((b_x1 + m_x1) * 0.5 - 56, mid_y - 106), "PULAU MADURA", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.70, 1.0, 0.78))
 			full_map_canvas.draw_string(font, Vector2(fx - 26, mid_y + 34), "FINISH", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1.0, 0.42, 0.42))
-
-		if car != null and is_instance_valid(car):
-			var p: Vector3 = (car as Node3D).global_position
-			var cx: float = z_to_x.call(p.z)
-			var cy: float = mid_y + clampf(p.x * 0.08, -70.0, 70.0)
-			_draw_player_arrow(full_map_canvas, Vector2(cx, cy), PI * 0.5 - (car as Node3D).rotation.y, 11.0)
+		if actor != null:
+			_draw_player_arrow(full_map_canvas, Vector2(z_to_x.call(actor.global_position.z), mid_y + clampf(actor.global_position.x * 0.08, -70.0, 70.0)), PI * 0.5 - actor.rotation.y, 11.0)
 
 func _draw_speedometer() -> void:
 	var sz: Vector2 = speedo_canvas.size
@@ -514,34 +866,22 @@ func _draw_speedometer() -> void:
 		if n_val != null:
 			nitro_pct = clampf(float(n_val) / 100.0, 0.0, 1.0)
 
-	# Gear otomatis G1..G6
 	var gear: int = clampi(int(speed_kmh / 45.0) + 1, 1, 6)
-
 	speedo_canvas.draw_circle(center, radius, Color(0.05, 0.08, 0.13, 0.90))
 	speedo_canvas.draw_arc(center, radius, 0.0, TAU, 56, Color(0.45, 0.52, 0.62, 0.9), 3.0)
 
-	# Busur redline (220 - 300 km/h)
 	var start_ang: float = deg_to_rad(135.0)
 	var end_ang: float = deg_to_rad(405.0)
 	speedo_canvas.draw_arc(center, radius - 9.0, lerpf(start_ang, end_ang, 0.72), end_ang, 20, Color(0.95, 0.22, 0.22, 0.9), 6.0)
-
-	# Ticks speedometer
 	for i in range(13):
 		var t: float = float(i) / 12.0
 		var ang: float = lerpf(start_ang, end_ang, t)
-		var p1: Vector2 = center + Vector2.from_angle(ang) * (radius - 16.0)
-		var p2: Vector2 = center + Vector2.from_angle(ang) * (radius - 6.0)
-		var col: Color = Color(1.0, 0.30, 0.30) if t >= 0.75 else Color(0.88, 0.92, 0.98)
-		speedo_canvas.draw_line(p1, p2, col, 2.5 if i % 2 == 0 else 1.5)
+		speedo_canvas.draw_line(center + Vector2.from_angle(ang) * (radius - 16.0), center + Vector2.from_angle(ang) * (radius - 6.0), Color(1.0, 0.30, 0.30) if t >= 0.75 else Color(0.88, 0.92, 0.98), 2.5 if i % 2 == 0 else 1.5)
 
-	# Jarum kecepatan
-	var speed_t: float = clampf(speed_kmh / 300.0, 0.0, 1.0)
-	var needle_ang: float = lerpf(start_ang, end_ang, speed_t)
-	var needle_tip: Vector2 = center + Vector2.from_angle(needle_ang) * (radius - 20.0)
-	speedo_canvas.draw_line(center, needle_tip, Color(1.0, 0.28, 0.16), 3.5)
+	var needle_ang: float = lerpf(start_ang, end_ang, clampf(speed_kmh / 300.0, 0.0, 1.0))
+	speedo_canvas.draw_line(center, center + Vector2.from_angle(needle_ang) * (radius - 20.0), Color(1.0, 0.28, 0.16), 3.5)
 	speedo_canvas.draw_circle(center, 6.0, Color(1.0, 0.78, 0.20))
 
-	# Bar Nitro di bawah angka KM/H
 	var bar_w: float = 68.0
 	var bar_pos: Vector2 = Vector2(center.x - bar_w * 0.5, center.y + 42.0)
 	speedo_canvas.draw_rect(Rect2(bar_pos, Vector2(bar_w, 7.0)), Color(0.15, 0.22, 0.32, 0.9))
