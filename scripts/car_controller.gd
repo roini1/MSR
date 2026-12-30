@@ -340,6 +340,7 @@ func _setup_wheels_now() -> void:
 	var measured_radius := 0.0
 	var radius_count := 0
 	for i in range(wheel_specs.size()):
+	    var spec: Dictionary = wheel_specs[i]
 		var wheel_node: Node3D = wheel_nodes[i]
 		var original_parent := wheel_node.get_parent() as Node3D
 		if original_parent == null:
