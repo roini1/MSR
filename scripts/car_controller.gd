@@ -305,6 +305,11 @@ func _physics_process(delta: float) -> void:
 	global_position.x = clampf(global_position.x, -2900.0, 2900.0)
 	global_position.z = clampf(global_position.z, -2900.0, 2900.0)
 
+	# Safety net: jangan biarkan mobil jatuh ke void
+	if global_position.y < -1.0:
+		global_position.y = 0.5
+		linear_velocity.y = 0.0
+
 	# Belokkan pivot roda depan (stabil, tidak oleng)
 	for pv in front_wheel_pivots:
 		pv.rotation = Vector3(0.0, current_steer, 0.0)
