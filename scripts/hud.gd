@@ -1,17 +1,91 @@
 extends CanvasLayer
-## Madura Street Racing - Responsive Touch HUD v4 (Joystick Bulat + Speedometer + Tombol Besar)
+## Madura Street Racing - Responsive Touch HUD v5
+## Speedometer realistis (busur, jarum, gigi, digital km/h, NOS) di bawah tengah.
 
 const LOADING_SCENE_PATH: String = "res://scenes/loading_screen.tscn"
+
+class RacingGauge extends Control:
+	var speed_kmh: float = 0.0
+	var max_speed_kmh: float = 280.0
+	var gear_text: String = "N"
+	var nitro_pct: float = 100.0
+	var font_ref: Font
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		font_ref = ThemeDB.fallback_font
+
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		var center := Vector2(w * 0.5, h * 0.70)
+		var r := minf(w * 0.43, h * 0.62)
+
+		var start_ang := deg_to_rad(145.0)
+		var end_ang := deg_to_rad(395.0)
+		var total_ang := end_ang - start_ang
+		var ratio := clampf(speed_kmh / max_speed_kmh, 0.0, 1.0)
+		var curr_ang := start_ang + total_ang * ratio
+
+		# Latar piringan gelap semi-transparan
+		draw_circle(center, r + 10.0, Color(0.03, 0.05, 0.09, 0.80))
+		draw_arc(center, r + 10.0, start_ang - 0.12, end_ang + 0.12, 48, Color(0.28, 0.45, 0.72, 0.75), 2.5, true)
+
+		# Track busur abu-abu
+		draw_arc(center, r - 6.0, start_ang, end_ang, 48, Color(0.16, 0.20, 0.28, 0.92), 11.0, true)
+
+		# Redline zona tinggi (220-280)
+		var red_start := start_ang + total_ang * 0.78
+		draw_arc(center, r - 6.0, red_start, end_ang, 18, Color(0.92, 0.16, 0.18, 0.55), 11.0, true)
+
+		# Busur aktif sesuai kecepatan (biru -> kuning -> merah)
+		var active_col := Color(0.18, 0.74, 1.0, 0.95)
+		if ratio > 0.78:
+			active_col = Color(1.0, 0.20, 0.22, 0.98)
+		elif ratio > 0.52:
+			active_col = Color(1.0, 0.76, 0.18, 0.96)
+		if ratio > 0.005:
+			draw_arc(center, r - 6.0, start_ang, curr_ang, max(4, int(48.0 * ratio)), active_col, 11.0, true)
+
+		# Garis skala (ticks)
+		for i in range(15):
+			var t := float(i) / 14.0
+			var ang := start_ang + total_ang * t
+			var dir := Vector2(cos(ang), sin(ang))
+			var inner := r - (22.0 if i % 2 == 0 else 16.0)
+			var outer := r - 12.0
+			var col := Color(1.0, 0.30, 0.30, 0.95) if t >= 0.78 else Color(0.86, 0.92, 1.0, 0.85)
+			draw_line(center + dir * inner, center + dir * outer, col, 2.5 if i % 2 == 0 else 1.5, true)
+
+		# Jarum (needle)
+		var ndir := Vector2(cos(curr_ang), sin(curr_ang))
+		var tip := center + ndir * (r - 16.0)
+		var tail := center - ndir * 14.0
+		draw_line(tail, tip, Color(1.0, 0.22, 0.20, 1.0), 3.5, true)
+		draw_circle(center, 7.0, Color(0.85, 0.88, 0.94, 1.0))
+		draw_circle(center, 3.5, Color(0.10, 0.12, 0.16, 1.0))
+
+		# Angka kecepatan digital + KM/H + Gear
+		if font_ref != null:
+			var spd_str := "%d" % int(round(speed_kmh))
+			draw_string(font_ref, center + Vector2(-34.0, -14.0), spd_str, HORIZONTAL_ALIGNMENT_CENTER, 68.0, 34, Color(1.0, 1.0, 1.0))
+			draw_string(font_ref, center + Vector2(-28.0, 2.0), "KM/H", HORIZONTAL_ALIGNMENT_CENTER, 56.0, 11, Color(0.75, 0.84, 0.98))
+			draw_string(font_ref, center + Vector2(-18.0, 31.0), gear_text, HORIZONTAL_ALIGNMENT_CENTER, 36.0, 18, Color(1.0, 0.82, 0.26))
+
+		# Bar NOS di bagian bawah gauge
+		var bar_w := r * 1.30
+		var bar_h := 7.0
+		var bar_pos := Vector2(center.x - bar_w * 0.5, h - 14.0)
+		draw_rect(Rect2(bar_pos, Vector2(bar_w, bar_h)), Color(0.12, 0.16, 0.24, 0.92), true)
+		draw_rect(Rect2(bar_pos, Vector2(bar_w * clampf(nitro_pct / 100.0, 0.0, 1.0), bar_h)), Color(0.16, 0.72, 1.0, 1.0), true)
+
 
 var car: Node3D
 var player: Node3D
 var on_foot: bool = false
 
 var info_label: Label
-var speed_panel: PanelContainer
-var speed_num_label: Label
-var speed_unit_label: Label
-var nos_bar: ProgressBar
+var speed_gauge: RacingGauge
 
 var btn_exit_enter: Button
 var btn_menu: Button
@@ -55,6 +129,7 @@ func _create_touch_btn(txt: String, bg: Color, border: Color, font_sz: int = 22)
 	var b := Button.new()
 	b.text = txt
 	b.focus_mode = Control.FOCUS_NONE
+	b.mouse_filter = Control.MOUSE_FILTER_STOP
 	b.add_theme_font_size_override("font_size", font_sz)
 	b.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0))
 	b.add_theme_stylebox_override("normal", _make_style(bg, border, 16, 2))
@@ -66,6 +141,7 @@ func _create_touch_btn(txt: String, bg: Color, border: Color, font_sz: int = 22)
 func _build_ui() -> void:
 	# === PANEL INFO KIRI ATAS ===
 	var panel := PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.anchor_left = 0.0
 	panel.anchor_top = 0.0
 	panel.offset_left = 20.0
@@ -76,6 +152,7 @@ func _build_ui() -> void:
 	add_child(panel)
 
 	info_label = Label.new()
+	info_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	info_label.text = "MODE: MENGEMUDI\nTIME: 00:00.00\nPOS: (0, 0)"
 	info_label.add_theme_font_size_override("font_size", 14)
 	info_label.add_theme_color_override("font_color", Color(0.92, 0.95, 1.0))
@@ -92,61 +169,30 @@ func _build_ui() -> void:
 	btn_menu.pressed.connect(_on_menu_pressed)
 	add_child(btn_menu)
 
-	# === SPEEDOMETER MODERN (KANAN ATAS) ===
-	speed_panel = PanelContainer.new()
-	speed_panel.anchor_left = 1.0
-	speed_panel.anchor_top = 0.0
-	speed_panel.offset_left = -206.0
-	speed_panel.offset_right = -24.0
-	speed_panel.offset_top = 16.0
-	speed_panel.offset_bottom = 122.0
-	speed_panel.add_theme_stylebox_override("panel", _make_style(Color(0.04, 0.06, 0.11, 0.84), Color(0.92, 0.18, 0.20, 0.90), 14, 2))
-	add_child(speed_panel)
-
-	var spd_vb := VBoxContainer.new()
-	spd_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	spd_vb.add_theme_constant_override("separation", 2)
-	speed_panel.add_child(spd_vb)
-
-	var spd_row := HBoxContainer.new()
-	spd_row.alignment = BoxContainer.ALIGNMENT_END
-	spd_row.add_theme_constant_override("separation", 6)
-	spd_vb.add_child(spd_row)
-
-	speed_num_label = Label.new()
-	speed_num_label.text = "0"
-	speed_num_label.add_theme_font_size_override("font_size", 42)
-	speed_num_label.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0))
-	spd_row.add_child(speed_num_label)
-
-	speed_unit_label = Label.new()
-	speed_unit_label.text = "KM/H"
-	speed_unit_label.add_theme_font_size_override("font_size", 14)
-	speed_unit_label.add_theme_color_override("font_color", Color(0.95, 0.30, 0.30))
-	spd_row.add_child(speed_unit_label)
-
-	nos_bar = ProgressBar.new()
-	nos_bar.min_value = 0.0
-	nos_bar.max_value = 100.0
-	nos_bar.value = 100.0
-	nos_bar.show_percentage = false
-	nos_bar.custom_minimum_size = Vector2(150, 10)
-	nos_bar.add_theme_stylebox_override("background", _make_style(Color(0.12, 0.15, 0.22, 0.95), Color(0.25, 0.30, 0.40, 0.6), 5, 1))
-	nos_bar.add_theme_stylebox_override("fill", _make_style(Color(0.14, 0.68, 1.0, 1.0), Color(0.48, 0.84, 1.0, 1.0), 5, 0))
-	spd_vb.add_child(nos_bar)
-
-	# === TOMBOL KELUAR / MASUK ===
+	# === TOMBOL KELUAR / MASUK (KANAN ATAS, BEBAS HALANGAN) ===
 	btn_exit_enter = _create_touch_btn("KELUAR", Color(0.84, 0.54, 0.08, 0.94), Color(1.0, 0.82, 0.34, 1.0), 18)
 	btn_exit_enter.anchor_left = 1.0
 	btn_exit_enter.anchor_top = 0.0
 	btn_exit_enter.offset_left = -168.0
 	btn_exit_enter.offset_right = -24.0
-	btn_exit_enter.offset_top = 132.0
-	btn_exit_enter.offset_bottom = 184.0
+	btn_exit_enter.offset_top = 20.0
+	btn_exit_enter.offset_bottom = 74.0
 	btn_exit_enter.pressed.connect(_on_toggle_vehicle)
 	add_child(btn_exit_enter)
 
-	# === TOMBOL BELOK KIRI/KANAN (BESAR & NYAMAN) ===
+	# === SPEEDOMETER ANALOG + DIGITAL (BAWAH TENGAH) ===
+	speed_gauge = RacingGauge.new()
+	speed_gauge.anchor_left = 0.5
+	speed_gauge.anchor_right = 0.5
+	speed_gauge.anchor_top = 1.0
+	speed_gauge.anchor_bottom = 1.0
+	speed_gauge.offset_left = -115.0
+	speed_gauge.offset_right = 115.0
+	speed_gauge.offset_top = -170.0
+	speed_gauge.offset_bottom = -10.0
+	add_child(speed_gauge)
+
+	# === TOMBOL BELOK KIRI/KANAN ===
 	btn_left = _create_touch_btn("◀", Color(0.08, 0.12, 0.20, 0.84), Color(0.42, 0.68, 1.0, 0.95), 34)
 	btn_left.anchor_left = 0.0
 	btn_left.anchor_top = 1.0
@@ -169,7 +215,7 @@ func _build_ui() -> void:
 	btn_right.button_up.connect(func(): _set_car_val("steer_input", 0.0))
 	add_child(btn_right)
 
-	# === TOMBOL GAS, REM, NOS, DRIFT (KANAN BAWAH BESAR) ===
+	# === TOMBOL GAS, REM, NOS, DRIFT ===
 	btn_gas = _create_touch_btn("GAS", Color(0.08, 0.58, 0.24, 0.90), Color(0.35, 0.96, 0.54, 1.0), 24)
 	btn_gas.anchor_left = 1.0
 	btn_gas.anchor_top = 1.0
@@ -245,8 +291,7 @@ func _update_mode_visibility() -> void:
 	btn_brake.visible = not on_foot
 	btn_nos.visible = not on_foot
 	btn_drift.visible = not on_foot
-	# Speedometer tetap terlihat rapi saat mengemudi
-	speed_panel.visible = not on_foot
+	speed_gauge.visible = not on_foot
 	joy_base.visible = on_foot
 	btn_exit_enter.text = "MASUK" if on_foot else "KELUAR"
 
@@ -314,6 +359,25 @@ func _update_joystick(pos: Vector2) -> void:
 		player.set("move_input", clamped / JOY_RADIUS)
 
 
+func _compute_gear(spd_mps: float) -> String:
+	if spd_mps < -0.5:
+		return "R"
+	var kmh := absf(spd_mps) * 3.6
+	if kmh < 2.0:
+		return "N"
+	if kmh < 42.0:
+		return "1"
+	if kmh < 82.0:
+		return "2"
+	if kmh < 125.0:
+		return "3"
+	if kmh < 170.0:
+		return "4"
+	if kmh < 215.0:
+		return "5"
+	return "6"
+
+
 func _process(delta: float) -> void:
 	elapsed_time += delta
 	var mins: int = int(elapsed_time) / 60
@@ -324,10 +388,11 @@ func _process(delta: float) -> void:
 	var mode_txt: String = "JALAN KAKI" if on_foot else "MENGEMUDI"
 	info_label.text = "MODE: %s\nTIME: %02d:%05.2f\nPOS: (%d, %d)" % [mode_txt, mins, secs, px, pz]
 
-	if car != null and is_instance_valid(car):
-		if car.has_method("get_speed_kmh"):
-			var spd: float = float(car.call("get_speed_kmh"))
-			speed_num_label.text = "%d" % int(round(spd))
+	if car != null and is_instance_valid(car) and speed_gauge != null:
+		var spd_mps: float = float(car.get("current_speed")) if car.get("current_speed") != null else 0.0
+		speed_gauge.speed_kmh = absf(spd_mps) * 3.6
+		speed_gauge.gear_text = _compute_gear(spd_mps)
 		var nitro_val = car.get("nitro")
 		if nitro_val != null:
-			nos_bar.value = float(nitro_val)
+			speed_gauge.nitro_pct = float(nitro_val)
+		speed_gauge.queue_redraw()
