@@ -1,10 +1,18 @@
 extends CharacterBody3D
 ## Madura Street Racing - Vehicle Controller (Godot 4.3)
-## Fixed: Front wheel wobble (AABB pivot), Rear wheel spin (Z-split), Clearcoat + Lights.
+## Prioritizes player_car.glb, Anti-wobble wheel pivots, Direct HUD button binding.
 
-const DEFAULT_CAR_MODEL_PATH: String = "res://assets/cars/player_car.glb"
+const CAR_MODEL_CANDIDATES: Array[String] = [
+	"res://assets/cars/player_car.glb",
+	"res://assets/models/player_car.glb",
+	"res://assets/player_car.glb",
+	"res://player_car.glb",
+	"res://assets/cars/player_car.gltf",
+	"res://assets/models/player_car.gltf",
+	"res://assets/player_car.gltf",
+]
 
-@export var max_speed: float = 72.0         # ~259 km/h
+@export var max_speed: float = 72.0         # ~280 km/h
 @export var reverse_speed: float = 18.0
 @export var accel_rate: float = 28.0
 @export var brake_rate: float = 42.0
@@ -28,12 +36,21 @@ var _current_speed: float = 0.0
 var _steer_angle: float = 0.0
 var _wheel_spin_angle: float = 0.0
 
-# Input dari HUD (mobile touch)
+# Input dari HUD (dipakai oleh direct binding & alias)
 var touch_throttle: float = 0.0
 var touch_brake: float = 0.0
+var touch_steer_left: float = 0.0
+var touch_steer_right: float = 0.0
 var touch_steer: float = 0.0
 var touch_drift: bool = false
 var touch_nos: bool = false
+
+# Alias kompatibilitas dengan hud.gd versi lama
+var throttle_input: float = 0.0
+var brake_input: float = 0.0
+var steer_input: float = 0.0
+var is_drifting: bool = false
+var is_nos: bool = false
 
 
 func _ready() -> void:
@@ -44,6 +61,7 @@ func _ready() -> void:
 	if car_model != null:
 		_setup_wheels_from_model(car_model)
 		_upgrade_car_visuals()
+	call_deferred("_bind_hud_buttons_direct")
 
 
 func _ensure_collision() -> void:
@@ -58,28 +76,77 @@ func _ensure_collision() -> void:
 	add_child(col)
 
 
-func _ensure_car_model() -> void:
-	for child in get_children():
-		if child is Node3D and child.name == "CarModel":
-			car_model = child as Node3D
-			return
+func _find_car_glb_recursive(folder: String) -> String:
+	var dir: DirAccess = DirAccess.open(folder)
+	if dir == null:
+		return ""
+	dir.list_dir_begin()
+	var entry: String = dir.get_next()
+	var fallback_path: String = ""
+	while entry != "":
+		if not entry.begins_with("."):
+			var full_path: String = folder.path_join(entry)
+			if dir.current_is_dir():
+				var nested: String = _find_car_glb_recursive(full_path)
+				if nested != "":
+					if nested.to_lower().contains("player_car"):
+						dir.list_dir_end()
+						return nested
+					if fallback_path == "":
+						fallback_path = nested
+			else:
+				var low: String = entry.to_lower()
+				if low.ends_with(".glb") or low.ends_with(".gltf"):
+					if "player_car" in low:
+						dir.list_dir_end()
+						return full_path
+					if fallback_path == "" and not ("env" in low or "bridge" in low or "suramadu" in low or low == "player.glb" or low == "player.gltf"):
+						fallback_path = full_path
+		entry = dir.get_next()
+	dir.list_dir_end()
+	return fallback_path
 
-	# Cek model dari GameState kalau ada pemilihan mobil di menu
-	var model_path: String = DEFAULT_CAR_MODEL_PATH
+
+func _ensure_car_model() -> void:
+	# 1. Pakai model kalau sudah ada di dalam scene
+	for child in get_children():
+		if child is Node3D and (child.name == "CarModel" or child.name.to_lower().contains("porsche") or child.name.to_lower().contains("player_car") or child.name.to_lower().contains("car")):
+			if child.get_child_count() > 0 or child is MeshInstance3D:
+				car_model = child as Node3D
+				return
+
+	var model_path: String = ""
+
+	# 2. Cek pilihan dari GameState jika ada
 	if has_node("/root/GameState"):
 		var custom_path = get_node("/root/GameState").get("selected_car_path")
-		if custom_path != null and str(custom_path).strip_edges() != "":
+		if custom_path != null and str(custom_path).strip_edges() != "" and ResourceLoader.exists(str(custom_path)):
 			model_path = str(custom_path)
 
-	if ResourceLoader.exists(model_path):
+	# 3. Cek path langsung player_car.glb
+	if model_path == "":
+		for candidate in CAR_MODEL_CANDIDATES:
+			if ResourceLoader.exists(candidate):
+				model_path = candidate
+				break
+
+	# 4. Auto-scan folder aset (prioritas player_car)
+	if model_path == "":
+		model_path = _find_car_glb_recursive("res://assets/cars")
+	if model_path == "":
+		model_path = _find_car_glb_recursive("res://assets")
+
+	if model_path != "" and ResourceLoader.exists(model_path):
 		var packed: PackedScene = load(model_path) as PackedScene
 		if packed != null:
 			car_model = packed.instantiate() as Node3D
 			car_model.name = "CarModel"
 			add_child(car_model)
+			print("MSR: Loaded car model -> ", model_path)
 			return
 
-	# Fallback bodi sederhana kalau .glb belum ada
+	# Fallback kotak merah kalau benar-benar tidak ditemukan
+	push_warning("MSR: player_car.glb tidak ditemukan di res://assets/")
 	car_model = Node3D.new()
 	car_model.name = "CarModel"
 	add_child(car_model)
@@ -89,7 +156,7 @@ func _ensure_car_model() -> void:
 	body.mesh = bm
 	body.position = Vector3(0.0, 0.62, 0.0)
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_color = Color(0.08, 0.08, 0.09)
+	mat.albedo_color = Color(0.85, 0.12, 0.12)
 	mat.metallic = 0.75
 	mat.roughness = 0.18
 	body.material_override = mat
@@ -120,7 +187,51 @@ func _ensure_camera() -> void:
 
 
 # ==============================================================================
-# SETUP BAN ANTI-OLENG (AABB CENTER) & DETEKSI DEPAN/BELAKANG PAKAI POSISI Z
+# BINDING LANGSUNG TOMBOL HUD (GAS, REM, DRIFT, NOS, KIRI/KANAN)
+# ==============================================================================
+func _bind_hud_buttons_direct() -> void:
+	var root: Node = get_tree().current_scene
+	if root == null:
+		return
+
+	for node in root.find_children("*", "BaseButton", true, false):
+		var btn: BaseButton = node as BaseButton
+		if btn == null:
+			continue
+		var txt: String = ""
+		if btn is Button:
+			txt = (btn as Button).text.to_upper().strip_edges()
+		var nm: String = btn.name.to_lower()
+
+		if txt == "GAS" or "gas" in nm or "throttle" in nm or "accel" in nm:
+			btn.button_down.connect(func(): touch_throttle = 1.0)
+			btn.button_up.connect(func(): touch_throttle = 0.0)
+		elif txt == "REM" or "rem" in nm or "brake" in nm:
+			btn.button_down.connect(func(): touch_brake = 1.0)
+			btn.button_up.connect(func(): touch_brake = 0.0)
+		elif txt == "DRIFT" or "drift" in nm:
+			btn.button_down.connect(func(): touch_drift = true)
+			btn.button_up.connect(func(): touch_drift = false)
+		elif txt == "NOS" or "nos" in nm or "nitro" in nm or "boost" in nm:
+			btn.button_down.connect(func(): touch_nos = true)
+			btn.button_up.connect(func(): touch_nos = false)
+		elif txt == "◀" or txt == "<" or "left" in nm or "kiri" in nm:
+			btn.button_down.connect(func(): touch_steer_left = 1.0)
+			btn.button_up.connect(func(): touch_steer_left = 0.0)
+		elif txt == "▶" or txt == ">" or "right" in nm or "kanan" in nm:
+			btn.button_down.connect(func(): touch_steer_right = 1.0)
+			btn.button_up.connect(func(): touch_steer_right = 0.0)
+
+
+func set_throttle(v: float) -> void: touch_throttle = v
+func set_brake(v: float) -> void: touch_brake = v
+func set_steer(v: float) -> void: touch_steer = v
+func set_drift(v: bool) -> void: touch_drift = v
+func set_nos(v: bool) -> void: touch_nos = v
+
+
+# ==============================================================================
+# SETUP BAN ANTI-OLENG (AABB CENTER) & DETEKSI DEPAN/BELAKANG PAKAI Z
 # ==============================================================================
 func _setup_wheels_from_model(model_root: Node3D) -> void:
 	front_steer_pivots.clear()
@@ -144,7 +255,7 @@ func _setup_wheels_from_model(model_root: Node3D) -> void:
 	for i in range(wheel_meshes.size()):
 		var mi: MeshInstance3D = wheel_meshes[i]
 		var center_world: Vector3 = centers[i]
-		var is_front: bool = center_world.z < avg_z  # Depan mobil menghadap -Z
+		var is_front: bool = center_world.z < avg_z
 
 		var orig_global: Transform3D = mi.global_transform
 		var orig_parent: Node = mi.get_parent()
@@ -188,9 +299,6 @@ func _find_wheel_meshes(node: Node, out: Array[MeshInstance3D]) -> void:
 		_find_wheel_meshes(child, out)
 
 
-# ==============================================================================
-# UPGRADE VISUAL MOBIL (CLEARCOAT + HEADLIGHT + TAILLIGHT GLOW)
-# ==============================================================================
 func _upgrade_car_visuals() -> void:
 	if car_model == null:
 		return
@@ -250,13 +358,14 @@ func _physics_process(delta: float) -> void:
 	var throttle: float = 0.0
 	var brake: float = 0.0
 	var steer_in: float = 0.0
-	var drift: bool = touch_drift
-	var nos: bool = touch_nos
+	var drift: bool = touch_drift or is_drifting
+	var nos: bool = touch_nos or is_nos
 
 	if vehicle_active:
-		throttle = maxf(touch_throttle, 1.0 if Input.is_action_pressed("ui_up") else 0.0)
-		brake = maxf(touch_brake, 1.0 if Input.is_action_pressed("ui_down") else 0.0)
-		steer_in = clampf(touch_steer + Input.get_axis("ui_right", "ui_left"), -1.0, 1.0)
+		throttle = maxf(maxf(touch_throttle, throttle_input), 1.0 if Input.is_action_pressed("ui_up") else 0.0)
+		brake = maxf(maxf(touch_brake, brake_input), 1.0 if Input.is_action_pressed("ui_down") else 0.0)
+		var btn_steer: float = touch_steer_left - touch_steer_right
+		steer_in = clampf(touch_steer + steer_input + btn_steer + Input.get_axis("ui_right", "ui_left"), -1.0, 1.0)
 		if Input.is_key_pressed(KEY_SPACE):
 			drift = true
 		if Input.is_key_pressed(KEY_SHIFT):
@@ -277,7 +386,6 @@ func _physics_process(delta: float) -> void:
 
 	_current_speed = clampf(_current_speed, -reverse_speed, target_max)
 
-	# Belok halus berdasarkan kecepatan
 	var speed_factor: float = clampf(absf(_current_speed) / 8.0, 0.0, 1.0)
 	var dir_sign: float = 1.0 if _current_speed >= -0.05 else -1.0
 	var drift_mul: float = 1.38 if drift else 1.0
@@ -294,7 +402,6 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 
-	# Update rotasi & belok seluruh ban
 	var target_steer_rad: float = deg_to_rad(max_steer_deg) * steer_in
 	_update_wheel_visuals(delta, _current_speed, target_steer_rad)
 
@@ -313,13 +420,17 @@ func _update_wheel_visuals(delta: float, forward_speed: float, target_steer_rad:
 		spin.rotation = Vector3(-_wheel_spin_angle, 0.0, 0.0)
 
 
-# Dipanggil oleh main.gd saat pemain keluar/masuk mobil
 func stop_for_exit() -> void:
 	_current_speed = 0.0
 	velocity = Vector3.ZERO
 	touch_throttle = 0.0
 	touch_brake = 0.0
 	touch_steer = 0.0
+	touch_steer_left = 0.0
+	touch_steer_right = 0.0
+	throttle_input = 0.0
+	brake_input = 0.0
+	steer_input = 0.0
 	touch_drift = false
 	touch_nos = false
 
