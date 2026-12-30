@@ -19,7 +19,6 @@ const PALM_PATH: String = "res://assets/env/palm_trees.glb"
 const NPC_SCRIPT_PATH: String = "res://scripts/npc_actor.gd"
 const QUEST_MANAGER_SCRIPT_PATH: String = "res://scripts/quest_manager.gd"
 
-# Dimensi Suramadu panjang: Surabaya (+200) -> Jembatan -> Madura (-3400)
 const TRACK_START_Z: float = 200.0
 const TRACK_LENGTH: float = 3600.0
 const TRACK_WIDTH: float = 20.0
@@ -39,6 +38,16 @@ var lamp_bulb_mat: StandardMaterial3D
 var beacon_red_mat: StandardMaterial3D
 var pylon_glow_mat: StandardMaterial3D
 var land_mat: StandardMaterial3D
+
+# Material vegetasi & rumah khas Indonesia
+var trunk_mat: StandardMaterial3D
+var palm_leaf_mat: StandardMaterial3D
+var banana_stem_mat: StandardMaterial3D
+var banana_leaf_mat: StandardMaterial3D
+var bush_mat: StandardMaterial3D
+var roof_tile_mat: StandardMaterial3D
+var wood_mat: StandardMaterial3D
+var glass_lit_mat: StandardMaterial3D
 
 var house_1_scene: PackedScene
 var house_2_scene: PackedScene
@@ -145,7 +154,7 @@ func _setup_materials() -> void:
 	concrete_mat.uv1_scale = Vector3(0.28, 0.28, 0.28)
 
 	land_mat = concrete_mat.duplicate() as StandardMaterial3D
-	land_mat.albedo_color = Color(0.15, 0.21, 0.13)
+	land_mat.albedo_color = Color(0.12, 0.22, 0.10)
 	land_mat.uv1_scale = Vector3(0.12, 0.12, 0.12)
 
 	pylon_mat = concrete_mat.duplicate() as StandardMaterial3D
@@ -196,6 +205,41 @@ func _setup_materials() -> void:
 	pylon_glow_mat.emission_enabled = true
 	pylon_glow_mat.emission = Color(0.70, 0.84, 1.0)
 	pylon_glow_mat.emission_energy_multiplier = 2.4
+
+	# Material pohon & rumah kampung/modern Indonesia
+	trunk_mat = StandardMaterial3D.new()
+	trunk_mat.albedo_color = Color(0.34, 0.24, 0.15)
+	trunk_mat.roughness = 0.92
+
+	palm_leaf_mat = StandardMaterial3D.new()
+	palm_leaf_mat.albedo_color = Color(0.13, 0.34, 0.12)
+	palm_leaf_mat.roughness = 0.78
+
+	banana_stem_mat = StandardMaterial3D.new()
+	banana_stem_mat.albedo_color = Color(0.28, 0.38, 0.18)
+	banana_stem_mat.roughness = 0.82
+
+	banana_leaf_mat = StandardMaterial3D.new()
+	banana_leaf_mat.albedo_color = Color(0.18, 0.44, 0.14)
+	banana_leaf_mat.roughness = 0.65
+
+	bush_mat = StandardMaterial3D.new()
+	bush_mat.albedo_color = Color(0.11, 0.29, 0.10)
+	bush_mat.roughness = 0.90
+
+	roof_tile_mat = StandardMaterial3D.new()
+	roof_tile_mat.albedo_color = Color(0.56, 0.22, 0.13) # Genteng tanah liat merah
+	roof_tile_mat.roughness = 0.85
+
+	wood_mat = StandardMaterial3D.new()
+	wood_mat.albedo_color = Color(0.32, 0.19, 0.10)
+	wood_mat.roughness = 0.78
+
+	glass_lit_mat = StandardMaterial3D.new()
+	glass_lit_mat.albedo_color = Color(1.0, 0.88, 0.62)
+	glass_lit_mat.emission_enabled = true
+	glass_lit_mat.emission = Color(1.0, 0.82, 0.48)
+	glass_lit_mat.emission_energy_multiplier = 1.4
 
 func _preload_models() -> void:
 	if ResourceLoader.exists(HOUSE_1_PATH):
@@ -463,7 +507,6 @@ func _build_suramadu_bridge() -> void:
 
 	_spawn_island_approach(TRACK_START_Z + 700.0, 1400.0, "SURABAYA", false)
 	_spawn_island_approach(z_end - 800.0, 1600.0, "PULAU MADURA", true)
-
 	_spawn_overhead_sign(-24.0, TRACK_WIDTH, "JEMBATAN SURAMADU", Color(0.06, 0.36, 0.22))
 	_spawn_finish_line(FINISH_Z, TRACK_WIDTH)
 
@@ -517,6 +560,213 @@ func _spawn_scaled_model(scene: PackedScene, pos: Vector3, rot_y_deg: float, tar
 	else:
 		inst.position = pos
 
+# Rumah prosedural khas kampung/perumahan Indonesia (atap genteng + teras + jendela nyala)
+func _spawn_custom_indo_house(pos: Vector3, rot_y_deg: float, wall_color: Color) -> void:
+	var root: Node3D = Node3D.new()
+	root.position = pos
+	root.rotation_degrees = Vector3(0.0, rot_y_deg, 0.0)
+	add_child(root)
+
+	var wall_mat: StandardMaterial3D = StandardMaterial3D.new()
+	wall_mat.albedo_color = wall_color
+	wall_mat.roughness = 0.88
+
+	# Lantai / teras dasar
+	var base: MeshInstance3D = MeshInstance3D.new()
+	var base_b: BoxMesh = BoxMesh.new()
+	base_b.size = Vector3(9.6, 0.35, 10.6)
+	base.mesh = base_b
+	base.material_override = concrete_mat
+	base.position = Vector3(0.0, 0.175, 0.5)
+	root.add_child(base)
+
+	# Dinding utama rumah
+	var body: MeshInstance3D = MeshInstance3D.new()
+	var body_b: BoxMesh = BoxMesh.new()
+	body_b.size = Vector3(8.8, 3.8, 7.6)
+	body.mesh = body_b
+	body.material_override = wall_mat
+	body.position = Vector3(0.0, 2.25, -0.5)
+	root.add_child(body)
+
+	# Atap limasan genteng merah
+	var roof: MeshInstance3D = MeshInstance3D.new()
+	var roof_p: PrismMesh = PrismMesh.new()
+	roof_p.size = Vector3(10.6, 2.6, 9.6)
+	roof.mesh = roof_p
+	roof.material_override = roof_tile_mat
+	roof.position = Vector3(0.0, 5.45, -0.5)
+	root.add_child(roof)
+
+	# Kanopi teras depan + 2 tiang
+	var porch: MeshInstance3D = MeshInstance3D.new()
+	var porch_b: BoxMesh = BoxMesh.new()
+	porch_b.size = Vector3(8.8, 0.22, 2.4)
+	porch.mesh = porch_b
+	porch.material_override = roof_tile_mat
+	porch.position = Vector3(0.0, 3.25, 4.4)
+	porch.rotation_degrees = Vector3(10.0, 0.0, 0.0)
+	root.add_child(porch)
+
+	for side in [-1.0, 1.0]:
+		var pil: MeshInstance3D = MeshInstance3D.new()
+		var pil_b: BoxMesh = BoxMesh.new()
+		pil_b.size = Vector3(0.28, 3.0, 0.28)
+		pil.mesh = pil_b
+		pil.material_override = concrete_mat
+		pil.position = Vector3(side * 3.8, 1.75, 5.2)
+		root.add_child(pil)
+
+	# Pintu kayu tengah & 2 jendela berlampu hangat
+	var door: MeshInstance3D = MeshInstance3D.new()
+	var door_b: BoxMesh = BoxMesh.new()
+	door_b.size = Vector3(1.15, 2.35, 0.12)
+	door.mesh = door_b
+	door.material_override = wood_mat
+	door.position = Vector3(0.0, 1.5, 3.35)
+	root.add_child(door)
+
+	for side in [-1.0, 1.0]:
+		var win: MeshInstance3D = MeshInstance3D.new()
+		var win_b: BoxMesh = BoxMesh.new()
+		win_b.size = Vector3(1.4, 1.3, 0.10)
+		win.mesh = win_b
+		win.material_override = glass_lit_mat
+		win.position = Vector3(side * 2.55, 2.05, 3.34)
+		root.add_child(win)
+
+	# Pagar rendah halaman depan
+	var fence_mat: StandardMaterial3D = wall_mat
+	var fence: MeshInstance3D = MeshInstance3D.new()
+	var fence_b: BoxMesh = BoxMesh.new()
+	fence_b.size = Vector3(9.6, 0.95, 0.25)
+	fence.mesh = fence_b
+	fence.material_override = fence_mat
+	fence.position = Vector3(0.0, 0.48, 5.75)
+	root.add_child(fence)
+
+# Pohon kelapa prosedural (ringan & rindang)
+func _spawn_procedural_coconut(pos: Vector3, scale_f: float) -> void:
+	var root: Node3D = Node3D.new()
+	root.position = pos
+	root.scale = Vector3.ONE * scale_f
+	add_child(root)
+
+	var trunk: MeshInstance3D = MeshInstance3D.new()
+	var cyl: CylinderMesh = CylinderMesh.new()
+	cyl.top_radius = 0.14
+	cyl.bottom_radius = 0.28
+	cyl.height = 7.2
+	cyl.radial_segments = 7
+	trunk.mesh = cyl
+	trunk.material_override = trunk_mat
+	trunk.position = Vector3(0.0, 3.6, 0.0)
+	trunk.rotation_degrees = Vector3(randf_range(-5.0, 5.0), 0.0, randf_range(-5.0, 5.0))
+	root.add_child(trunk)
+
+	var top: Vector3 = Vector3(0.0, 7.1, 0.0)
+	for i in range(6):
+		var ang: float = float(i) * (TAU / 6.0)
+		var leaf: MeshInstance3D = MeshInstance3D.new()
+		var lm: BoxMesh = BoxMesh.new()
+		lm.size = Vector3(0.55, 0.08, 3.6)
+		leaf.mesh = lm
+		leaf.material_override = palm_leaf_mat
+		leaf.position = top + Vector3(sin(ang) * 1.55, -0.35, cos(ang) * 1.55)
+		leaf.rotation = Vector3(-0.38, ang, 0.0)
+		root.add_child(leaf)
+
+# Pohon pisang prosedural
+func _spawn_banana_tree(pos: Vector3, scale_f: float) -> void:
+	var root: Node3D = Node3D.new()
+	root.position = pos
+	root.scale = Vector3.ONE * scale_f
+	add_child(root)
+
+	var stem: MeshInstance3D = MeshInstance3D.new()
+	var cyl: CylinderMesh = CylinderMesh.new()
+	cyl.top_radius = 0.12
+	cyl.bottom_radius = 0.20
+	cyl.height = 3.2
+	cyl.radial_segments = 7
+	stem.mesh = cyl
+	stem.material_override = banana_stem_mat
+	stem.position = Vector3(0.0, 1.6, 0.0)
+	root.add_child(stem)
+
+	for i in range(5):
+		var ang: float = float(i) * (TAU / 5.0) + 0.3
+		var leaf: MeshInstance3D = MeshInstance3D.new()
+		var lm: BoxMesh = BoxMesh.new()
+		lm.size = Vector3(0.62, 0.05, 2.35)
+		leaf.mesh = lm
+		leaf.material_override = banana_leaf_mat
+		leaf.position = Vector3(sin(ang) * 1.05, 3.05, cos(ang) * 1.05)
+		leaf.rotation = Vector3(-0.32, ang, 0.0)
+		root.add_child(leaf)
+
+func _is_on_sandbox_road(x: float, z: float) -> bool:
+	# Cek jarak ke jalan Utara-Selatan (X = -280, 0, +280)
+	for xr in [-280.0, 0.0, 280.0]:
+		if absf(x - xr) < 13.0 and z >= -770.0 and z <= 130.0:
+			return true
+	# Cek jarak ke jalan Timur-Barat (Z = 100, -180, -460, -740)
+	for zr in [100.0, -180.0, -460.0, -740.0]:
+		if absf(z - zr) < 13.0 and x >= -300.0 and x <= 300.0:
+			return true
+	# Cek area Drift Plaza
+	if x > 78.0 and x < 202.0 and z > -382.0 and z < -258.0:
+		return true
+	return false
+
+func _populate_dense_foliage() -> void:
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 2026
+
+	var bush_xfs: Array[Transform3D] = []
+	var placed_trees: int = 0
+
+	# Isi rapat setiap area kosong di seluruh grid kota & pinggirannya
+	var z: float = 160.0
+	while z >= -820.0:
+		var x: float = -360.0
+		while x <= 360.0:
+			var jx: float = x + rng.randf_range(-8.0, 8.0)
+			var jz: float = z + rng.randf_range(-8.0, 8.0)
+			if not _is_on_sandbox_road(jx, jz):
+				var roll: float = rng.randf()
+				# Semak-semak / tumbuhan bawah via MultiMesh (hemat FPS!)
+				if roll < 0.72:
+					var bs: float = rng.randf_range(0.75, 1.85)
+					var basis_b: Basis = Basis.IDENTITY.scaled(Vector3(bs * 1.25, bs * 0.65, bs * 1.25))
+					bush_xfs.append(Transform3D(basis_b, Vector3(jx, bs * 0.25, jz)))
+				# Tambah pohon kelapa & pisang di ruang kosong
+				if placed_trees < 140 and roll > 0.66:
+					if roll > 0.84:
+						_spawn_procedural_coconut(Vector3(jx, 0.0, jz), rng.randf_range(0.85, 1.22))
+					else:
+						_spawn_banana_tree(Vector3(jx, 0.0, jz), rng.randf_range(0.85, 1.28))
+					placed_trees += 1
+			x += 22.0
+		z -= 22.0
+
+	if not bush_xfs.is_empty():
+		var mm: MultiMesh = MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		var sph: SphereMesh = SphereMesh.new()
+		sph.radius = 1.15
+		sph.height = 1.65
+		sph.radial_segments = 8
+		sph.rings = 5
+		mm.mesh = sph
+		mm.instance_count = bush_xfs.size()
+		for i in range(bush_xfs.size()):
+			mm.set_instance_transform(i, bush_xfs[i])
+		var mmi: MultiMeshInstance3D = MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = bush_mat
+		add_child(mmi)
+
 func _spawn_sandbox_npcs() -> void:
 	if not ResourceLoader.exists(NPC_SCRIPT_PATH):
 		return
@@ -524,62 +774,97 @@ func _spawn_sandbox_npcs() -> void:
 	if npc_script == null:
 		return
 
-	# NPC Main Quest: Balapan
+	# NPC Main Quest: Balapan (peci hitam & kemeja batik keemasan)
 	var npc_main: Node3D = npc_script.new() as Node3D
-	npc_main.position = Vector3(-12.0, 0.0, -25.0)
+	npc_main.position = Vector3(-11.0, 0.0, -25.0)
 	npc_main.set("npc_name", "Bang Raka")
 	npc_main.set("quest_id", "mq_balap_suramadu")
 	npc_main.set("quest_type", "main")
+	npc_main.set("npc_style", "peci_batik")
 	npc_main.set("quest_title", "Raja Jalanan Madura")
 	npc_main.set("quest_desc", "Kebut mobilmu sampai ujung simpang utara!")
 	npc_main.set("dialogue_text", "Berani buktiin mobilmu? Kebut sampai ujung simpang utara! Hadiah Rp150.000!")
 	npc_main.set("reward_rp", 150000)
 	npc_main.set("target_pos", Vector3(0.0, 0.0, -720.0))
-	npc_main.set("shirt_color", Color(0.92, 0.65, 0.12))
+	npc_main.set("shirt_color", Color(0.84, 0.56, 0.14))
 	add_child(npc_main)
 
-	# NPC Side Quest: Antar barang
+	# NPC Side Quest: Antar barang (kaos santai khas bengkel)
 	var npc_side: Node3D = npc_script.new() as Node3D
-	npc_side.position = Vector3(12.0, 0.0, -60.0)
+	npc_side.position = Vector3(11.0, 0.0, -60.0)
 	npc_side.set("npc_name", "Cak Asep")
 	npc_side.set("quest_id", "sq_antar_paket")
 	npc_side.set("quest_type", "side")
+	npc_side.set("npc_style", "casual_indo")
 	npc_side.set("quest_title", "Antar sparepart ke Drift Plaza")
 	npc_side.set("quest_desc", "Antar paket ban & busi ke Drift Plaza.")
 	npc_side.set("dialogue_text", "Tolong antar paket ban & busi ini ke Drift Plaza ya, upahnya Rp45.000.")
 	npc_side.set("reward_rp", 45000)
 	npc_side.set("target_pos", Vector3(140.0, 0.0, -320.0))
-	npc_side.set("shirt_color", Color(0.18, 0.58, 0.88))
+	npc_side.set("shirt_color", Color(0.18, 0.56, 0.84))
 	add_child(npc_side)
 
 func _build_madura_sandbox() -> void:
-	# Daratan Madura luas 2.4km x 2.4km
+	# Daratan Madura hijau luas 2.4km x 2.4km
 	_make_box(Vector3(2400.0, 1.0, 2400.0), Vector3(0.0, -0.52, -250.0), land_mat, true)
 
 	var w: float = 16.0
 	var z_roads: Array[float] = [100.0, -180.0, -460.0, -740.0]
 	var x_roads: Array[float] = [-280.0, 0.0, 280.0]
 
-	# Jalan Utara-Selatan
 	for xr in x_roads:
 		_make_box(Vector3(w, 0.12, 860.0), Vector3(xr, -0.04, -320.0), asphalt_mat, true)
-	# Jalan Timur-Barat (simpang & belokan)
 	for zr in z_roads:
 		_make_box(Vector3(580.0, 0.12, w), Vector3(0.0, -0.035, zr), asphalt_mat, true)
 
-	# Area Drift Plaza luas di simpang tengah
+	# Area Drift Plaza
 	_make_box(Vector3(110.0, 0.10, 110.0), Vector3(140.0, -0.045, -320.0), asphalt_mat, true)
 
-	# Tata rumah & pohon kelapa di blok-blok kota (tidak menimpa jalan)
+	# Campuran rumah .glb + rumah prosedural Indonesia di sepanjang koridor utama & simpang
+	var indo_colors: Array[Color] = [
+		Color(0.88, 0.83, 0.72), # Krem hangat
+		Color(0.72, 0.82, 0.74), # Hijau sage
+		Color(0.76, 0.84, 0.90), # Biru muda
+		Color(0.90, 0.76, 0.68)  # Terakota lembut
+	]
+
 	var idx: int = 0
-	for zr in [-40.0, -320.0, -600.0]:
-		for xr in [-140.0, -40.0, 40.0, 240.0]:
-			var h_sc: PackedScene = house_1_scene if (idx % 2 == 0) else house_2_scene
-			if h_sc != null:
-				_spawn_scaled_model(h_sc, Vector3(xr, 0.0, zr), float((idx % 4) * 90), 6.5)
-			if palm_scene != null:
-				_spawn_scaled_model(palm_scene, Vector3(xr + 12.0, 0.0, zr + 10.0), float((idx * 47) % 360), 8.5)
-			idx += 1
+	var z_row: float = 65.0
+	while z_row >= -705.0:
+		if absf(z_row - (-180.0)) > 24.0 and absf(z_row - (-460.0)) > 24.0:
+			for side in [-1.0, 1.0]:
+				var hx: float = side * 24.0
+				var rot_y: float = 90.0 if side < 0.0 else -90.0
+				var pick: int = idx % 3
+				if pick == 0:
+					_spawn_custom_indo_house(Vector3(hx, 0.0, z_row), rot_y, indo_colors[idx % indo_colors.size()])
+				elif pick == 1 and house_1_scene != null:
+					_spawn_scaled_model(house_1_scene, Vector3(hx, 0.0, z_row), rot_y, 6.4)
+				elif house_2_scene != null:
+					_spawn_scaled_model(house_2_scene, Vector3(hx, 0.0, z_row), rot_y, 6.4)
+				else:
+					_spawn_custom_indo_house(Vector3(hx, 0.0, z_row), rot_y, indo_colors[idx % indo_colors.size()])
+
+				# Selipkan pohon kelapa & pisang di sela-sela rumah
+				if palm_scene != null and idx % 2 == 0:
+					_spawn_scaled_model(palm_scene, Vector3(side * 14.5, 0.0, z_row - 10.0), float((idx * 53) % 360), 8.6)
+				else:
+					_spawn_banana_tree(Vector3(side * 14.5, 0.0, z_row - 10.0), 1.05)
+				idx += 1
+		z_row -= 36.0
+
+	# Blok perumahan tambahan di jalan samping kiri & kanan
+	for xr in [-252.0, -308.0, 252.0, 308.0]:
+		var zb: float = 40.0
+		while zb >= -680.0:
+			if absf(zb - (-180.0)) > 28.0 and absf(zb - (-460.0)) > 28.0:
+				var rot_s: float = -90.0 if xr < -270.0 or xr > 290.0 else 90.0
+				_spawn_custom_indo_house(Vector3(xr, 0.0, zb), rot_s, indo_colors[idx % indo_colors.size()])
+				idx += 1
+			zb -= 72.0
+
+	# Isi semua ruang kosong dengan semak-semak, pohon kelapa, dan pohon pisang
+	_populate_dense_foliage()
 
 	# Lampu jalan di sepanjang jalan utama tengah
 	var zl: float = 80.0
@@ -590,5 +875,4 @@ func _build_madura_sandbox() -> void:
 		zl -= 65.0
 		li += 1
 
-	# Munculkan NPC Main Quest & Side Quest
 	_spawn_sandbox_npcs()
