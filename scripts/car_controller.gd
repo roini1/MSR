@@ -1,6 +1,7 @@
 extends CharacterBody3D
 ## Madura Street Racing - stable arcade controller for Porsche 911.
-## Fix: Touch drag kamera tidak menelan tombol KELUAR & MENU + ReflectionProbe real-time.
+## Fix: ReflectionProbe real-time, touch drag kamera aman dari tombol MENU/KELUAR,
+## dan auto-grounding AABB agar mobil tidak tenggelam ke aspal.
 
 @export_group("Vehicle")
 @export var car_model_path: String = "res://assets/cars/player_car.glb"
@@ -96,8 +97,11 @@ func _resolve_car_model_path() -> String:
 func _ready() -> void:
 	add_to_group("player_vehicle")
 	floor_snap_length = floor_snap
-	safe_margin = 0.04
+	safe_margin = 0.06
 	motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
+	# Angkat sedikit saat spawn supaya tidak terjepit ke dalam aspal
+	if global_position.y < 0.25:
+		global_position.y = 0.25
 	_setup_camera()
 	_setup_collision()
 	_setup_wheel_rig()
@@ -195,7 +199,47 @@ func _run_auto_rig() -> void:
 	else:
 		push_warning("[CAR] MSRCarRig gagal: " + str(rig_result.get("log", [])))
 
+	_ground_car_model_and_collision()
 	wheels_ready = true
+
+
+func _collect_model_aabb(node: Node, parent_xf: Transform3D, result: Array) -> void:
+	var xf := parent_xf
+	if node is Node3D:
+		xf = parent_xf * (node as Node3D).transform
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi.mesh != null:
+			var box: AABB = mi.mesh.get_aabb() * xf
+			if not bool(result[1]):
+				result[0] = box
+				result[1] = true
+			else:
+				result[0] = (result[0] as AABB).merge(box)
+	for child in node.get_children():
+		_collect_model_aabb(child, xf, result)
+
+
+func _ground_car_model_and_collision() -> void:
+	if car_model == null:
+		return
+
+	var res: Array = [AABB(), false]
+	_collect_model_aabb(car_model, Transform3D.IDENTITY, res)
+	if not bool(res[1]):
+		return
+
+	var bounds: AABB = res[0]
+	# Geser model naik/turun agar telapak ban paling bawah tepat di y = 0.0
+	car_model.position.y -= bounds.position.y
+
+	# Sesuaikan tinggi & posisi CollisionShape3D dengan bodi mobil
+	var col := get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if col != null and col.shape is BoxShape3D:
+		var box_shape := col.shape as BoxShape3D
+		var car_h := clampf(bounds.size.y, 1.0, 2.2)
+		box_shape.size = Vector3(1.9, car_h, 4.3)
+		col.position = Vector3(0.0, car_h * 0.5, 0.0)
 
 
 func _setup_effects() -> void:
