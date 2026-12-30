@@ -100,16 +100,16 @@ func _setup_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 1.05
-	env.ambient_light_color = Color(0.45, 0.56, 0.78)
+	env.ambient_light_energy = 0.48
+	env.ambient_light_color = Color(0.28, 0.38, 0.62)
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.15
+	env.tonemap_exposure = 1.22
 	env.glow_enabled = true
-	env.glow_intensity = 0.55
-	env.glow_bloom = 0.16
+	env.glow_intensity = 0.85
+	env.glow_bloom = 0.24
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.03, 0.06, 0.13)
-	env.fog_density = 0.0004
+	env.fog_light_color = Color(0.02, 0.05, 0.12)
+	env.fog_density = 0.00055
 	world_env.environment = env
 	add_child(world_env)
 
@@ -237,7 +237,7 @@ func _setup_materials() -> void:
 	lamp_bulb_mat.albedo_color = Color(1.0, 0.90, 0.68)
 	lamp_bulb_mat.emission_enabled = true
 	lamp_bulb_mat.emission = Color(1.0, 0.84, 0.54)
-	lamp_bulb_mat.emission_energy_multiplier = 3.2
+	lamp_bulb_mat.emission_energy_multiplier = 3.6
 
 	beacon_red_mat = StandardMaterial3D.new()
 	beacon_red_mat.albedo_color = Color(1.0, 0.15, 0.12)
@@ -249,7 +249,7 @@ func _setup_materials() -> void:
 	pylon_glow_mat.albedo_color = Color(0.82, 0.90, 1.0)
 	pylon_glow_mat.emission_enabled = true
 	pylon_glow_mat.emission = Color(0.70, 0.84, 1.0)
-	pylon_glow_mat.emission_energy_multiplier = 2.4
+	pylon_glow_mat.emission_energy_multiplier = 2.6
 
 	trunk_mat = StandardMaterial3D.new()
 	trunk_mat.albedo_color = Color(0.34, 0.24, 0.15)
@@ -283,7 +283,7 @@ func _setup_materials() -> void:
 	glass_lit_mat.albedo_color = Color(1.0, 0.88, 0.62)
 	glass_lit_mat.emission_enabled = true
 	glass_lit_mat.emission = Color(1.0, 0.82, 0.48)
-	glass_lit_mat.emission_energy_multiplier = 1.4
+	glass_lit_mat.emission_energy_multiplier = 1.6
 
 func _preload_models() -> void:
 	if ResourceLoader.exists(HOUSE_1_PATH):
@@ -406,8 +406,8 @@ func _spawn_street_lamp(pos: Vector3, facing_dir: float, add_light: bool) -> voi
 		var light: OmniLight3D = OmniLight3D.new()
 		light.position = pos + Vector3(facing_dir * 1.95, 7.1, 0.0)
 		light.light_color = Color(1.0, 0.86, 0.60)
-		light.light_energy = 2.8
-		light.omni_range = 36.0
+		light.light_energy = 4.2
+		light.omni_range = 42.0
 		light.shadow_enabled = false
 		add_child(light)
 
