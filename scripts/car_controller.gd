@@ -1,18 +1,19 @@
 extends CharacterBody3D
 ## Madura Street Racing - Vehicle Controller (Godot 4.3)
-## Prioritizes player_car.glb, Anti-wobble wheel pivots, Direct HUD button binding.
+## player_car.glb auto-load, 180° fix, touch-drag orbit camera, anti-wobble wheels.
 
 const CAR_MODEL_CANDIDATES: Array[String] = [
 	"res://assets/cars/player_car.glb",
 	"res://assets/models/player_car.glb",
 	"res://assets/player_car.glb",
 	"res://player_car.glb",
-	"res://assets/cars/player_car.gltf",
+	"res://assets/cars/car_2.glb",
 	"res://assets/models/player_car.gltf",
 	"res://assets/player_car.gltf",
 ]
 
-@export var max_speed: float = 72.0         # ~280 km/h
+@export var model_yaw_offset_deg: float = 180.0  # Ubah ke 0 kalau nanti malah kebalik lagi
+@export var max_speed: float = 72.0
 @export var reverse_speed: float = 18.0
 @export var accel_rate: float = 28.0
 @export var brake_rate: float = 42.0
@@ -22,6 +23,11 @@ const CAR_MODEL_CANDIDATES: Array[String] = [
 @export var turn_rate: float = 2.15
 @export var gravity: float = 26.0
 @export var wheel_radius: float = 0.34
+
+# Pengaturan kamera orbit geser layar
+@export var cam_sensitivity: float = 0.25
+@export var cam_min_pitch_deg: float = -35.0
+@export var cam_max_pitch_deg: float = -4.0
 
 var vehicle_active: bool = true
 var car_model: Node3D = null
@@ -36,21 +42,18 @@ var _current_speed: float = 0.0
 var _steer_angle: float = 0.0
 var _wheel_spin_angle: float = 0.0
 
-# Input dari HUD (dipakai oleh direct binding & alias)
-var touch_throttle: float = 0.0
-var touch_brake: float = 0.0
-var touch_steer_left: float = 0.0
-var touch_steer_right: float = 0.0
-var touch_steer: float = 0.0
-var touch_drift: bool = false
-var touch_nos: bool = false
+# Status kamera orbit
+var _cam_yaw: float = 0.0
+var _cam_pitch: float = -10.0
+var _cam_touch_id: int = -1
 
-# Alias kompatibilitas dengan hud.gd versi lama
+# Input & status kompatibel penuh dengan hud.gd
 var throttle_input: float = 0.0
 var brake_input: float = 0.0
 var steer_input: float = 0.0
-var is_drifting: bool = false
-var is_nos: bool = false
+var drift_input: bool = false
+var nitro_input: bool = false
+var nitro: float = 100.0
 
 
 func _ready() -> void:
@@ -61,7 +64,6 @@ func _ready() -> void:
 	if car_model != null:
 		_setup_wheels_from_model(car_model)
 		_upgrade_car_visuals()
-	call_deferred("_bind_hud_buttons_direct")
 
 
 func _ensure_collision() -> void:
@@ -108,29 +110,25 @@ func _find_car_glb_recursive(folder: String) -> String:
 
 
 func _ensure_car_model() -> void:
-	# 1. Pakai model kalau sudah ada di dalam scene
 	for child in get_children():
 		if child is Node3D and (child.name == "CarModel" or child.name.to_lower().contains("porsche") or child.name.to_lower().contains("player_car") or child.name.to_lower().contains("car")):
 			if child.get_child_count() > 0 or child is MeshInstance3D:
 				car_model = child as Node3D
+				car_model.rotation_degrees.y = model_yaw_offset_deg
 				return
 
 	var model_path: String = ""
-
-	# 2. Cek pilihan dari GameState jika ada
 	if has_node("/root/GameState"):
 		var custom_path = get_node("/root/GameState").get("selected_car_path")
 		if custom_path != null and str(custom_path).strip_edges() != "" and ResourceLoader.exists(str(custom_path)):
 			model_path = str(custom_path)
 
-	# 3. Cek path langsung player_car.glb
 	if model_path == "":
 		for candidate in CAR_MODEL_CANDIDATES:
 			if ResourceLoader.exists(candidate):
 				model_path = candidate
 				break
 
-	# 4. Auto-scan folder aset (prioritas player_car)
 	if model_path == "":
 		model_path = _find_car_glb_recursive("res://assets/cars")
 	if model_path == "":
@@ -141,11 +139,11 @@ func _ensure_car_model() -> void:
 		if packed != null:
 			car_model = packed.instantiate() as Node3D
 			car_model.name = "CarModel"
+			car_model.rotation_degrees.y = model_yaw_offset_deg
 			add_child(car_model)
 			print("MSR: Loaded car model -> ", model_path)
 			return
 
-	# Fallback kotak merah kalau benar-benar tidak ditemukan
 	push_warning("MSR: player_car.glb tidak ditemukan di res://assets/")
 	car_model = Node3D.new()
 	car_model.name = "CarModel"
@@ -157,8 +155,6 @@ func _ensure_car_model() -> void:
 	body.position = Vector3(0.0, 0.62, 0.0)
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.albedo_color = Color(0.85, 0.12, 0.12)
-	mat.metallic = 0.75
-	mat.roughness = 0.18
 	body.material_override = mat
 	car_model.add_child(body)
 
@@ -172,66 +168,51 @@ func _ensure_camera() -> void:
 	if follow_cam_pivot == null:
 		follow_cam_pivot = Node3D.new()
 		follow_cam_pivot.name = "FollowCamPivot"
-		follow_cam_pivot.position = Vector3(0.0, 1.85, 0.0)
+		follow_cam_pivot.position = Vector3(0.0, 1.55, 0.0)
 		add_child(follow_cam_pivot)
 
 	if follow_cam == null:
 		follow_cam = Camera3D.new()
 		follow_cam.name = "FollowCamera"
-		follow_cam.position = Vector3(0.0, 1.45, 5.8)
-		follow_cam.rotation_degrees = Vector3(-8.0, 0.0, 0.0)
+		follow_cam.position = Vector3(0.0, 0.85, 5.8)
+		follow_cam.rotation_degrees = Vector3(-4.0, 0.0, 0.0)
 		follow_cam.fov = 66.0
 		follow_cam.far = 5500.0
 		follow_cam_pivot.add_child(follow_cam)
+
+	follow_cam_pivot.rotation_degrees = Vector3(_cam_pitch, _cam_yaw, 0.0)
 	follow_cam.make_current()
 
 
 # ==============================================================================
-# BINDING LANGSUNG TOMBOL HUD (GAS, REM, DRIFT, NOS, KIRI/KANAN)
+# KAMERA ORBIT GESER JARI (AREA KOSONG LAYAR)
 # ==============================================================================
-func _bind_hud_buttons_direct() -> void:
-	var root: Node = get_tree().current_scene
-	if root == null:
+func _unhandled_input(event: InputEvent) -> void:
+	if not vehicle_active or follow_cam_pivot == null:
 		return
 
-	for node in root.find_children("*", "BaseButton", true, false):
-		var btn: BaseButton = node as BaseButton
-		if btn == null:
-			continue
-		var txt: String = ""
-		if btn is Button:
-			txt = (btn as Button).text.to_upper().strip_edges()
-		var nm: String = btn.name.to_lower()
+	if event is InputEventScreenTouch:
+		var touch: InputEventScreenTouch = event as InputEventScreenTouch
+		if touch.pressed:
+			# Abaikan area bawah (tombol gas/setir) dan pojok atas (MENU/KELUAR)
+			var vp_size: Vector2 = get_viewport().get_visible_rect().size
+			var in_bottom_controls: bool = touch.position.y > vp_size.y * 0.62
+			var in_top_buttons: bool = touch.position.y < vp_size.y * 0.22 and (touch.position.x < vp_size.x * 0.25 or touch.position.x > vp_size.x * 0.78)
+			if not in_bottom_controls and not in_top_buttons and _cam_touch_id == -1:
+				_cam_touch_id = touch.index
+		elif touch.index == _cam_touch_id:
+			_cam_touch_id = -1
 
-		if txt == "GAS" or "gas" in nm or "throttle" in nm or "accel" in nm:
-			btn.button_down.connect(func(): touch_throttle = 1.0)
-			btn.button_up.connect(func(): touch_throttle = 0.0)
-		elif txt == "REM" or "rem" in nm or "brake" in nm:
-			btn.button_down.connect(func(): touch_brake = 1.0)
-			btn.button_up.connect(func(): touch_brake = 0.0)
-		elif txt == "DRIFT" or "drift" in nm:
-			btn.button_down.connect(func(): touch_drift = true)
-			btn.button_up.connect(func(): touch_drift = false)
-		elif txt == "NOS" or "nos" in nm or "nitro" in nm or "boost" in nm:
-			btn.button_down.connect(func(): touch_nos = true)
-			btn.button_up.connect(func(): touch_nos = false)
-		elif txt == "◀" or txt == "<" or "left" in nm or "kiri" in nm:
-			btn.button_down.connect(func(): touch_steer_left = 1.0)
-			btn.button_up.connect(func(): touch_steer_left = 0.0)
-		elif txt == "▶" or txt == ">" or "right" in nm or "kanan" in nm:
-			btn.button_down.connect(func(): touch_steer_right = 1.0)
-			btn.button_up.connect(func(): touch_steer_right = 0.0)
-
-
-func set_throttle(v: float) -> void: touch_throttle = v
-func set_brake(v: float) -> void: touch_brake = v
-func set_steer(v: float) -> void: touch_steer = v
-func set_drift(v: bool) -> void: touch_drift = v
-func set_nos(v: bool) -> void: touch_nos = v
+	elif event is InputEventScreenDrag:
+		var drag: InputEventScreenDrag = event as InputEventScreenDrag
+		if drag.index == _cam_touch_id:
+			_cam_yaw -= drag.relative.x * cam_sensitivity
+			_cam_pitch = clampf(_cam_pitch - drag.relative.y * cam_sensitivity, cam_min_pitch_deg, cam_max_pitch_deg)
+			follow_cam_pivot.rotation_degrees = Vector3(_cam_pitch, _cam_yaw, 0.0)
 
 
 # ==============================================================================
-# SETUP BAN ANTI-OLENG (AABB CENTER) & DETEKSI DEPAN/BELAKANG PAKAI Z
+# SETUP BAN ANTI-OLENG (AABB CENTER)
 # ==============================================================================
 func _setup_wheels_from_model(model_root: Node3D) -> void:
 	front_steer_pivots.clear()
@@ -358,18 +339,22 @@ func _physics_process(delta: float) -> void:
 	var throttle: float = 0.0
 	var brake: float = 0.0
 	var steer_in: float = 0.0
-	var drift: bool = touch_drift or is_drifting
-	var nos: bool = touch_nos or is_nos
+	var drift: bool = drift_input
+	var nos: bool = nitro_input and nitro > 1.0
 
 	if vehicle_active:
-		throttle = maxf(maxf(touch_throttle, throttle_input), 1.0 if Input.is_action_pressed("ui_up") else 0.0)
-		brake = maxf(maxf(touch_brake, brake_input), 1.0 if Input.is_action_pressed("ui_down") else 0.0)
-		var btn_steer: float = touch_steer_left - touch_steer_right
-		steer_in = clampf(touch_steer + steer_input + btn_steer + Input.get_axis("ui_right", "ui_left"), -1.0, 1.0)
+		throttle = maxf(throttle_input, 1.0 if Input.is_action_pressed("ui_up") else 0.0)
+		brake = maxf(brake_input, 1.0 if Input.is_action_pressed("ui_down") else 0.0)
+		steer_in = clampf(steer_input + Input.get_axis("ui_right", "ui_left"), -1.0, 1.0)
 		if Input.is_key_pressed(KEY_SPACE):
 			drift = true
-		if Input.is_key_pressed(KEY_SHIFT):
+		if Input.is_key_pressed(KEY_SHIFT) and nitro > 1.0:
 			nos = true
+
+	if nos:
+		nitro = maxf(0.0, nitro - 32.0 * delta)
+	else:
+		nitro = minf(100.0, nitro + (18.0 if drift else 8.0) * delta)
 
 	var target_max: float = max_speed * (1.28 if nos else 1.0)
 	var boost_mul: float = 1.45 if nos else 1.0
@@ -423,20 +408,18 @@ func _update_wheel_visuals(delta: float, forward_speed: float, target_steer_rad:
 func stop_for_exit() -> void:
 	_current_speed = 0.0
 	velocity = Vector3.ZERO
-	touch_throttle = 0.0
-	touch_brake = 0.0
-	touch_steer = 0.0
-	touch_steer_left = 0.0
-	touch_steer_right = 0.0
 	throttle_input = 0.0
 	brake_input = 0.0
 	steer_input = 0.0
-	touch_drift = false
-	touch_nos = false
+	drift_input = false
+	nitro_input = false
+	_cam_touch_id = -1
 
 
 func set_vehicle_active(active: bool) -> void:
 	vehicle_active = active
+	if not active:
+		_cam_touch_id = -1
 
 
 func get_speed_kmh() -> float:
