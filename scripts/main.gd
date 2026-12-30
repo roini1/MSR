@@ -1,6 +1,6 @@
 extends Node3D
 ## Madura Street Racing - Main Scene Controller (Godot 4.3)
-## Menghubungkan Environment, CarController, HUD, Hujan Malam, dan mode Keluar/Masuk Mobil.
+## Fix: Guaranteed KELUAR / MASUK MOBIL on CanvasLayer 50 (button_down instant touch) + Suramadu spawn height.
 
 const HUD_SCRIPT_PATH: String = "res://scripts/hud.gd"
 const BUILDER_SCRIPT_PATH: String = "res://scripts/suramadu_builder.gd"
@@ -16,6 +16,8 @@ var is_driving: bool = true
 
 var player_cam_pivot: Node3D = null
 var player_cam: Camera3D = null
+var sys_ui_layer: CanvasLayer = null
+var btn_exit_top: Button = null
 var btn_enter_car: Button = null
 var rain_particles: GPUParticles3D = null
 var walk_speed: float = 6.5
@@ -25,8 +27,18 @@ func _ready() -> void:
 	_find_or_create_world()
 	_find_or_create_car()
 	_find_or_create_hud()
-	_connect_hud_signals()
+	_setup_top_system_buttons()
+	call_deferred("_connect_hud_signals")
 	_setup_rain_fx()
+
+
+func _is_sandbox_mode() -> bool:
+	if has_node("/root/GameState"):
+		var raw_mode = get_node("/root/GameState").get("selected_mode")
+		if raw_mode != null:
+			var m: String = str(raw_mode).to_lower().strip_edges()
+			return ("sandbox" in m) or ("madura" in m)
+	return false
 
 
 func _find_or_create_world() -> void:
@@ -47,23 +59,26 @@ func _find_or_create_world() -> void:
 
 func _find_or_create_car() -> void:
 	car = get_tree().get_first_node_in_group("player_vehicle") as Node3D
-	if car != null:
-		return
+	if car == null:
+		for child in get_children():
+			if child is Node3D and child.get_script() != null:
+				var s_path: String = str(child.get_script().resource_path)
+				if s_path.ends_with("car_controller.gd"):
+					car = child as Node3D
+					break
 
-	for child in get_children():
-		if child is Node3D and child.get_script() != null:
-			var s_path: String = str(child.get_script().resource_path)
-			if s_path.ends_with("car_controller.gd"):
-				car = child as Node3D
-				return
-
-	if ResourceLoader.exists(CAR_SCRIPT_PATH):
+	if car == null and ResourceLoader.exists(CAR_SCRIPT_PATH):
 		var script: GDScript = load(CAR_SCRIPT_PATH) as GDScript
 		if script != null:
 			car = script.new() as Node3D
 			car.name = "PlayerCar"
-			car.position = Vector3(0.0, 0.35, 0.0)
 			add_child(car)
+
+	if car != null:
+		if _is_sandbox_mode():
+			car.position = Vector3(4.0, 0.35, -19.0)
+		else:
+			car.position = Vector3(3.2, 6.4, 210.0)
 
 
 func _find_or_create_hud() -> void:
@@ -82,6 +97,46 @@ func _find_or_create_hud() -> void:
 			add_child(hud)
 
 
+func _setup_top_system_buttons() -> void:
+	sys_ui_layer = CanvasLayer.new()
+	sys_ui_layer.name = "SystemOverlayLayer"
+	sys_ui_layer.layer = 50
+	add_child(sys_ui_layer)
+
+	btn_exit_top = Button.new()
+	btn_exit_top.text = "KELUAR"
+	btn_exit_top.anchor_left = 1.0
+	btn_exit_top.anchor_right = 1.0
+	btn_exit_top.anchor_top = 0.0
+	btn_exit_top.anchor_bottom = 0.0
+	btn_exit_top.offset_left = -150.0
+	btn_exit_top.offset_right = -20.0
+	btn_exit_top.offset_top = 20.0
+	btn_exit_top.offset_bottom = 66.0
+	btn_exit_top.mouse_filter = Control.MOUSE_FILTER_STOP
+	btn_exit_top.focus_mode = Control.FOCUS_NONE
+	btn_exit_top.button_down.connect(_on_exit_car_requested)
+	btn_exit_top.pressed.connect(_on_exit_car_requested)
+	sys_ui_layer.add_child(btn_exit_top)
+
+	btn_enter_car = Button.new()
+	btn_enter_car.text = "MASUK MOBIL"
+	btn_enter_car.anchor_left = 1.0
+	btn_enter_car.anchor_right = 1.0
+	btn_enter_car.anchor_top = 0.0
+	btn_enter_car.anchor_bottom = 0.0
+	btn_enter_car.offset_left = -190.0
+	btn_enter_car.offset_right = -20.0
+	btn_enter_car.offset_top = 20.0
+	btn_enter_car.offset_bottom = 66.0
+	btn_enter_car.mouse_filter = Control.MOUSE_FILTER_STOP
+	btn_enter_car.focus_mode = Control.FOCUS_NONE
+	btn_enter_car.visible = false
+	btn_enter_car.button_down.connect(_on_enter_car_requested)
+	btn_enter_car.pressed.connect(_on_enter_car_requested)
+	sys_ui_layer.add_child(btn_enter_car)
+
+
 func _connect_hud_signals() -> void:
 	if hud == null:
 		return
@@ -91,7 +146,7 @@ func _connect_hud_signals() -> void:
 	if hud.has_signal("menu_requested") and not hud.is_connected("menu_requested", _on_menu_requested):
 		hud.connect("menu_requested", _on_menu_requested)
 
-	# Fallback langsung cari Button "KELUAR" di dalam HUD & pastikan bisa diklik
+	# Sembunyikan tombol KELUAR bawaan HUD supaya tidak tumpuk/tertutup dengan tombol Layer 50
 	for node in hud.find_children("*", "Button", true, false):
 		var btn: Button = node as Button
 		if btn == null:
@@ -99,22 +154,18 @@ func _connect_hud_signals() -> void:
 		var label_txt: String = btn.text.to_upper().strip_edges()
 		var n_low: String = btn.name.to_lower()
 		if label_txt == "KELUAR" or "exit" in n_low or "keluar" in n_low:
-			btn.mouse_filter = Control.MOUSE_FILTER_STOP
-			btn.disabled = false
-			btn.z_index = 100
-			if not btn.pressed.is_connected(_on_exit_car_requested):
-				btn.pressed.connect(_on_exit_car_requested)
+			btn.visible = false
 		elif label_txt == "MENU" or "menu" in n_low:
 			btn.mouse_filter = Control.MOUSE_FILTER_STOP
 			btn.z_index = 100
-			if not btn.pressed.is_connected(_on_menu_requested):
-				btn.pressed.connect(_on_menu_requested)
+			if not btn.button_down.is_connected(_on_menu_requested):
+				btn.button_down.connect(_on_menu_requested)
 
 
 func _setup_rain_fx() -> void:
 	rain_particles = GPUParticles3D.new()
 	rain_particles.name = "NightRain"
-	rain_particles.amount = 1400
+	rain_particles.amount = 1100
 	rain_particles.lifetime = 0.85
 	rain_particles.preprocess = 0.5
 	rain_particles.visibility_aabb = AABB(Vector3(-35, -15, -35), Vector3(70, 35, 70))
@@ -178,6 +229,9 @@ func _create_fallback_player() -> CharacterBody3D:
 		mesh_cap.height = 1.60
 		mesh_inst.mesh = mesh_cap
 		mesh_inst.position = Vector3(0.0, 0.80, 0.0)
+		var p_mat: StandardMaterial3D = StandardMaterial3D.new()
+		p_mat.albedo_color = Color(0.22, 0.56, 0.96)
+		mesh_inst.material_override = p_mat
 		body.add_child(mesh_inst)
 
 	player_cam_pivot = Node3D.new()
@@ -187,40 +241,13 @@ func _create_fallback_player() -> CharacterBody3D:
 
 	player_cam = Camera3D.new()
 	player_cam.name = "PlayerCamera"
-	player_cam.position = Vector3(0.0, 0.45, 3.6)
+	player_cam.position = Vector3(0.0, 0.55, 3.8)
 	player_cam.fov = 68.0
-	player_cam.far = 5500.0
+	player_cam.far = 6500.0
 	player_cam_pivot.add_child(player_cam)
 
 	add_child(body)
 	return body
-
-
-func _setup_enter_button() -> void:
-	if btn_enter_car != null:
-		return
-	btn_enter_car = Button.new()
-	btn_enter_car.text = "MASUK MOBIL"
-	btn_enter_car.anchor_left = 1.0
-	btn_enter_car.anchor_right = 1.0
-	btn_enter_car.anchor_top = 0.0
-	btn_enter_car.anchor_bottom = 0.0
-	btn_enter_car.offset_left = -190.0
-	btn_enter_car.offset_right = -20.0
-	btn_enter_car.offset_top = 78.0
-	btn_enter_car.offset_bottom = 124.0
-	btn_enter_car.mouse_filter = Control.MOUSE_FILTER_STOP
-	btn_enter_car.focus_mode = Control.FOCUS_NONE
-	btn_enter_car.z_index = 100
-	btn_enter_car.visible = false
-	btn_enter_car.pressed.connect(_on_enter_car_requested)
-	if hud != null:
-		hud.add_child(btn_enter_car)
-	else:
-		var ui_layer: CanvasLayer = CanvasLayer.new()
-		ui_layer.layer = 12
-		add_child(ui_layer)
-		ui_layer.add_child(btn_enter_car)
 
 
 func _on_exit_car_requested() -> void:
@@ -238,8 +265,8 @@ func _on_exit_car_requested() -> void:
 	if player_on_foot == null:
 		player_on_foot = _create_fallback_player()
 
-	var exit_pos: Vector3 = car.global_position + (-car.global_transform.basis.x * 2.2)
-	exit_pos.y = maxf(car.global_position.y + 0.15, 0.15)
+	var exit_pos: Vector3 = car.global_position + (-car.global_transform.basis.x * 2.4)
+	exit_pos.y = maxf(car.global_position.y + 0.2, 0.2)
 	player_on_foot.global_position = exit_pos
 	player_on_foot.rotation = Vector3(0.0, car.rotation.y, 0.0)
 	player_on_foot.visible = true
@@ -253,10 +280,8 @@ func _on_exit_car_requested() -> void:
 
 	if hud != null and hud.get("mode_label") != null:
 		(hud.get("mode_label") as Label).text = "MODE: JALAN KAKI"
-	if hud != null and hud.get("btn_exit") != null:
-		(hud.get("btn_exit") as Button).visible = false
-
-	_setup_enter_button()
+	if btn_exit_top != null:
+		btn_exit_top.visible = false
 	if btn_enter_car != null:
 		btn_enter_car.visible = true
 
@@ -281,8 +306,8 @@ func _on_enter_car_requested() -> void:
 
 	if hud != null and hud.get("mode_label") != null:
 		(hud.get("mode_label") as Label).text = "MODE: MENGEMUDI"
-	if hud != null and hud.get("btn_exit") != null:
-		(hud.get("btn_exit") as Button).visible = true
+	if btn_exit_top != null:
+		btn_exit_top.visible = true
 	if btn_enter_car != null:
 		btn_enter_car.visible = false
 
@@ -293,12 +318,10 @@ func _on_menu_requested() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	# Hujan malam selalu mengikuti target aktif
 	if rain_particles != null and car != null:
 		var target: Node3D = car if is_driving or player_on_foot == null else player_on_foot
 		rain_particles.global_position = target.global_position + Vector3(0.0, 14.0, 0.0)
 
-	# Gerakan jalan kaki sederhana saat pemain keluar dari mobil
 	if is_driving or player_on_foot == null or not player_on_foot.visible:
 		return
 
