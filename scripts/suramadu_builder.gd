@@ -1,5 +1,8 @@
 extends Node3D
 
+enum GraphicsQuality { LOW = 0, MEDIUM = 1, HIGH = 2 }
+@export var graphics_quality: GraphicsQuality = GraphicsQuality.MEDIUM
+
 const HDR_PATHS: Array[String] = [
 	"res://assets/textures/rogland_clear_night_2k.hdr",
 	"res://assets/env/night_sky.hdr"
@@ -24,6 +27,10 @@ const TRACK_WIDTH: float = 20.0
 const FINISH_Z: float = -3350.0
 const SEA_LEVEL_Y: float = -22.0
 const PYLON_Z_LIST: Array[float] = [-900.0, -1600.0, -2300.0]
+
+var world_env_node: WorldEnvironment
+var env_res: Environment
+var moon_light: DirectionalLight3D
 
 var asphalt_mat: Material
 var concrete_mat: StandardMaterial3D
@@ -56,6 +63,7 @@ func _ready() -> void:
 	_setup_materials()
 	_preload_models()
 	_setup_quest_manager()
+	apply_graphics_quality(graphics_quality)
 	var mode: String = "suramadu"
 	if has_node("/root/GameState"):
 		var raw_mode = get_node("/root/GameState").get("selected_mode")
@@ -77,8 +85,9 @@ func _setup_quest_manager() -> void:
 	add_child(quest_manager)
 
 func _setup_environment() -> void:
-	var world_env: WorldEnvironment = WorldEnvironment.new()
-	var env: Environment = Environment.new()
+	world_env_node = WorldEnvironment.new()
+	world_env_node.name = "WorldEnvironment"
+	env_res = Environment.new()
 	var sky: Sky = Sky.new()
 	var panorama: Texture2D = null
 	for hdr_path in HDR_PATHS:
@@ -90,39 +99,105 @@ func _setup_environment() -> void:
 	if panorama != null:
 		var sky_mat: PanoramaSkyMaterial = PanoramaSkyMaterial.new()
 		sky_mat.panorama = panorama
+		sky_mat.energy_multiplier = 0.88
 		sky.sky_material = sky_mat
 	else:
-		# Fallback langit malam agar scene tidak bergantung pada HDR eksternal.
 		var procedural_sky: ProceduralSkyMaterial = ProceduralSkyMaterial.new()
-		procedural_sky.sky_top_color = Color(0.008, 0.018, 0.055)
-		procedural_sky.sky_horizon_color = Color(0.055, 0.095, 0.16)
-		procedural_sky.ground_bottom_color = Color(0.012, 0.022, 0.035)
-		procedural_sky.ground_horizon_color = Color(0.045, 0.070, 0.095)
-		procedural_sky.sky_energy_multiplier = 0.8
+		procedural_sky.sky_top_color = Color(0.02, 0.04, 0.10)
+		procedural_sky.sky_horizon_color = Color(0.09, 0.14, 0.25)
+		procedural_sky.ground_bottom_color = Color(0.012, 0.022, 0.045)
+		procedural_sky.ground_horizon_color = Color(0.06, 0.095, 0.16)
+		procedural_sky.sky_curve = 0.22
+		procedural_sky.ground_curve = 0.12
+		procedural_sky.sky_energy_multiplier = 0.85
 		procedural_sky.ground_energy_multiplier = 0.55
 		sky.sky_material = procedural_sky
-	env.background_mode = Environment.BG_SKY
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.62
-	env.ambient_light_color = Color(0.34, 0.43, 0.58)
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.22
-	env.glow_enabled = true
-	env.glow_intensity = 0.85
-	env.glow_bloom = 0.24
-	env.fog_enabled = true
-	env.fog_light_color = Color(0.055, 0.085, 0.14)
-	env.fog_density = 0.00032
-	world_env.environment = env
-	add_child(world_env)
 
-	var moon: DirectionalLight3D = DirectionalLight3D.new()
-	moon.rotation_degrees = Vector3(-40.0, -32.0, 0.0)
-	moon.light_color = Color(0.66, 0.76, 1.0)
-	moon.light_energy = 0.9
-	moon.shadow_enabled = true
-	add_child(moon)
+	env_res.background_mode = Environment.BG_SKY
+	env_res.sky = sky
+	env_res.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env_res.ambient_light_sky_contribution = 0.72
+	env_res.ambient_light_energy = 0.72
+	env_res.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+
+	# Tonemap ACES + Color Grading
+	env_res.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env_res.tonemap_exposure = 1.12
+	env_res.tonemap_white = 6.0
+	env_res.adjustment_enabled = true
+	env_res.adjustment_brightness = 1.02
+	env_res.adjustment_contrast = 1.12
+	env_res.adjustment_saturation = 1.18
+
+	# Kabut cakrawala halus
+	env_res.fog_enabled = true
+	env_res.fog_light_color = Color(0.075, 0.115, 0.20)
+	env_res.fog_light_energy = 0.90
+	env_res.fog_density = 0.0026
+	env_res.fog_sky_affect = 0.45
+
+	world_env_node.environment = env_res
+	add_child(world_env_node)
+
+	moon_light = DirectionalLight3D.new()
+	moon_light.name = "MoonLight"
+	moon_light.rotation_degrees = Vector3(-34.0, -28.0, 0.0)
+	moon_light.light_color = Color(0.68, 0.80, 1.0)
+	moon_light.light_energy = 1.15
+	moon_light.shadow_bias = 0.04
+	moon_light.shadow_normal_bias = 1.2
+	add_child(moon_light)
+
+func apply_graphics_quality(q: GraphicsQuality) -> void:
+	graphics_quality = q
+	var vp := get_viewport()
+	if env_res == null or moon_light == null or vp == null:
+		return
+
+	match q:
+		GraphicsQuality.LOW:
+			vp.scaling_3d_scale = 0.75
+			vp.msaa_3d = Viewport.MSAA_DISABLED
+			moon_light.shadow_enabled = false
+			env_res.glow_enabled = false
+			env_res.fog_density = 0.0036
+			RenderingServer.directional_shadow_atlas_set_size(512, true)
+			if asphalt_mat is ShaderMaterial:
+				(asphalt_mat as ShaderMaterial).set_shader_parameter("enable_rain_ripples", false)
+
+		GraphicsQuality.MEDIUM:
+			vp.scaling_3d_scale = 0.90
+			vp.msaa_3d = Viewport.MSAA_DISABLED
+			moon_light.shadow_enabled = true
+			moon_light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+			moon_light.directional_shadow_max_distance = 85.0
+			env_res.glow_enabled = true
+			env_res.glow_intensity = 0.58
+			env_res.glow_strength = 0.95
+			env_res.glow_bloom = 0.14
+			env_res.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+			env_res.glow_hdr_threshold = 1.05
+			env_res.fog_density = 0.0026
+			RenderingServer.directional_shadow_atlas_set_size(1024, true)
+			if asphalt_mat is ShaderMaterial:
+				(asphalt_mat as ShaderMaterial).set_shader_parameter("enable_rain_ripples", false)
+
+		GraphicsQuality.HIGH:
+			vp.scaling_3d_scale = 1.0
+			vp.msaa_3d = Viewport.MSAA_2X
+			moon_light.shadow_enabled = true
+			moon_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+			moon_light.directional_shadow_max_distance = 120.0
+			env_res.glow_enabled = true
+			env_res.glow_intensity = 0.72
+			env_res.glow_strength = 1.05
+			env_res.glow_bloom = 0.18
+			env_res.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+			env_res.glow_hdr_threshold = 0.95
+			env_res.fog_density = 0.0022
+			RenderingServer.directional_shadow_atlas_set_size(2048, true)
+			if asphalt_mat is ShaderMaterial:
+				(asphalt_mat as ShaderMaterial).set_shader_parameter("enable_rain_ripples", true)
 
 func _make_grass_soil_material() -> StandardMaterial3D:
 	var noise: FastNoiseLite = FastNoiseLite.new()
@@ -157,9 +232,14 @@ func _setup_materials() -> void:
 		a_shader_mat.shader = load(SHADER_WET_ASPHALT) as Shader
 		a_shader_mat.set_shader_parameter("albedo_tex", load(ASPHALT_DIFF) as Texture2D)
 		a_shader_mat.set_shader_parameter("normal_tex", load(ASPHALT_NOR) as Texture2D)
-		a_shader_mat.set_shader_parameter("uv_scale", 0.18)
-		# Pantulan dibuat lebih halus supaya aspal lembap, bukan seperti cermin.
-		a_shader_mat.set_shader_parameter("wetness", 0.86)
+		a_shader_mat.set_shader_parameter("use_albedo_tex", true)
+		a_shader_mat.set_shader_parameter("use_normal_tex", true)
+		if ResourceLoader.exists(ASPHALT_ROUGH):
+			a_shader_mat.set_shader_parameter("roughness_tex", load(ASPHALT_ROUGH) as Texture2D)
+			a_shader_mat.set_shader_parameter("use_roughness_tex", true)
+		a_shader_mat.set_shader_parameter("uv_scale", Vector2(2.0, 24.0))
+		a_shader_mat.set_shader_parameter("wetness", 0.78)
+		a_shader_mat.set_shader_parameter("enable_rain_ripples", graphics_quality == GraphicsQuality.HIGH)
 		asphalt_mat = a_shader_mat
 	else:
 		var a_fb: StandardMaterial3D = StandardMaterial3D.new()
@@ -182,6 +262,11 @@ func _setup_materials() -> void:
 	concrete_mat = StandardMaterial3D.new()
 	if ResourceLoader.exists(CONCRETE_DIFF):
 		concrete_mat.albedo_texture = load(CONCRETE_DIFF) as Texture2D
+	if ResourceLoader.exists(CONCRETE_NOR):
+		concrete_mat.normal_enabled = true
+		concrete_mat.normal_texture = load(CONCRETE_NOR) as Texture2D
+	if ResourceLoader.exists(CONCRETE_ROUGH):
+		concrete_mat.roughness_texture = load(CONCRETE_ROUGH) as Texture2D
 	concrete_mat.albedo_color = Color(0.55, 0.57, 0.60)
 	concrete_mat.roughness = 0.82
 	concrete_mat.uv1_triplanar = true
@@ -406,10 +491,7 @@ func _spawn_overhead_sign(z_pos: float, road_width: float, text_label: String, p
 	lbl.position = Vector3(0.0, 9.8, z_pos + 0.48)
 	add_child(lbl)
 
-
 func _build_bridge_guardrail_details(deck_center_z: float, z_start: float, z_end: float) -> void:
-	# Slim steel handrails and regularly spaced posts add scale and depth to
-	# the concrete parapets without introducing hundreds of separate bodies.
 	var rail_material: StandardMaterial3D = steel_mat.duplicate() as StandardMaterial3D
 	rail_material.albedo_color = Color(0.34, 0.38, 0.43)
 	rail_material.metallic = 0.82
@@ -453,7 +535,6 @@ func _build_bridge_guardrail_details(deck_center_z: float, z_start: float, z_end
 		posts.multimesh = mm
 		posts.material_override = rail_material
 		add_child(posts)
-
 
 func _build_suramadu_bridge() -> void:
 	var z_end: float = TRACK_START_Z - TRACK_LENGTH
@@ -614,7 +695,6 @@ func _populate_dense_foliage() -> void:
 			if not _is_on_sandbox_road(jx, jz):
 				var roll: float = rng.randf()
 				if roll < 0.58:
-					# Semak dibuat lebih rendah dan kecil agar tidak tampak seperti bola besar.
 					var bs: float = rng.randf_range(0.48, 1.05)
 					bush_xfs.append(Transform3D(Basis.IDENTITY.scaled(Vector3(bs * 1.35, bs * 0.72, bs * 1.15)), Vector3(jx, bs * 0.20, jz)))
 				if placed_trees < 140 and roll > 0.66:
@@ -673,11 +753,9 @@ func _spawn_sandbox_npcs() -> void:
 	add_child(npc_side)
 
 func _build_sandbox_road_details() -> void:
-	# Marka tepi dan garis tengah putus-putus untuk jalan sandbox.
 	var edge_transforms: Array[Transform3D] = []
 	var dash_transforms: Array[Transform3D] = []
 
-	# Ruas memanjang di sumbu Z.
 	for road_x in [-280.0, 0.0, 280.0]:
 		for edge_x in [-7.35, 7.35]:
 			edge_transforms.append(Transform3D(Basis.IDENTITY, Vector3(road_x + edge_x, 0.035, -320.0)))
@@ -686,7 +764,6 @@ func _build_sandbox_road_details() -> void:
 			dash_transforms.append(Transform3D(Basis.IDENTITY, Vector3(road_x, 0.04, dash_z)))
 			dash_z -= 18.0
 
-	# Ruas melintang di sumbu X.
 	for road_z in [100.0, -180.0, -460.0, -740.0]:
 		for edge_z in [-7.35, 7.35]:
 			var horizontal_basis := Basis(Vector3.UP, PI * 0.5).scaled(Vector3(1.0, 1.0, 580.0 / 860.0))
@@ -724,8 +801,6 @@ func _build_sandbox_road_details() -> void:
 		dash_node.material_override = line_mat
 		add_child(dash_node)
 
-
-
 func _collect_environment_mesh_bounds(node: Node, parent_transform: Transform3D, result: Array) -> void:
 	var current_transform := parent_transform
 	if node is Node3D:
@@ -744,7 +819,6 @@ func _collect_environment_mesh_bounds(node: Node, parent_transform: Transform3D,
 
 	for child in node.get_children():
 		_collect_environment_mesh_bounds(child, current_transform, result)
-
 
 func _spawn_fitted_environment_model(scene: PackedScene, world_position: Vector3, yaw_degrees: float, target_width: float, target_height: float) -> Node3D:
 	if scene == null:
@@ -774,7 +848,6 @@ func _spawn_fitted_environment_model(scene: PackedScene, world_position: Vector3
 	instance.rotation_degrees.y = yaw_degrees
 	add_child(instance)
 	return instance
-
 
 func _spawn_sandbox_grass() -> void:
 	var rng := RandomNumberGenerator.new()
@@ -823,8 +896,6 @@ func _spawn_sandbox_grass() -> void:
 	grass_node.material_override = grass_material
 	add_child(grass_node)
 
-
-
 func _spawn_sandbox_rice_field(center: Vector2, dimensions: Vector2, seed_value: int) -> void:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = seed_value
@@ -843,13 +914,11 @@ func _spawn_sandbox_rice_field(center: Vector2, dimensions: Vector2, seed_value:
 	water.position = Vector3(center.x, -0.006, center.y)
 	add_child(water)
 
-	# Raised earthen berms around the flooded field.
 	var berm_material: StandardMaterial3D = land_mat.duplicate() as StandardMaterial3D
 	for side in [-1.0, 1.0]:
 		_make_box(Vector3(dimensions.x + 1.0, 0.13, 0.72), Vector3(center.x, 0.035, center.y + side * (dimensions.y * 0.5)), berm_material, false)
 		_make_box(Vector3(0.72, 0.13, dimensions.y), Vector3(center.x + side * (dimensions.x * 0.5), 0.035, center.y), berm_material, false)
 
-	# Dense low rice seedlings as one MultiMesh, not individual scene nodes.
 	var stalk: CylinderMesh = CylinderMesh.new()
 	stalk.top_radius = 0.012
 	stalk.bottom_radius = 0.026
@@ -890,9 +959,7 @@ func _spawn_sandbox_rice_field(center: Vector2, dimensions: Vector2, seed_value:
 		crop.material_override = crop_material
 		add_child(crop)
 
-
 func _build_sandbox_realism_details() -> void:
-	# Raised pedestrian shoulders, concrete curbs and drainage grooves.
 	var sidewalk_material: StandardMaterial3D = concrete_mat.duplicate() as StandardMaterial3D
 	sidewalk_material.albedo_color = Color(0.36, 0.38, 0.39)
 	sidewalk_material.roughness = 0.91
@@ -912,8 +979,6 @@ func _build_sandbox_realism_details() -> void:
 			_make_box(Vector3(580.0, 0.20, 0.22), Vector3(0.0, 0.08, road_z + side * 8.12), concrete_mat, false)
 			_make_box(Vector3(580.0, 0.025, 0.16), Vector3(0.0, 0.102, road_z + side * 10.42), gutter_material, false)
 
-	# Rural Madura paddy plots make the open sandbox blocks read as landscape,
-	# instead of a flat green plane filled with repeated bushes only.
 	var plots: Array[Vector2] = [
 		Vector2(-140.0, 40.0), Vector2(140.0, 40.0),
 		Vector2(-140.0, -320.0), Vector2(140.0, -320.0),
@@ -921,7 +986,6 @@ func _build_sandbox_realism_details() -> void:
 	]
 	for i in range(plots.size()):
 		_spawn_sandbox_rice_field(plots[i], Vector2(142.0, 104.0), 7300 + i * 19)
-
 
 func _build_madura_sandbox() -> void:
 	_make_box(Vector3(2400.0, 1.0, 2400.0), Vector3(0.0, -0.52, -250.0), land_mat, true)
