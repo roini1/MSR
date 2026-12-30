@@ -1,0 +1,268 @@
+extends Node3D
+## Madura Street Racing - Main Scene Controller (Godot 4.3)
+## Menghubungkan Environment, CarController, HUD, dan mode Keluar/Masuk Mobil.
+
+const HUD_SCRIPT_PATH: String = "res://scripts/hud.gd"
+const BUILDER_SCRIPT_PATH: String = "res://scripts/suramadu_builder.gd"
+const CAR_SCRIPT_PATH: String = "res://scripts/car_controller.gd"
+const PLAYER_MODEL_PATH: String = "res://assets/characters/player.glb"
+const MAIN_MENU_PATH: String = "res://scenes/main_menu.tscn"
+
+var world_builder: Node3D = null
+var car: Node3D = null
+var hud: CanvasLayer = null
+var player_on_foot: CharacterBody3D = null
+var is_driving: bool = true
+
+var player_cam_pivot: Node3D = null
+var player_cam: Camera3D = null
+var btn_enter_car: Button = null
+var walk_speed: float = 6.5
+
+
+func _ready() -> void:
+	_find_or_create_world()
+	_find_or_create_car()
+	_find_or_create_hud()
+	_connect_hud_signals()
+
+
+func _find_or_create_world() -> void:
+	for child in get_children():
+		if child is Node3D and child.get_script() != null:
+			var s_path: String = str(child.get_script().resource_path)
+			if s_path.ends_with("suramadu_builder.gd"):
+				world_builder = child as Node3D
+				return
+
+	if ResourceLoader.exists(BUILDER_SCRIPT_PATH):
+		var script: GDScript = load(BUILDER_SCRIPT_PATH) as GDScript
+		if script != null:
+			world_builder = script.new() as Node3D
+			world_builder.name = "SuramaduBuilder"
+			add_child(world_builder)
+
+
+func _find_or_create_car() -> void:
+	car = get_tree().get_first_node_in_group("player_vehicle") as Node3D
+	if car != null:
+		return
+
+	for child in get_children():
+		if child is Node3D and child.get_script() != null:
+			var s_path: String = str(child.get_script().resource_path)
+			if s_path.ends_with("car_controller.gd"):
+				car = child as Node3D
+				return
+
+	if ResourceLoader.exists(CAR_SCRIPT_PATH):
+		var script: GDScript = load(CAR_SCRIPT_PATH) as GDScript
+		if script != null:
+			car = script.new() as Node3D
+			car.name = "PlayerCar"
+			car.position = Vector3(0.0, 0.35, 0.0)
+			add_child(car)
+
+
+func _find_or_create_hud() -> void:
+	for child in get_children():
+		if child is CanvasLayer and child.get_script() != null:
+			var s_path: String = str(child.get_script().resource_path)
+			if s_path.ends_with("hud.gd"):
+				hud = child as CanvasLayer
+				return
+
+	if ResourceLoader.exists(HUD_SCRIPT_PATH):
+		var script: GDScript = load(HUD_SCRIPT_PATH) as GDScript
+		if script != null:
+			hud = script.new() as CanvasLayer
+			hud.name = "HUD"
+			add_child(hud)
+
+
+func _connect_hud_signals() -> void:
+	if hud == null:
+		return
+	if hud.has_signal("exit_requested") and not hud.is_connected("exit_requested", _on_exit_car_requested):
+		hud.connect("exit_requested", _on_exit_car_requested)
+	if hud.has_signal("menu_requested") and not hud.is_connected("menu_requested", _on_menu_requested):
+		hud.connect("menu_requested", _on_menu_requested)
+
+
+func _find_existing_player() -> CharacterBody3D:
+	var found: Node = get_tree().get_first_node_in_group("player_character")
+	if found is CharacterBody3D:
+		return found as CharacterBody3D
+	var by_name: Node = find_child("Player", true, false)
+	if by_name is CharacterBody3D:
+		return by_name as CharacterBody3D
+	return null
+
+
+func _create_fallback_player() -> CharacterBody3D:
+	var body: CharacterBody3D = CharacterBody3D.new()
+	body.name = "Player"
+	body.add_to_group("player_character")
+
+	var col: CollisionShape3D = CollisionShape3D.new()
+	var cap: CapsuleShape3D = CapsuleShape3D.new()
+	cap.radius = 0.32
+	cap.height = 1.65
+	col.shape = cap
+	col.position = Vector3(0.0, 0.825, 0.0)
+	body.add_child(col)
+
+	if ResourceLoader.exists(PLAYER_MODEL_PATH):
+		var packed: PackedScene = load(PLAYER_MODEL_PATH) as PackedScene
+		if packed != null:
+			var model: Node3D = packed.instantiate() as Node3D
+			if model != null:
+				model.name = "PlayerModel"
+				body.add_child(model)
+	else:
+		var mesh_inst: MeshInstance3D = MeshInstance3D.new()
+		var mesh_cap: CapsuleMesh = CapsuleMesh.new()
+		mesh_cap.radius = 0.30
+		mesh_cap.height = 1.60
+		mesh_inst.mesh = mesh_cap
+		mesh_inst.position = Vector3(0.0, 0.80, 0.0)
+		body.add_child(mesh_inst)
+
+	player_cam_pivot = Node3D.new()
+	player_cam_pivot.name = "PlayerCamPivot"
+	player_cam_pivot.position = Vector3(0.0, 1.55, 0.0)
+	body.add_child(player_cam_pivot)
+
+	player_cam = Camera3D.new()
+	player_cam.name = "PlayerCamera"
+	player_cam.position = Vector3(0.0, 0.45, 3.6)
+	player_cam.fov = 68.0
+	player_cam.far = 5500.0
+	player_cam_pivot.add_child(player_cam)
+
+	add_child(body)
+	return body
+
+
+func _setup_enter_button() -> void:
+	if btn_enter_car != null:
+		return
+	var layer: CanvasLayer = hud if hud != null else self as CanvasLayer
+	btn_enter_car = Button.new()
+	btn_enter_car.text = "MASUK MOBIL"
+	btn_enter_car.anchor_left = 1.0
+	btn_enter_car.anchor_right = 1.0
+	btn_enter_car.anchor_top = 0.0
+	btn_enter_car.anchor_bottom = 0.0
+	btn_enter_car.offset_left = -190.0
+	btn_enter_car.offset_right = -20.0
+	btn_enter_car.offset_top = 78.0
+	btn_enter_car.offset_bottom = 124.0
+	btn_enter_car.mouse_filter = Control.MOUSE_FILTER_STOP
+	btn_enter_car.focus_mode = Control.FOCUS_NONE
+	btn_enter_car.visible = false
+	btn_enter_car.pressed.connect(_on_enter_car_requested)
+	if hud != null:
+		hud.add_child(btn_enter_car)
+	else:
+		var ui_layer: CanvasLayer = CanvasLayer.new()
+		ui_layer.layer = 12
+		add_child(ui_layer)
+		ui_layer.add_child(btn_enter_car)
+
+
+func _on_exit_car_requested() -> void:
+	if car == null:
+		return
+
+	if not is_driving:
+		return
+
+	is_driving = false
+	if car.has_method("stop_for_exit"):
+		car.call("stop_for_exit")
+	if car.has_method("set_vehicle_active"):
+		car.call("set_vehicle_active", false)
+
+	if player_on_foot == null:
+		player_on_foot = _find_existing_player()
+	if player_on_foot == null:
+		player_on_foot = _create_fallback_player()
+
+	var exit_pos: Vector3 = car.global_position + (-car.global_transform.basis.x * 2.2)
+	exit_pos.y = maxf(car.global_position.y + 0.15, 0.15)
+	player_on_foot.global_position = exit_pos
+	player_on_foot.rotation = Vector3(0.0, car.rotation.y, 0.0)
+	player_on_foot.visible = true
+	player_on_foot.set_physics_process(true)
+
+	var p_cam: Camera3D = player_on_foot.find_child("PlayerCamera", true, false) as Camera3D
+	if p_cam == null:
+		p_cam = player_on_foot.find_child("Camera3D", true, false) as Camera3D
+	if p_cam != null:
+		p_cam.make_current()
+
+	if hud != null and hud.get("mode_label") != null:
+		(hud.get("mode_label") as Label).text = "MODE: JALAN KAKI"
+	if hud != null and hud.get("btn_exit") != null:
+		(hud.get("btn_exit") as Button).visible = false
+
+	_setup_enter_button()
+	if btn_enter_car != null:
+		btn_enter_car.visible = true
+
+
+func _on_enter_car_requested() -> void:
+	if car == null:
+		return
+
+	is_driving = true
+	if player_on_foot != null:
+		player_on_foot.visible = false
+		player_on_foot.set_physics_process(false)
+
+	if car.has_method("set_vehicle_active"):
+		car.call("set_vehicle_active", true)
+
+	var c_cam: Camera3D = car.find_child("FollowCamera", true, false) as Camera3D
+	if c_cam == null:
+		c_cam = car.find_child("Camera3D", true, false) as Camera3D
+	if c_cam != null:
+		c_cam.make_current()
+
+	if hud != null and hud.get("mode_label") != null:
+		(hud.get("mode_label") as Label).text = "MODE: MENGEMUDI"
+	if hud != null and hud.get("btn_exit") != null:
+		(hud.get("btn_exit") as Button).visible = true
+	if btn_enter_car != null:
+		btn_enter_car.visible = false
+
+
+func _on_menu_requested() -> void:
+	if ResourceLoader.exists(MAIN_MENU_PATH):
+		get_tree().change_scene_to_file(MAIN_MENU_PATH)
+
+
+func _physics_process(delta: float) -> void:
+	# Gerakan jalan kaki sederhana saat pemain keluar dari mobil
+	if is_driving or player_on_foot == null or not player_on_foot.visible:
+		return
+
+	var input_dir: Vector2 = Vector2.ZERO
+	input_dir.x = Input.get_axis("ui_left", "ui_right")
+	input_dir.y = Input.get_axis("ui_up", "ui_down")
+
+	if input_dir.length() > 0.01:
+		var dir: Vector3 = (player_on_foot.global_transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
+		player_on_foot.velocity.x = dir.x * walk_speed
+		player_on_foot.velocity.z = dir.z * walk_speed
+	else:
+		player_on_foot.velocity.x = move_toward(player_on_foot.velocity.x, 0.0, walk_speed * 6.0 * delta)
+		player_on_foot.velocity.z = move_toward(player_on_foot.velocity.z, 0.0, walk_speed * 6.0 * delta)
+
+	if not player_on_foot.is_on_floor():
+		player_on_foot.velocity.y -= 24.0 * delta
+	else:
+		player_on_foot.velocity.y = 0.0
+
+	player_on_foot.move_and_slide()
