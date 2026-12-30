@@ -1,6 +1,6 @@
 extends CharacterBody3D
 ## Madura Street Racing - stable arcade controller for Porsche 911.
-## Fix: Touch drag kamera tidak lagi menelan sentuhan tombol KELUAR & MENU.
+## Fix: Touch drag kamera tidak menelan tombol KELUAR & MENU + ReflectionProbe real-time.
 
 @export_group("Vehicle")
 @export var car_model_path: String = "res://assets/cars/player_car.glb"
@@ -103,6 +103,20 @@ func _ready() -> void:
 	_setup_wheel_rig()
 	_load_car_model()
 	_setup_effects()
+	_setup_reflection_probe()
+
+
+func _setup_reflection_probe() -> void:
+	var probe := ReflectionProbe.new()
+	probe.name = "CarReflectionProbe"
+	probe.position = Vector3(0.0, 1.4, 0.0)
+	probe.size = Vector3(18.0, 10.0, 18.0)
+	probe.intensity = 1.15
+	probe.max_distance = 120.0
+	probe.box_projection = true
+	probe.interior = false
+	probe.update_mode = ReflectionProbe.UPDATE_ALWAYS
+	add_child(probe)
 
 
 func _setup_camera() -> void:
@@ -203,8 +217,8 @@ func _setup_underglow_and_lights() -> void:
 		var headlight := SpotLight3D.new()
 		headlight.position = Vector3(side * 0.65, 0.65, -2.0)
 		headlight.light_color = Color(0.95, 0.97, 1.0)
-		headlight.light_energy = 4.0
-		headlight.spot_range = 55.0
+		headlight.light_energy = 4.5
+		headlight.spot_range = 60.0
 		headlight.spot_angle = 34.0
 		headlight.shadow_enabled = false
 		add_child(headlight)
@@ -212,8 +226,8 @@ func _setup_underglow_and_lights() -> void:
 	var tail_light := OmniLight3D.new()
 	tail_light.position = Vector3(0.0, 0.7, 2.2)
 	tail_light.light_color = Color(1.0, 0.05, 0.05)
-	tail_light.light_energy = 2.0
-	tail_light.omni_range = 4.5
+	tail_light.light_energy = 2.4
+	tail_light.omni_range = 5.0
 	tail_light.shadow_enabled = false
 	add_child(tail_light)
 
@@ -223,7 +237,7 @@ func _setup_exhaust_flames() -> void:
 	material.albedo_color = Color(1.0, 0.42, 0.10, 0.8)
 	material.emission_enabled = true
 	material.emission = Color(1.0, 0.22, 0.03)
-	material.emission_energy_multiplier = 3.0
+	material.emission_energy_multiplier = 3.2
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 
 	for side in [-1.0, 1.0]:
@@ -258,8 +272,8 @@ func _make_smoke_texture() -> GradientTexture2D:
 func _create_smoke_emitter(position_offset: Vector3, texture: Texture2D) -> GPUParticles3D:
 	var particles := GPUParticles3D.new()
 	particles.position = position_offset
-	particles.amount = 20
-	particles.lifetime = 0.8
+	particles.amount = 24
+	particles.lifetime = 0.85
 	particles.emitting = false
 	particles.local_coords = false
 
@@ -271,7 +285,7 @@ func _create_smoke_emitter(position_offset: Vector3, texture: Texture2D) -> GPUP
 	process_material.gravity = Vector3(0.0, 0.8, 0.0)
 	process_material.scale_min = 0.8
 	process_material.scale_max = 2.0
-	process_material.color = Color(0.62, 0.64, 0.68, 0.32)
+	process_material.color = Color(0.62, 0.64, 0.68, 0.34)
 	particles.process_material = process_material
 
 	var quad := QuadMesh.new()
