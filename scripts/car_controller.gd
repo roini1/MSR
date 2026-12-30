@@ -99,20 +99,24 @@ func _ready() -> void:
 	add_child(wheel_rig)
 
 	var model_to_load: String = _resolve_car_model_path()
-	print("[CAR] Memuat model: ", model_to_load)
-
 	var packed: Resource = load(model_to_load)
 	if packed is PackedScene:
 		car_model = (packed as PackedScene).instantiate() as Node3D
 		car_model.rotation_degrees.y = 180.0
 		add_child(car_model)
-		call_deferred("_setup_wheels_deferred")
+		_setup_wheels_async()
 	else:
 		push_error("[CAR] Gagal memuat: " + model_to_load)
 
 	_setup_underglow_and_lights()
 	_setup_exhaust_flames()
 	_setup_tire_smoke()
+
+func _setup_wheels_async() -> void:
+	# Tunggu 2 frame supaya global_transform semua mesh di .glb 100% stabil
+	await get_tree().process_frame
+	await get_tree().physics_frame
+	_setup_wheels_now()
 
 func _transform_aabb(xf: Transform3D, aabb: AABB) -> AABB:
 	var corners: Array[Vector3] = [
@@ -139,27 +143,20 @@ func _get_aabb_in_car_space(node: Node, car_inv: Transform3D) -> AABB:
 	if node is MeshInstance3D:
 		var mi: MeshInstance3D = node as MeshInstance3D
 		if mi.mesh != null:
-			var rel_xf: Transform3D = car_inv * mi.global_transform
-			result = _transform_aabb(rel_xf, mi.mesh.get_aabb())
+			result = _transform_aabb(car_inv * mi.global_transform, mi.mesh.get_aabb())
 			has_aabb = true
 	for child in node.get_children():
 		var child_aabb: AABB = _get_aabb_in_car_space(child, car_inv)
 		if child_aabb.size != Vector3.ZERO:
-			if has_aabb:
-				result = result.merge(child_aabb)
-			else:
-				result = child_aabb
-				has_aabb = true
+			result = result.merge(child_aabb) if has_aabb else child_aabb
+			has_aabb = true
 	return result
 
-# Hitung pusat akurat dari vertex mesh (mencegah ban oleng akibat origin/AABB meleset)
-func _get_precise_mesh_center(node: Node, car_inv: Transform3D, fallback_center: Vector3) -> Vector3:
-	var min_y: float = INF
-	var max_y: float = -INF
-	var min_z: float = INF
-	var max_z: float = -INF
-	var sum_x: float = 0.0
-	var count: int = 0
+# Hitung pusat eksak dari SEMUA vertex roda (tanpa skip) -> anti oleng
+func _get_exact_wheel_hub(node: Node, car_inv: Transform3D, fallback: Vector3) -> Vector3:
+	var min_v: Vector3 = Vector3(INF, INF, INF)
+	var max_v: Vector3 = Vector3(-INF, -INF, -INF)
+	var found_any: bool = false
 
 	var stack: Array[Node] = [node]
 	while not stack.is_empty():
@@ -168,28 +165,25 @@ func _get_precise_mesh_center(node: Node, car_inv: Transform3D, fallback_center:
 			var mi: MeshInstance3D = cur as MeshInstance3D
 			if mi.mesh != null:
 				var rel_xf: Transform3D = car_inv * mi.global_transform
-				var sc: int = mi.mesh.get_surface_count()
-				for s in range(sc):
+				for s in range(mi.mesh.get_surface_count()):
 					var arrays: Array = mi.mesh.surface_get_arrays(s)
 					if arrays.size() > Mesh.ARRAY_VERTEX:
 						var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-						var step: int = maxi(1, int(verts.size() / 250))
-						var i: int = 0
-						while i < verts.size():
+						for i in range(verts.size()):
 							var p: Vector3 = rel_xf * verts[i]
-							min_y = minf(min_y, p.y)
-							max_y = maxf(max_y, p.y)
-							min_z = minf(min_z, p.z)
-							max_z = maxf(max_z, p.z)
-							sum_x += p.x
-							count += 1
-							i += step
+							min_v.x = minf(min_v.x, p.x)
+							min_v.y = minf(min_v.y, p.y)
+							min_v.z = minf(min_v.z, p.z)
+							max_v.x = maxf(max_v.x, p.x)
+							max_v.y = maxf(max_v.y, p.y)
+							max_v.z = maxf(max_v.z, p.z)
+							found_any = true
 		for ch in cur.get_children():
 			stack.append(ch)
 
-	if count > 0:
-		return Vector3(sum_x / float(count), (min_y + max_y) * 0.5, (min_z + max_z) * 0.5)
-	return fallback_center
+	if found_any:
+		return (min_v + max_v) * 0.5
+	return fallback
 
 func _has_porsche_wheels(node: Node) -> bool:
 	if str(node.name) in PORSCHE_WHEEL_NAMES:
@@ -225,7 +219,7 @@ func _collect_wheel_candidates(node: Node, is_porsche: bool, car_inv: Transform3
 					candidate_wheels.append({
 						"node": node as Node3D,
 						"aabb": paabb,
-						"center": _get_precise_mesh_center(node, car_inv, paabb.get_center()),
+						"center": _get_exact_wheel_hub(node, car_inv, paabb.get_center()),
 						"volume": paabb.size.x * paabb.size.y * paabb.size.z
 					})
 				return
@@ -234,7 +228,7 @@ func _collect_wheel_candidates(node: Node, is_porsche: bool, car_inv: Transform3
 				var waabb: AABB = _get_aabb_in_car_space(node, car_inv)
 				if waabb.size != Vector3.ZERO:
 					var max_dim: float = maxf(waabb.size.x, maxf(waabb.size.y, waabb.size.z))
-					var c: Vector3 = _get_precise_mesh_center(node, car_inv, waabb.get_center())
+					var c: Vector3 = _get_exact_wheel_hub(node, car_inv, waabb.get_center())
 					if max_dim >= 0.20 and max_dim <= 1.20 and c.y >= -0.35 and c.y <= 0.95:
 						candidate_wheels.append({
 							"node": node as Node3D,
@@ -246,14 +240,13 @@ func _collect_wheel_candidates(node: Node, is_porsche: bool, car_inv: Transform3
 	for child in node.get_children():
 		_collect_wheel_candidates(child, is_porsche, car_inv)
 
-# Fallback geometris khusus mobil Slot 3 (atau model lain yang nama node rodanya acak)
 func _collect_wheels_by_geometry(node: Node, car_inv: Transform3D, full_aabb: AABB) -> void:
 	if node is MeshInstance3D:
 		var mi: MeshInstance3D = node as MeshInstance3D
 		if mi.mesh != null and not _is_excluded_name(str(mi.name)):
 			var aabb: AABB = _get_aabb_in_car_space(mi, car_inv)
 			if aabb.size != Vector3.ZERO:
-				var c: Vector3 = _get_precise_mesh_center(mi, car_inv, aabb.get_center())
+				var c: Vector3 = _get_exact_wheel_hub(mi, car_inv, aabb.get_center())
 				var h_ratio: float = (c.y - full_aabb.position.y) / maxf(full_aabb.size.y, 0.01)
 				var x_ratio: float = absf(c.x) / maxf(full_aabb.size.x * 0.5, 0.01)
 				var yz_ratio: float = aabb.size.y / maxf(aabb.size.z, 0.01)
@@ -270,7 +263,7 @@ func _collect_wheels_by_geometry(node: Node, car_inv: Transform3D, full_aabb: AA
 	for child in node.get_children():
 		_collect_wheels_by_geometry(child, car_inv, full_aabb)
 
-func _setup_wheels_deferred() -> void:
+func _setup_wheels_now() -> void:
 	if car_model == null or not is_inside_tree():
 		return
 
@@ -278,25 +271,26 @@ func _setup_wheels_deferred() -> void:
 	front_wheel_pivots.clear()
 	wheel_spin_pivots.clear()
 
+	# Reset posisi rig roda sebelum hitung koordinat
+	wheel_rig.transform = Transform3D.IDENTITY
+
 	var car_inv: Transform3D = global_transform.affine_inverse()
 	var full_aabb: AABB = _get_aabb_in_car_space(car_model, car_inv)
 	if full_aabb.size != Vector3.ZERO:
 		if full_aabb.position.y < -0.06 or full_aabb.position.y > 0.14:
 			car_model.position.y -= full_aabb.position.y
+			await get_tree().process_frame
 			car_inv = global_transform.affine_inverse()
 			full_aabb = _get_aabb_in_car_space(car_model, car_inv)
 
 	var is_porsche: bool = _has_porsche_wheels(car_model)
 	_collect_wheel_candidates(car_model, is_porsche, car_inv)
 
-	# Jika keyword gagal menemukan 4 roda (seperti Slot 3), pakai deteksi geometris
 	if candidate_wheels.size() < 4 and full_aabb.size != Vector3.ZERO:
-		print("[CAR] Fallback deteksi roda geometris dijalankan...")
 		candidate_wheels.clear()
 		_collect_wheels_by_geometry(car_model, car_inv, full_aabb)
 
 	if candidate_wheels.is_empty():
-		print("[CAR] Tidak ada node roda yang ditemukan.")
 		return
 
 	var avg_z: float = 0.0
@@ -331,12 +325,12 @@ func _setup_wheels_deferred() -> void:
 
 		var steer_pivot: Node3D = Node3D.new()
 		steer_pivot.name = "Steer_" + key
-		steer_pivot.position = pivot_pos
+		steer_pivot.transform = Transform3D(Basis.IDENTITY, pivot_pos)
 		wheel_rig.add_child(steer_pivot)
 
 		var spin_pivot: Node3D = Node3D.new()
 		spin_pivot.name = "Spin_" + key
-		spin_pivot.position = Vector3.ZERO
+		spin_pivot.transform = Transform3D.IDENTITY
 		steer_pivot.add_child(spin_pivot)
 
 		for item in group:
@@ -511,7 +505,6 @@ func _physics_process(delta: float) -> void:
 	var forward: Vector3 = -global_transform.basis.z
 	global_position += forward * current_speed * delta
 
-	# Batas map luas untuk Surabaya - Suramadu - Madura
 	global_position.x = clampf(global_position.x, -4500.0, 4500.0)
 	global_position.z = clampf(global_position.z, -5500.0, 2000.0)
 
@@ -519,9 +512,11 @@ func _physics_process(delta: float) -> void:
 		global_position.y = 0.4
 		linear_velocity = Vector3.ZERO
 
+	# Steer murni di sumbu Y
 	for pv in front_wheel_pivots:
 		pv.rotation = Vector3(0.0, current_steer, 0.0)
 
+	# Spin murni di sumbu X (dibungkus TAU)
 	var spin: float = (current_speed / wheel_radius) * delta
 	wheel_spin_angle = fposmod(wheel_spin_angle - spin, TAU)
 	for sp in wheel_spin_pivots:
