@@ -33,21 +33,23 @@ pointing/emulate_touch_from_mouse=true
 
 [rendering]
 
-renderer/rendering_method="mobile"
-renderer/rendering_method.mobile="mobile"
-
+renderer/rendering_method="forward_plus"
 anti_aliasing/quality/msaa_3d=2
-anti_aliasing/quality/screen_space_aa=1
-anti_aliasing/quality/use_debanding=true
+anti_aliasing/quality/use_taa=true
+anti_aliasing/quality/screen_space_roughness_limiter_enabled=true
 
 textures/default_filters/anisotropic_filtering_level=4
-textures/vram_compression/import_etc2_astc=true
 
-lights_and_shadows/directional_shadow/size=2048
-lights_and_shadows/directional_shadow/size.mobile=2048
-lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
-lights_and_shadows/positional_shadow/atlas_size=2048
-lights_and_shadows/positional_shadow/atlas_size.mobile=2048
+lights_and_shadows/directional_shadow/size=8192
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=5
+lights_and_shadows/positional_shadow/atlas_size=8192
+lights_and_shadows/positional_shadow/soft_shadow_filter_quality=5
 
-environment/glow/use_high_quality=true
-scaling_3d/scale=1.0
+environment/volumetric_fog/volume_size=128
+environment/volumetric_fog/volume_depth=128
+environment/volumetric_fog/use_filter=1
+
+environment/ssao/quality=3
+environment/ssil/quality=3
+environment/sdfgi/probe_ray_count=4
+environment/sdfgi/frames_to_converge=3
