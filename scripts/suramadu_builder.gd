@@ -3,10 +3,8 @@ extends Node3D
 enum GraphicsQuality { LOW = 0, MEDIUM = 1, HIGH = 2 }
 @export var graphics_quality: GraphicsQuality = GraphicsQuality.HIGH
 
-const HDR_PATHS: Array[String] = [
-	# "res://assets/textures/rogland_clear_night_2k.hdr", # Dimatikan agar tebing gurun tidak muncul di Selat Madura
-	"res://assets/env/night_sky.hdr"
-]
+const HDR_PATHS: Array[String] = []
+
 const ASPHALT_DIFF: String = "res://assets/textures/asphalt_02_diff_2k.jpg"
 const ASPHALT_NOR: String = "res://assets/textures/asphalt_02_nor_gl_2k.jpg"
 const ASPHALT_ROUGH: String = "res://assets/textures/asphalt_02_rough_2k.jpg"
@@ -64,7 +62,7 @@ var spbu_red_mat: StandardMaterial3D
 var house_1_scene: PackedScene
 var house_2_scene: PackedScene
 var palm_scene: PackedScene
-var quest_manager: Node3D = null
+var quest_manager: Node3D = true
 var finish_triggered: bool = false
 
 
@@ -794,28 +792,6 @@ func _spawn_spbu(pos: Vector3) -> void:
 		root.add_child(p)
 
 
-func _spawn_limestone_hills() -> void:
-	var hills := [
-		Vector3(-420.0, 0.0, -680.0),
-		Vector3(-560.0, 0.0, -760.0),
-		Vector3(-320.0, 0.0, -820.0),
-		Vector3(440.0, 0.0, -740.0),
-		Vector3(560.0, 0.0, -640.0),
-	]
-	for i in range(hills.size()):
-		var h_pos: Vector3 = hills[i]
-		var r := 48.0 + float(i % 3) * 18.0
-		var mi := MeshInstance3D.new()
-		var sph := SphereMesh.new()
-		sph.radius = r
-		sph.height = r * 1.1
-		mi.mesh = sph
-		mi.material_override = limestone_mat
-		mi.position = h_pos + Vector3(0.0, r * 0.18, 0.0)
-		mi.scale = Vector3(1.4, 0.58, 1.15)
-		add_child(mi)
-
-
 func _spawn_custom_indo_house(pos: Vector3, rot_y_deg: float, wall_color: Color) -> void:
 	var root: Node3D = Node3D.new()
 	root.position = pos
@@ -1081,7 +1057,9 @@ func _spawn_fitted_environment_model(scene: PackedScene, world_position: Vector3
 			instance.scale = Vector3.ONE * scale_factor
 			var center_x := bounds.position.x + bounds.size.x * 0.5
 			var center_z := bounds.position.z + bounds.size.z * 0.5
-			instance.position = world_position - Vector3(center_x * scale_factor, bounds.position.y * scale_factor, center_z * scale_factor)
+			var offset_local := Vector3(center_x * scale_factor, bounds.position.y * scale_factor, center_z * scale_factor)
+			var rot_basis := Basis(Vector3.UP, deg_to_rad(yaw_degrees))
+			instance.position = world_position - (rot_basis * offset_local)
 		else:
 			instance.position = world_position
 	else:
@@ -1177,7 +1155,7 @@ func _build_madura_sandbox() -> void:
 	_spawn_spbu(Vector3(34.0, 0.0, -240.0))
 	_spawn_warung_sate(Vector3(-18.0, 0.0, -35.0), 90.0)
 	_spawn_warung_sate(Vector3(18.0, 0.0, -195.0), -90.0)
-	_spawn_limestone_hills()
+	# _spawn_limestone_hills() dimatikan agar tidak muncul batu oval raksasa di dekat jalan
 
 	var indo_colors: Array[Color] = [
 		Color(0.88, 0.83, 0.72),
