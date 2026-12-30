@@ -9,7 +9,6 @@ extends VehicleBody3D
 @export var turn_speed: float = 2.0
 @export var wheel_radius: float = 0.34
 
-# Variabel yang dipakai scripts/hud.gd
 var steer_input: float = 0.0
 var throttle_input: float = 0.0
 var brake_input: float = 0.0
@@ -95,7 +94,6 @@ func _ready() -> void:
 	else:
 		push_error("[CAR] Gagal memuat: " + model_to_load)
 
-	# 4. Pasang VFX
 	_setup_underglow_and_lights()
 	_setup_exhaust_flames()
 	_setup_tire_smoke()
@@ -104,12 +102,12 @@ func _auto_detect_all_wheels(node: Node) -> void:
 	if node is Node3D:
 		var raw_name: String = node.name
 		var lname: String = raw_name.to_lower()
-		# Khusus Porsche: pakai nama roda pasti (bukan semua "circle" agar bodi tidak ikut muter)
+		# Porsche: gunakan nama node roda eksak (agar bodi kap/bemper tidak ikut terbelokkan)
 		if raw_name in PORSCHE_WHEEL_NAMES:
 			all_wheels.append(node as Node3D)
 			return
-		# Untuk mobil lain (car_2 / car_3): cocokkan kata kunci roda
-		if "wheel" in lname or "tire" in lname or "roda" in lname or "velg" in lname:
+		# Mobil lain (car_2 / car_3): deteksi berdasarkan kata kunci roda
+		if "wheel" in lname or "tire" in lname or "roda" in lname or "velg" in lname or "wheel" in raw_name:
 			all_wheels.append(node as Node3D)
 			return
 	for child in node.get_children():
@@ -305,12 +303,12 @@ func _physics_process(delta: float) -> void:
 	global_position.x = clampf(global_position.x, -2900.0, 2900.0)
 	global_position.z = clampf(global_position.z, -2900.0, 2900.0)
 
-	# Safety net: jangan biarkan mobil jatuh ke void
-	if global_position.y < -1.0:
+	# Safety net: jika di bawah level jalan, kembalikan ke atas aspal
+	if global_position.y < -3.0:
 		global_position.y = 0.5
-		linear_velocity.y = 0.0
+		linear_velocity = Vector3.ZERO
 
-	# Belokkan pivot roda depan (stabil, tidak oleng)
+	# Belokkan pivot roda depan
 	for pv in front_wheel_pivots:
 		pv.rotation = Vector3(0.0, current_steer, 0.0)
 
