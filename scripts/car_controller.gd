@@ -1,7 +1,5 @@
 extends VehicleBody3D
 ## Madura Street Racing - Porsche 911 controller
-## Catatan: script ini mempertahankan penggerak arcade manual dari prototipe.
-## Pastikan Input Map memiliki ui_up, ui_down, ui_left, dan ui_right.
 
 @export_group("Vehicle")
 @export var car_model_path: String = "res://assets/cars/player_car.glb"
@@ -72,10 +70,8 @@ const WHEEL_EXCLUDE_KEYWORDS: Array[String] = [
 	"fender", "arch", "well", "exhaust", "logo", "badge", "chassis", "floor"
 ]
 
-
 func get_speed_kmh() -> float:
 	return absf(current_speed) * 3.6
-
 
 func _resolve_car_model_path() -> String:
 	if has_node("/root/GameState"):
@@ -89,14 +85,12 @@ func _resolve_car_model_path() -> String:
 					return path
 	return car_model_path
 
-
 func _ready() -> void:
 	_setup_camera()
 	_setup_collision()
 	_setup_wheel_rig()
 	_load_car_model()
 	_setup_effects()
-
 
 func _setup_camera() -> void:
 	cam_pivot = Node3D.new()
@@ -112,7 +106,6 @@ func _setup_camera() -> void:
 	cam_pivot.add_child(camera)
 	camera.make_current()
 
-
 func _setup_collision() -> void:
 	if has_node("CollisionShape3D"):
 		return
@@ -124,12 +117,10 @@ func _setup_collision() -> void:
 	collision.position = Vector3(0.0, 0.55, 0.0)
 	add_child(collision)
 
-
 func _setup_wheel_rig() -> void:
 	wheel_rig = Node3D.new()
 	wheel_rig.name = "WheelRig"
 	add_child(wheel_rig)
-
 
 func _load_car_model() -> void:
 	var model_path: String = _resolve_car_model_path()
@@ -151,11 +142,9 @@ func _load_car_model() -> void:
 		return
 
 	car_model.name = "CarModel"
-	# Model Porsche dari sumber yang dikirim menggunakan orientasi terbalik.
 	car_model.rotation_degrees.y = 180.0
 	add_child(car_model)
 	call_deferred("_setup_wheels_now")
-
 
 func _get_local_transform(node: Node) -> Transform3D:
 	var result: Transform3D = Transform3D.IDENTITY
@@ -165,7 +154,6 @@ func _get_local_transform(node: Node) -> Transform3D:
 			result = (current as Node3D).transform * result
 		current = current.get_parent()
 	return result
-
 
 func _get_mesh_aabb_in_car_space(node: Node) -> AABB:
 	var merged: AABB = AABB()
@@ -187,7 +175,6 @@ func _get_mesh_aabb_in_car_space(node: Node) -> AABB:
 			stack.append(child)
 	return merged
 
-
 func _transform_aabb(transform: Transform3D, aabb: AABB) -> AABB:
 	var points: Array[Vector3] = [
 		aabb.position,
@@ -203,26 +190,14 @@ func _transform_aabb(transform: Transform3D, aabb: AABB) -> AABB:
 	var maximum: Vector3 = minimum
 	for i in range(1, points.size()):
 		var point: Vector3 = transform * points[i]
-		minimum = Vector3(
-			minf(minimum.x, point.x),
-			minf(minimum.y, point.y),
-			minf(minimum.z, point.z)
-		)
-		maximum = Vector3(
-			maxf(maximum.x, point.x),
-			maxf(maximum.y, point.y),
-			maxf(maximum.z, point.z)
-		)
+		minimum = Vector3(minf(minimum.x, point.x), minf(minimum.y, point.y), minf(minimum.z, point.z))
+		maximum = Vector3(maxf(maximum.x, point.x), maxf(maximum.y, point.y), maxf(maximum.z, point.z))
 	return AABB(minimum, maximum - minimum)
 
-
-# X pakai bbox center agar lebar ban pas, Y-Z pakai centroid vertex agar tidak oleng
 func _get_exact_wheel_hub_local(node: Node, fallback: Vector3) -> Vector3:
 	var min_v: Vector3 = Vector3(INF, INF, INF)
 	var max_v: Vector3 = Vector3(-INF, -INF, -INF)
-	var sum_yz: Vector2 = Vector2.ZERO
 	var count_v: int = 0
-
 	var stack: Array[Node] = [node]
 	while not stack.is_empty():
 		var cur: Node = stack.pop_back()
@@ -242,17 +217,12 @@ func _get_exact_wheel_hub_local(node: Node, fallback: Vector3) -> Vector3:
 							max_v.x = maxf(max_v.x, p.x)
 							max_v.y = maxf(max_v.y, p.y)
 							max_v.z = maxf(max_v.z, p.z)
-							sum_yz += Vector2(p.y, p.z)
 							count_v += 1
 		for ch in cur.get_children():
 			stack.append(ch)
-
 	if count_v > 0:
-		var bbox_center: Vector3 = (min_v + max_v) * 0.5
-		var avg_yz: Vector2 = sum_yz / float(count_v)
-		return Vector3(bbox_center.x, avg_yz.x, avg_yz.y)
+		return (min_v + max_v) * 0.5
 	return fallback
-
 
 func _is_wheel_name(node_name: String) -> bool:
 	var lower_name: String = node_name.to_lower()
@@ -265,7 +235,6 @@ func _is_wheel_name(node_name: String) -> bool:
 		if keyword in lower_name:
 			return true
 	return false
-
 
 func _collect_wheel_nodes(root: Node) -> Array[Node3D]:
 	var result: Array[Node3D] = []
@@ -283,7 +252,6 @@ func _collect_wheel_nodes(root: Node) -> Array[Node3D]:
 			stack.append(child)
 	return result
 
-
 func _setup_wheels_now() -> void:
 	if car_model == null or not is_inside_tree():
 		wheels_ready = true
@@ -292,39 +260,29 @@ func _setup_wheels_now() -> void:
 	front_wheel_pivots.clear()
 	wheel_spin_pivots.clear()
 	var wheel_nodes: Array[Node3D] = _collect_wheel_nodes(car_model)
-
 	if wheel_nodes.size() < 4:
-		push_warning("[CAR] Kurang dari 4 node roda terdeteksi. Periksa nama node roda pada file GLB.")
+		push_warning("[CAR] Kurang dari 4 node roda terdeteksi.")
 		wheels_ready = true
 		return
 
-	# Pastikan bodi mobil menapak di tanah sebelum menghitung titik roda
 	var full_aabb: AABB = _get_mesh_aabb_in_car_space(car_model)
 	if full_aabb.size != Vector3.ZERO:
 		if full_aabb.position.y < -0.06 or full_aabb.position.y > 0.14:
 			car_model.position.y -= full_aabb.position.y
 
-	# Ambil posisi pusat setiap roda dalam ruang lokal kendaraan (centroid Y-Z)
 	var wheel_data: Array[Dictionary] = []
 	var average_z: float = 0.0
 	for wheel_node in wheel_nodes:
 		var bounds: AABB = _get_mesh_aabb_in_car_space(wheel_node)
 		var center: Vector3 = _get_exact_wheel_hub_local(wheel_node, bounds.get_center())
-		wheel_data.append({
-			"node": wheel_node,
-			"center": center,
-			"bounds": bounds,
-			"volume": bounds.size.x * bounds.size.y * bounds.size.z
-		})
+		wheel_data.append({"node": wheel_node, "center": center, "bounds": bounds, "volume": bounds.size.x * bounds.size.y * bounds.size.z})
 		average_z += center.z
 	average_z /= float(wheel_data.size())
 
 	var groups: Dictionary = {"FL": [], "FR": [], "RL": [], "RR": []}
 	for item in wheel_data:
 		var center: Vector3 = item["center"]
-		var front_rear: String = "F" if center.z < average_z else "R"
-		var left_right: String = "L" if center.x < 0.0 else "R"
-		var key: String = front_rear + left_right
+		var key: String = ("F" if center.z < average_z else "R") + ("L" if center.x < 0.0 else "R")
 		(groups[key] as Array).append(item)
 
 	var measured_radii: Array[float] = []
@@ -332,13 +290,10 @@ func _setup_wheels_now() -> void:
 		var group: Array = groups[key]
 		if group.is_empty():
 			continue
-
-		# Jika GLB memiliki beberapa mesh untuk satu roda, pilih node terbesar.
 		var chosen: Dictionary = group[0]
 		for item in group:
 			if float(item["volume"]) > float(chosen["volume"]):
 				chosen = item
-
 		var pivot_position: Vector3 = chosen["center"]
 		var bounds: AABB = chosen["bounds"]
 		measured_radii.append(maxf(bounds.size.y, bounds.size.z) * 0.5)
@@ -352,7 +307,6 @@ func _setup_wheels_now() -> void:
 		spin_pivot.name = "Spin_" + key
 		steering_pivot.add_child(spin_pivot)
 
-		# Simpan transform lokal sebelum reparent agar posisi dan skala mesh tidak berubah.
 		for item in group:
 			var wheel_node: Node3D = item["node"]
 			if not is_instance_valid(wheel_node):
@@ -370,19 +324,16 @@ func _setup_wheels_now() -> void:
 
 	if not measured_radii.is_empty():
 		var total_radius: float = 0.0
-		for radius in measured_radii:
-			total_radius += radius
+		for r in measured_radii:
+			total_radius += r
 		wheel_radius = clampf(total_radius / float(measured_radii.size()), 0.22, 0.60)
-
 	wheels_ready = true
-
 
 func _setup_effects() -> void:
 	_setup_underglow_and_lights()
 	_setup_exhaust_flames()
 	_setup_tire_smoke()
 	_setup_blob_shadow()
-
 
 func _setup_underglow_and_lights() -> void:
 	underglow_light = OmniLight3D.new()
@@ -411,7 +362,6 @@ func _setup_underglow_and_lights() -> void:
 	tail_light.shadow_enabled = false
 	add_child(tail_light)
 
-
 func _setup_exhaust_flames() -> void:
 	var flame_material: StandardMaterial3D = StandardMaterial3D.new()
 	flame_material.albedo_color = Color(1.0, 0.45, 0.12, 0.8)
@@ -419,7 +369,6 @@ func _setup_exhaust_flames() -> void:
 	flame_material.emission = Color(1.0, 0.28, 0.04)
 	flame_material.emission_energy_multiplier = 4.0
 	flame_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-
 	for side in [-1.0, 1.0]:
 		var flame: MeshInstance3D = MeshInstance3D.new()
 		var cone: CylinderMesh = CylinderMesh.new()
@@ -434,7 +383,6 @@ func _setup_exhaust_flames() -> void:
 		add_child(flame)
 		exhaust_flames.append(flame)
 
-
 func _make_smoke_texture() -> GradientTexture2D:
 	var gradient: Gradient = Gradient.new()
 	gradient.set_color(0, Color(0.7, 0.72, 0.76, 0.4))
@@ -448,7 +396,6 @@ func _make_smoke_texture() -> GradientTexture2D:
 	texture.height = 64
 	return texture
 
-
 func _create_smoke_emitter(position_offset: Vector3, texture: Texture2D) -> GPUParticles3D:
 	var particles: GPUParticles3D = GPUParticles3D.new()
 	particles.position = position_offset
@@ -456,18 +403,16 @@ func _create_smoke_emitter(position_offset: Vector3, texture: Texture2D) -> GPUP
 	particles.lifetime = 0.8
 	particles.emitting = false
 	particles.local_coords = false
-
-	var process_material: ParticleProcessMaterial = ParticleProcessMaterial.new()
-	process_material.direction = Vector3(0.0, 0.5, 1.0)
-	process_material.spread = 30.0
-	process_material.initial_velocity_min = 0.8
-	process_material.initial_velocity_max = 1.8
-	process_material.gravity = Vector3(0.0, 0.8, 0.0)
-	process_material.scale_min = 0.8
-	process_material.scale_max = 2.2
-	process_material.color = Color(0.62, 0.64, 0.68, 0.35)
-	particles.process_material = process_material
-
+	var pm: ParticleProcessMaterial = ParticleProcessMaterial.new()
+	pm.direction = Vector3(0.0, 0.5, 1.0)
+	pm.spread = 30.0
+	pm.initial_velocity_min = 0.8
+	pm.initial_velocity_max = 1.8
+	pm.gravity = Vector3(0.0, 0.8, 0.0)
+	pm.scale_min = 0.8
+	pm.scale_max = 2.2
+	pm.color = Color(0.62, 0.64, 0.68, 0.35)
+	particles.process_material = pm
 	var quad: QuadMesh = QuadMesh.new()
 	quad.size = Vector2(0.85, 0.85)
 	var material: StandardMaterial3D = StandardMaterial3D.new()
@@ -480,7 +425,6 @@ func _create_smoke_emitter(position_offset: Vector3, texture: Texture2D) -> GPUP
 	particles.draw_pass_1 = quad
 	return particles
 
-
 func _setup_tire_smoke() -> void:
 	var smoke_texture: GradientTexture2D = _make_smoke_texture()
 	tire_smoke_left = _create_smoke_emitter(Vector3(-0.8, 0.12, 1.3), smoke_texture)
@@ -488,12 +432,10 @@ func _setup_tire_smoke() -> void:
 	add_child(tire_smoke_left)
 	add_child(tire_smoke_right)
 
-
 func _setup_blob_shadow() -> void:
 	var grad: Gradient = Gradient.new()
-	grad.set_color(0, Color(0.0, 0.0, 0.0, 0.72))
+	grad.set_color(0, Color(0.0, 0.0, 0.0, 0.76))
 	grad.set_color(1, Color(0.0, 0.0, 0.0, 0.0))
-
 	var tex: GradientTexture2D = GradientTexture2D.new()
 	tex.gradient = grad
 	tex.fill = GradientTexture2D.FILL_RADIAL
@@ -501,23 +443,19 @@ func _setup_blob_shadow() -> void:
 	tex.fill_to = Vector2(0.5, 0.0)
 	tex.width = 64
 	tex.height = 64
-
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.albedo_texture = tex
-
 	var quad: QuadMesh = QuadMesh.new()
 	quad.size = Vector2(2.6, 5.1)
 	quad.material = mat
-
 	var shadow_mi: MeshInstance3D = MeshInstance3D.new()
 	shadow_mi.name = "BlobShadow"
 	shadow_mi.mesh = quad
 	shadow_mi.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
 	shadow_mi.position = Vector3(0.0, 0.03, 0.0)
 	add_child(shadow_mi)
-
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
@@ -544,7 +482,6 @@ func _input(event: InputEvent) -> void:
 		var mouse_button: InputEventMouseButton = event as InputEventMouseButton
 		if mouse_button.button_index == MOUSE_BUTTON_LEFT and not mouse_button.pressed:
 			is_dragging_cam = false
-
 
 func _physics_process(delta: float) -> void:
 	if not wheels_ready:
@@ -574,26 +511,22 @@ func _physics_process(delta: float) -> void:
 	else:
 		current_speed = move_toward(current_speed, 0.0, rolling_drag * delta)
 
-	# Kurangi sudut kemudi secara progresif saat kecepatan tinggi.
 	var speed_ratio: float = clampf(absf(current_speed) / maxf(max_speed_mps, 0.1), 0.0, 1.0)
 	var steer_limit: float = lerpf(max_steer_angle, high_speed_steer_limit, speed_ratio)
 	var target_steer: float = steering * steer_limit
 	current_steer = move_toward(current_steer, target_steer, steering_response * delta)
 
-	# Putar badan mobil lebih lembut; kecepatan tinggi memakai yaw rate lebih rendah.
 	if absf(current_speed) > 0.2:
 		var direction_sign: float = 1.0 if current_speed >= 0.0 else -1.0
 		var turn_rate: float = lerpf(low_speed_turn_rate, high_speed_turn_rate, speed_ratio)
 		rotate_y(current_steer * turn_rate * direction_sign * delta)
 
 	sleeping = false
-	# Gerak arcade tetap digunakan agar kompatibel dengan controller prototipe.
 	var forward: Vector3 = -global_transform.basis.z
 	global_position += forward * current_speed * delta
 	global_position.x = clampf(global_position.x, -4500.0, 4500.0)
 	global_position.z = clampf(global_position.z, -5500.0, 2000.0)
 
-	# Sedikit redam selip samping agar mobil tidak terasa melayang.
 	var local_velocity: Vector3 = global_transform.basis.inverse() * linear_velocity
 	local_velocity.x = move_toward(local_velocity.x, 0.0, lateral_grip * delta)
 	linear_velocity = global_transform.basis * local_velocity
@@ -602,7 +535,6 @@ func _physics_process(delta: float) -> void:
 		global_position.y = 0.4
 		linear_velocity = Vector3.ZERO
 
-	# Roda depan mengikuti kemudi (Y), seluruh roda berputar pada sumbu X.
 	for pivot in front_wheel_pivots:
 		pivot.rotation.y = current_steer
 
@@ -612,10 +544,7 @@ func _physics_process(delta: float) -> void:
 	for pivot in wheel_spin_pivots:
 		pivot.rotation.x = wheel_spin_angle
 
-	var drifting: bool = (
-		(absf(current_speed) > 10.0 and absf(steering) > 0.55)
-		or (drift_input and absf(current_speed) > 8.0)
-	)
+	var drifting: bool = (absf(current_speed) > 10.0 and absf(steering) > 0.55) or (drift_input and absf(current_speed) > 8.0)
 	tire_smoke_left.emitting = drifting
 	tire_smoke_right.emitting = drifting
 

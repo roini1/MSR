@@ -21,7 +21,6 @@ var drag_touch_idx: int = -1
 func _ready() -> void:
 	name = "PlayerCharacter"
 	visible = false
-
 	if not has_node("CollisionShape3D"):
 		var col: CollisionShape3D = CollisionShape3D.new()
 		var cap: CapsuleShape3D = CapsuleShape3D.new()
@@ -30,7 +29,6 @@ func _ready() -> void:
 		col.shape = cap
 		col.position = Vector3(0.0, 0.88, 0.0)
 		add_child(col)
-
 	_build_racer_mesh()
 	_ensure_camera()
 
@@ -40,7 +38,6 @@ func _ensure_camera() -> void:
 		cam_pivot.name = "PlayerCamPivot"
 		cam_pivot.position = Vector3(0.0, 1.55, 0.0)
 		add_child(cam_pivot)
-
 	if camera == null or not is_instance_valid(camera):
 		camera = Camera3D.new()
 		camera.name = "PlayerCamera"
@@ -77,24 +74,20 @@ func _build_racer_mesh() -> void:
 	var helmet_mat: StandardMaterial3D = _make_mat(Color(0.96, 0.96, 0.98), 0.18, 0.25)
 	var visor_mat: StandardMaterial3D = _make_mat(Color(0.06, 0.10, 0.18), 0.08, 0.8)
 
-	# Kaki
 	var leg_mesh: BoxMesh = BoxMesh.new()
 	leg_mesh.size = Vector3(0.22, 0.78, 0.24)
 	_add_part(leg_mesh, Vector3(-0.16, 0.39, 0.0), dark_mat, visual_root)
 	_add_part(leg_mesh, Vector3(0.16, 0.39, 0.0), dark_mat, visual_root)
 
-	# Badan / jaket balap
 	var torso_mesh: BoxMesh = BoxMesh.new()
 	torso_mesh.size = Vector3(0.56, 0.68, 0.30)
 	_add_part(torso_mesh, Vector3(0.0, 1.12, 0.0), suit_mat, visual_root)
 
-	# Tangan
 	var arm_mesh: BoxMesh = BoxMesh.new()
 	arm_mesh.size = Vector3(0.18, 0.62, 0.18)
 	_add_part(arm_mesh, Vector3(-0.39, 1.10, 0.0), suit_mat, visual_root)
 	_add_part(arm_mesh, Vector3(0.39, 1.10, 0.0), suit_mat, visual_root)
 
-	# Helm & visor
 	var head_mesh: SphereMesh = SphereMesh.new()
 	head_mesh.radius = 0.21
 	head_mesh.height = 0.42
@@ -112,7 +105,6 @@ func exit_car(car_node: Node3D) -> void:
 	visible = true
 	near_car = true
 
-	# Taruh karakter tepat di samping kiri pintu mobil
 	var side_offset: Vector3 = car_node.global_transform.basis.x * -2.2
 	global_position = Vector3(
 		car_node.global_position.x + side_offset.x,
@@ -123,8 +115,6 @@ func exit_car(car_node: Node3D) -> void:
 	cam_pitch = -16.0
 	velocity = Vector3.ZERO
 	move_input = Vector2.ZERO
-
-	# Aktifkan kamera karakter
 	camera.current = true
 	camera.make_current()
 
@@ -156,7 +146,6 @@ func _input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	if not is_active:
 		return
-
 	if not is_on_floor():
 		velocity.y -= gravity * delta
 	else:
@@ -164,10 +153,7 @@ func _physics_process(delta: float) -> void:
 
 	var input_vec: Vector2 = move_input
 	if input_vec.length() < 0.05:
-		input_vec = Vector2(
-			Input.get_axis("ui_left", "ui_right"),
-			Input.get_axis("ui_up", "ui_down")
-		)
+		input_vec = Vector2(Input.get_axis("ui_left", "ui_right"), Input.get_axis("ui_up", "ui_down"))
 
 	cam_pivot.rotation_degrees = Vector3(cam_pitch, cam_yaw, 0.0)
 	var yaw_basis: Basis = Basis(Vector3.UP, deg_to_rad(cam_yaw))
@@ -188,7 +174,6 @@ func _physics_process(delta: float) -> void:
 	if dir.length() > 0.1 and visual_root != null:
 		visual_root.rotation.y = lerp_angle(visual_root.rotation.y, atan2(-dir.x, -dir.z), delta * 10.0)
 
-	# Cek jarak ke mobil & NPC terdekat
 	near_car = active_car != null and is_instance_valid(active_car) and global_position.distance_to(active_car.global_position) < 8.0
 	nearby_npc = null
 	var best_d: float = 5.0
