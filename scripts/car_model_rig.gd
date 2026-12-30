@@ -1,24 +1,10 @@
 extends RefCounted
 class_name MSRCarRig
 ## Model-agnostic car rigging helper for Madura Street Racing.
-##
-## The shipped GLB files come from different sources (Sketchfab, FBX exports) and
-## disagree on orientation, unit scale and node naming:
-##   * player_car.glb -> Y-up, wheel nodes named "Circle_037_2"
-##   * car_2.glb      -> Z-up (FBX export), wheel nodes named "3_Wheel_002"
-##   * car_3.glb      -> ~16.5 m long (3x too big), wheel nodes "wheelFR_..."
-## Hard-coded node names therefore never match - Godot also rewrites the imported
-## name "Circle.037_2" to "Circle_037_2" - which is why no wheel ever spun.
-##
-## This helper measures the imported scene instead of guessing:
-##   1. find wheel meshes by SHAPE (a disc: two long axes, one thin axle axis)
-##   2. use the wheel diameter as the unit reference to spot oversized junk
-##   3. normalise orientation / scale / grounding of the whole model
-##   4. build steering + spin pivots on the measured hub centres
-## Everything is derived from geometry, so a newly added car GLB needs no edits.
+## Fix: Menghapus perkalian `scale` ganda pada hub_car dan menambah fallback grounding.
 
 const TARGET_LENGTH_M := 4.60
-const JUNK_FACTOR := 12.0        # hide meshes longer than this x wheel diameter
+const JUNK_FACTOR := 12.0
 const FRONT_HINTS: Array[String] = [
 	"steer", "radiator", "grille", "grill", "hood", "bonnet", "headlight",
 	"head_light", "bumper_f", "front", "_fr", "_fl", "fr_", "fl_", "wheel_f",
@@ -30,7 +16,6 @@ const REAR_HINTS: Array[String] = [
 ]
 
 
-## Main entry point. `car_model` must already be inside the scene tree.
 static func rig(car_model: Node3D, options: Dictionary = {}) -> Dictionary:
 	var result := {
 		"ok": false,
@@ -66,7 +51,7 @@ static func rig(car_model: Node3D, options: Dictionary = {}) -> Dictionary:
 	else:
 		_log(result, "no wheel-shaped mesh found")
 
-	# --- 2. junk filter (Sketchfab backdrops, light planes, ...) ------------
+	# --- 2. junk filter -----------------------------------------------------
 	var junk_limit := wheel_diameter * JUNK_FACTOR
 	if junk_limit <= 0.0:
 		junk_limit = _percentile_max_dim(meshes, 0.75) * 25.0
@@ -103,6 +88,8 @@ static func rig(car_model: Node3D, options: Dictionary = {}) -> Dictionary:
 			hub_y += (basis_model * (Vector3(cluster["center"]) * scale)).y
 		hub_y /= float(clusters.size())
 		translation.y += radius - hub_y
+	else:
+		translation.y = -((bounds.position.y - centre.y) * scale) + 0.02
 	var normalise := Transform3D(basis_model.scaled(Vector3.ONE * scale), translation)
 	car_model.transform = normalise
 
@@ -121,7 +108,8 @@ static func rig(car_model: Node3D, options: Dictionary = {}) -> Dictionary:
 	var hubs: Array[Dictionary] = []
 	var index := 0
 	for cluster in clusters:
-		var hub_car: Vector3 = normalise * (Vector3(cluster["center"]) * scale)
+		# FIX: normalise sudah mengandung scale, jadi jangan dikali scale dua kali!
+		var hub_car: Vector3 = normalise * Vector3(cluster["center"])
 		var axle_car: Vector3 = (basis_model * Vector3(cluster["axle"])).normalized()
 		hubs.append({
 			"id": index,
@@ -145,7 +133,6 @@ static func rig(car_model: Node3D, options: Dictionary = {}) -> Dictionary:
 		steer_pivot.add_child(spin_pivot)
 		var axle: Vector3 = hub["axle"]
 		if absf(axle.dot(Vector3.RIGHT)) < 0.92:
-			# The axle is not parallel to X: build a basis whose X IS the axle.
 			var hint := Vector3.UP if absf(axle.dot(Vector3.UP)) < 0.9 else Vector3.FORWARD
 			var spin_basis := Basis()
 			spin_basis.x = axle
@@ -169,10 +156,6 @@ static func rig(car_model: Node3D, options: Dictionary = {}) -> Dictionary:
 	_log(result, "rigged %d wheels, %d of them steerable" % [hubs.size(), result["steer_pivots"].size()])
 	return result
 
-
-# ---------------------------------------------------------------------------
-# measurement helpers
-# ---------------------------------------------------------------------------
 
 static func _collect_meshes(car_model: Node3D) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
@@ -254,7 +237,6 @@ static func _is_wheel_shaped(local_size: Vector3) -> bool:
 	var big := float(dims[2])
 	if big <= 0.001 or thin <= 0.0:
 		return false
-	# A tyre/rim is a disc: two nearly equal large axes, one clearly thinner axle.
 	return thin < big * 0.55 and mid > big * 0.70
 
 
@@ -266,7 +248,6 @@ static func _detect_wheel_clusters(meshes: Array[Dictionary]) -> Array[Dictionar
 	if candidates.size() < 2:
 		return []
 
-	# Tyre, rim and brake disc are separate nodes sharing one hub: cluster them.
 	var clusters: Array[Dictionary] = []
 	for entry in candidates:
 		var centre := Vector3(entry["center"])
@@ -298,7 +279,6 @@ static func _detect_wheel_clusters(meshes: Array[Dictionary]) -> Array[Dictionar
 				"nodes": [entry["node"]] as Array,
 			})
 
-	# Keep clusters whose radius matches the dominant wheel size.
 	var radii: Array[float] = []
 	for cluster in clusters:
 		radii.append(float(cluster["radius"]))
@@ -361,7 +341,6 @@ static func _shortest_axis(size: Vector3) -> int:
 	return axis
 
 
-## Rotation that puts car length on Z (nose at -Z), height on Y, width on X.
 static func _orientation_basis(bounds: AABB, meshes: Array[Dictionary], front_override: float, result: Dictionary) -> Basis:
 	var size := bounds.size
 	var length_axis := _longest_axis(size)
@@ -370,7 +349,7 @@ static func _orientation_basis(bounds: AABB, meshes: Array[Dictionary], front_ov
 
 	var front_sign := front_override if absf(front_override) > 0.5 else _detect_front_sign(bounds, meshes, length_axis)
 	var up_image := Vector3.UP
-	var length_image := Vector3.FORWARD * front_sign          # nose -> -Z
+	var length_image := Vector3.FORWARD * front_sign
 	var width_image := up_image.cross(length_image).normalized()
 
 	var basis := Basis()
@@ -415,8 +394,6 @@ static func _detect_front_sign(bounds: AABB, meshes: Array[Dictionary], length_a
 	return 1.0
 
 
-## Keeps the four real wheels when flat discs (roof, seats, steering wheel) also
-## matched the wheel shape test.
 static func _pick_four_wheels(hubs: Array[Dictionary], result: Dictionary) -> Array[Dictionary]:
 	if hubs.size() <= 4:
 		return hubs
