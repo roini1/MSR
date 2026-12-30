@@ -1,7 +1,7 @@
 extends Node3D
 
 enum GraphicsQuality { LOW = 0, MEDIUM = 1, HIGH = 2 }
-@export var graphics_quality: GraphicsQuality = GraphicsQuality.MEDIUM
+@export var graphics_quality: GraphicsQuality = GraphicsQuality.HIGH
 
 const HDR_PATHS: Array[String] = [
 	"res://assets/textures/rogland_clear_night_2k.hdr",
@@ -21,7 +21,6 @@ const QUEST_MANAGER_SCRIPT_PATH: String = "res://scripts/quest_manager.gd"
 const SHADER_WET_ASPHALT: String = "res://shaders/wet_asphalt.gdshader"
 const SHADER_SEA_WATER: String = "res://shaders/sea_water.gdshader"
 
-# Dimensi Jembatan Suramadu
 const TRACK_START_Z: float = 220.0
 const TRACK_LENGTH: float = 4200.0
 const TRACK_WIDTH: float = 22.0
@@ -114,7 +113,7 @@ func _setup_environment() -> void:
 	if panorama != null:
 		var sky_mat: PanoramaSkyMaterial = PanoramaSkyMaterial.new()
 		sky_mat.panorama = panorama
-		sky_mat.energy_multiplier = 0.90
+		sky_mat.energy_multiplier = 0.92
 		sky.sky_material = sky_mat
 	else:
 		var procedural_sky: ProceduralSkyMaterial = ProceduralSkyMaterial.new()
@@ -131,22 +130,23 @@ func _setup_environment() -> void:
 	env_res.sky = sky
 	env_res.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env_res.ambient_light_sky_contribution = 0.72
-	env_res.ambient_light_energy = 0.75
+	env_res.ambient_light_energy = 0.78
 	env_res.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 
 	env_res.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env_res.tonemap_exposure = 1.14
+	env_res.tonemap_exposure = 1.18
 	env_res.tonemap_white = 6.0
 	env_res.adjustment_enabled = true
 	env_res.adjustment_brightness = 1.02
-	env_res.adjustment_contrast = 1.14
-	env_res.adjustment_saturation = 1.18
+	env_res.adjustment_contrast = 1.18
+	env_res.adjustment_saturation = 1.24
 
 	env_res.fog_enabled = true
 	env_res.fog_light_color = Color(0.07, 0.11, 0.20)
 	env_res.fog_light_energy = 0.92
-	env_res.fog_density = 0.0020
+	env_res.fog_density = 0.0018
 	env_res.fog_sky_affect = 0.42
+	env_res.fog_aerial_perspective = 0.45
 
 	world_env_node.environment = env_res
 	add_child(world_env_node)
@@ -155,7 +155,7 @@ func _setup_environment() -> void:
 	moon_light.name = "MoonLight"
 	moon_light.rotation_degrees = Vector3(-34.0, -28.0, 0.0)
 	moon_light.light_color = Color(0.68, 0.80, 1.0)
-	moon_light.light_energy = 1.2
+	moon_light.light_energy = 1.35
 	moon_light.shadow_bias = 0.04
 	moon_light.shadow_normal_bias = 1.2
 	add_child(moon_light)
@@ -195,20 +195,37 @@ func apply_graphics_quality(q: GraphicsQuality) -> void:
 				(asphalt_mat as ShaderMaterial).set_shader_parameter("enable_rain_ripples", false)
 		GraphicsQuality.HIGH:
 			vp.scaling_3d_scale = 1.0
-			vp.msaa_3d = Viewport.MSAA_2X
+			vp.msaa_3d = Viewport.MSAA_4X
+			vp.use_debanding = true
 			moon_light.shadow_enabled = true
 			moon_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-			moon_light.directional_shadow_max_distance = 130.0
+			moon_light.directional_shadow_max_distance = 150.0
+			moon_light.light_energy = 1.35
+
+			env_res.tonemap_mode = Environment.TONE_MAPPER_ACES
+			env_res.tonemap_exposure = 1.18
+			env_res.adjustment_enabled = true
+			env_res.adjustment_contrast = 1.18
+			env_res.adjustment_saturation = 1.24
+
 			env_res.glow_enabled = true
-			env_res.glow_intensity = 0.75
-			env_res.glow_strength = 1.08
-			env_res.glow_bloom = 0.18
+			env_res.glow_intensity = 0.85
+			env_res.glow_strength = 1.15
+			env_res.glow_bloom = 0.22
 			env_res.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
-			env_res.glow_hdr_threshold = 0.95
-			env_res.fog_density = 0.0017
+			env_res.glow_hdr_threshold = 0.88
+
+			env_res.fog_enabled = true
+			env_res.fog_density = 0.0018
+			env_res.fog_aerial_perspective = 0.45
+
 			RenderingServer.directional_shadow_atlas_set_size(2048, true)
 			if asphalt_mat is ShaderMaterial:
-				(asphalt_mat as ShaderMaterial).set_shader_parameter("enable_rain_ripples", true)
+				var am := asphalt_mat as ShaderMaterial
+				am.set_shader_parameter("wetness", 0.90)
+				am.set_shader_parameter("puddle_roughness", 0.025)
+				am.set_shader_parameter("enable_rain_ripples", true)
+				am.set_shader_parameter("ripple_speed", 2.2)
 
 
 func _make_grass_soil_material() -> StandardMaterial3D:
@@ -250,8 +267,10 @@ func _setup_materials() -> void:
 			a_shader_mat.set_shader_parameter("roughness_tex", load(ASPHALT_ROUGH) as Texture2D)
 			a_shader_mat.set_shader_parameter("use_roughness_tex", true)
 		a_shader_mat.set_shader_parameter("uv_scale", Vector2(2.0, 24.0))
-		a_shader_mat.set_shader_parameter("wetness", 0.78)
+		a_shader_mat.set_shader_parameter("wetness", 0.90)
+		a_shader_mat.set_shader_parameter("puddle_roughness", 0.025)
 		a_shader_mat.set_shader_parameter("enable_rain_ripples", graphics_quality == GraphicsQuality.HIGH)
+		a_shader_mat.set_shader_parameter("ripple_speed", 2.2)
 		asphalt_mat = a_shader_mat
 	else:
 		var a_fb: StandardMaterial3D = StandardMaterial3D.new()
@@ -438,9 +457,7 @@ func _spawn_suramadu_pylon(pylon_z: float) -> void:
 		_make_box(Vector3(3.4, 146.0, 5.2), Vector3(leg_x, 49.0, pylon_z), pylon_mat, false, Vector3(0.0, 0.0, side * 1.6))
 		var strip_x: float = _get_pylon_leg_x(76.0, side) - side * 1.72
 		_make_box(Vector3(0.22, 62.0, 0.72), Vector3(strip_x, 76.0, pylon_z), pylon_glow_mat, false, Vector3(0.0, 0.0, side * 1.6))
-		# Pondasi beton raksasa (pile cap) di permukaan laut
 		_make_box(Vector3(10.5, 6.2, 14.5), Vector3(_get_pylon_leg_x(SEA_LEVEL_Y, side), SEA_LEVEL_Y + 1.5, pylon_z), concrete_mat, false)
-		# Lampu beacon merah penerbangan
 		var beacon: MeshInstance3D = MeshInstance3D.new()
 		var sph: SphereMesh = SphereMesh.new()
 		sph.radius = 0.78
@@ -450,14 +467,12 @@ func _spawn_suramadu_pylon(pylon_z: float) -> void:
 		beacon.position = Vector3(_get_pylon_leg_x(122.0, side), 123.0, pylon_z)
 		add_child(beacon)
 
-	# Crossbeam bawah, tengah, atas khas Suramadu
 	_make_box(Vector3(38.0, 4.4, 6.2), Vector3(0.0, -3.5, pylon_z), concrete_mat, false)
 	_make_box(Vector3(33.0, 4.8, 4.4), Vector3(0.0, 52.0, pylon_z), pylon_mat, false)
 	_make_box(Vector3(29.5, 5.4, 4.4), Vector3(0.0, 112.0, pylon_z), pylon_mat, false)
 	_make_box(Vector3(26.0, 0.35, 1.1), Vector3(0.0, 54.6, pylon_z), pylon_glow_mat, false)
 	_make_box(Vector3(22.0, 0.35, 1.1), Vector3(0.0, 114.8, pylon_z), pylon_glow_mat, false)
 
-	# 24 kabel cable-stayed per sisi (kipas penuh)
 	var cable_count: int = 12
 	for side in [-1.0, 1.0]:
 		for dir_z in [-1.0, 1.0]:
@@ -471,11 +486,9 @@ func _spawn_suramadu_pylon(pylon_z: float) -> void:
 
 
 func _spawn_toll_gate(z_pos: float, total_w: float) -> void:
-	# Kanopi Gerbang Tol Suramadu
 	_make_box(Vector3(total_w + 8.0, 1.4, 12.0), Vector3(0.0, 9.2, z_pos), toll_blue_mat, false)
 	_make_box(Vector3(total_w + 8.4, 0.45, 12.4), Vector3(0.0, 10.1, z_pos), pylon_glow_mat, false)
 
-	# 6 gardu tol + tiang penyangga
 	var lane_count: int = 6
 	for i in range(lane_count + 1):
 		var x: float = lerpf(-total_w * 0.5 - 1.5, total_w * 0.5 + 1.5, float(i) / float(lane_count))
@@ -670,18 +683,13 @@ func _build_suramadu_bridge() -> void:
 	var deck_center_z: float = TRACK_START_Z - TRACK_LENGTH * 0.5
 	var full_deck_w: float = TRACK_WIDTH + MOTOR_LANE_W * 2.0 + 2.4
 
-	# Laut Selat Madura
 	_make_box(Vector3(11000.0, 1.0, 11000.0), Vector3(0.0, SEA_LEVEL_Y, deck_center_z), sea_mat, false)
-
-	# Jalan utama mobil + jalur motor kiri-kanan (persis Suramadu asli)
 	_make_box(Vector3(full_deck_w, 0.4, TRACK_LENGTH), Vector3(0.0, -0.2, deck_center_z), asphalt_mat, true)
 	_make_box(Vector3(full_deck_w + 2.4, 1.6, TRACK_LENGTH), Vector3(0.0, -1.2, deck_center_z), concrete_mat, false)
 
-	# Garis kuning tepi jalur mobil
 	_make_box(Vector3(0.24, 0.02, TRACK_LENGTH), Vector3(-TRACK_WIDTH * 0.5 + 0.65, 0.015, deck_center_z), yellow_line_mat, false)
 	_make_box(Vector3(0.24, 0.02, TRACK_LENGTH), Vector3(TRACK_WIDTH * 0.5 - 0.65, 0.015, deck_center_z), yellow_line_mat, false)
 
-	# Separator beton pemisah jalur mobil & motor
 	for side in [-1.0, 1.0]:
 		var sep_x: float = side * (TRACK_WIDTH * 0.5 + 0.45)
 		_make_box(Vector3(0.62, 0.72, TRACK_LENGTH), Vector3(sep_x, 0.36, deck_center_z), concrete_mat, true)
@@ -708,13 +716,10 @@ func _build_suramadu_bridge() -> void:
 	_spawn_overhead_sign(-3850.0, TRACK_WIDTH, "SELAMAT DATANG DI MADURA", Color(0.06, 0.36, 0.22))
 
 
-# ==================== MADURA SANDBOX (FULL ISLAND) ====================
-
 func _spawn_madura_mosque(pos: Vector3) -> void:
 	var root := Node3D.new()
 	root.position = pos
 	add_child(root)
-	# Bangunan utama
 	var base := MeshInstance3D.new()
 	var bb := BoxMesh.new()
 	bb.size = Vector3(24.0, 9.0, 22.0)
@@ -722,7 +727,6 @@ func _spawn_madura_mosque(pos: Vector3) -> void:
 	base.material_override = pylon_mat
 	base.position = Vector3(0.0, 4.5, 0.0)
 	root.add_child(base)
-	# Kubah hijau emas
 	var dome := MeshInstance3D.new()
 	var ds := SphereMesh.new()
 	ds.radius = 7.5
@@ -731,7 +735,6 @@ func _spawn_madura_mosque(pos: Vector3) -> void:
 	dome.material_override = mosque_dome_mat
 	dome.position = Vector3(0.0, 12.2, 0.0)
 	root.add_child(dome)
-	# Menara kembar
 	for side in [-1.0, 1.0]:
 		var m := MeshInstance3D.new()
 		var mc := CylinderMesh.new()
@@ -749,7 +752,6 @@ func _spawn_warung_sate(pos: Vector3, rot_y: float) -> void:
 	root.position = pos
 	root.rotation_degrees.y = rot_y
 	add_child(root)
-	# Tenda merah khas sate Madura
 	var tent := MeshInstance3D.new()
 	var tb := BoxMesh.new()
 	tb.size = Vector3(7.0, 0.4, 4.2)
@@ -757,7 +759,6 @@ func _spawn_warung_sate(pos: Vector3, rot_y: float) -> void:
 	tent.material_override = warung_red_mat
 	tent.position = Vector3(0.0, 3.2, 0.0)
 	root.add_child(tent)
-	# Gerobak + lampu hangat
 	var cart := MeshInstance3D.new()
 	var cb := BoxMesh.new()
 	cb.size = Vector3(2.2, 1.8, 1.1)
@@ -796,7 +797,6 @@ func _spawn_spbu(pos: Vector3) -> void:
 
 
 func _spawn_limestone_hills() -> void:
-	# Bukit Kapur khas Madura (Bukit Jaddih / Arosbaya) di sisi utara
 	var hills := [
 		Vector3(-420.0, 0.0, -680.0),
 		Vector3(-560.0, 0.0, -760.0),
@@ -1153,23 +1153,18 @@ func _spawn_sandbox_rice_field(center: Vector2, dimensions: Vector2, seed_value:
 
 
 func _build_madura_sandbox() -> void:
-	# Laut di sekeliling Pulau Madura
 	_make_box(Vector3(5200.0, 1.0, 5200.0), Vector3(0.0, -4.5, -250.0), sea_mat, false)
-	# Daratan utama Pulau Madura
 	_make_box(Vector3(1450.0, 4.0, 1400.0), Vector3(0.0, -2.02, -280.0), land_mat, true)
 
-	# Jalan Nasional Lintas Madura (Bangkalan - Sampang - Pamekasan - Sumenep)
 	var w: float = 16.0
 	for xr in [-280.0, 0.0, 280.0]:
 		_make_box(Vector3(w, 0.12, 860.0), Vector3(xr, -0.04, -320.0), asphalt_mat, true)
 	for zr in [100.0, -180.0, -460.0, -740.0]:
 		_make_box(Vector3(580.0, 0.12, w), Vector3(0.0, -0.035, zr), asphalt_mat, true)
-	# Drift Plaza / Alun-Alun
 	_make_box(Vector3(110.0, 0.10, 110.0), Vector3(140.0, -0.045, -320.0), asphalt_mat, true)
 
 	_build_sandbox_road_details()
 
-	# Sawah berair khas Madura
 	var plots: Array[Vector2] = [
 		Vector2(-140.0, 40.0), Vector2(140.0, 40.0),
 		Vector2(-140.0, -320.0), Vector2(140.0, -320.0),
@@ -1178,7 +1173,6 @@ func _build_madura_sandbox() -> void:
 	for i in range(plots.size()):
 		_spawn_sandbox_rice_field(plots[i], Vector2(142.0, 104.0), 7300 + i * 19)
 
-	# Landmark Pulau Madura
 	_spawn_overhead_sign(60.0, 16.0, "KOTA BANGKALAN", Color(0.06, 0.36, 0.22))
 	_spawn_overhead_sign(-420.0, 16.0, "SAMPANG - PAMEKASAN - SUMENEP", Color(0.06, 0.36, 0.22))
 	_spawn_madura_mosque(Vector3(-42.0, 0.0, -120.0))
@@ -1187,7 +1181,6 @@ func _build_madura_sandbox() -> void:
 	_spawn_warung_sate(Vector3(18.0, 0.0, -195.0), -90.0)
 	_spawn_limestone_hills()
 
-	# Perumahan warga Madura
 	var indo_colors: Array[Color] = [
 		Color(0.88, 0.83, 0.72),
 		Color(0.72, 0.82, 0.74),
