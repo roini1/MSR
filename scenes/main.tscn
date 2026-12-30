@@ -1,4 +1,4 @@
-[gd_scene load_steps=5 format=3 uid="uid://msr_main_v3"]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/suramadu_builder.gd" id="1_world"]
 [ext_resource type="Script" path="res://scripts/car_controller.gd" id="2_car"]
@@ -10,7 +10,7 @@
 [node name="World" type="Node3D" parent="."]
 script = ExtResource("1_world")
 
-[node name="Car" type="VehicleBody3D" parent="."]
+[node name="Car" type="CharacterBody3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
 script = ExtResource("2_car")
 
