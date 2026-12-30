@@ -1,9 +1,9 @@
 extends VehicleBody3D
 
 @export var car_model_path: String = "res://assets/cars/player_car.glb"
-@export var max_speed_mps: float = 55.0
-@export var accel: float = 20.0
-@export var brake_decel: float = 30.0
+@export var max_speed_mps: float = 58.0
+@export var accel: float = 21.0
+@export var brake_decel: float = 32.0
 @export var drag: float = 4.5
 @export var max_steer_angle: float = 0.42
 @export var turn_speed: float = 2.0
@@ -19,8 +19,10 @@ var nitro: float = 100.0
 
 var current_speed: float = 0.0
 var current_steer: float = 0.0
+var wheel_spin_angle: float = 0.0
 
 var car_model: Node3D
+var wheel_rig: Node3D
 var cam_pivot: Node3D
 var camera: Camera3D
 var underglow_light: OmniLight3D
@@ -28,7 +30,7 @@ var exhaust_flames: Array[MeshInstance3D] = []
 var tire_smoke_left: GPUParticles3D
 var tire_smoke_right: GPUParticles3D
 
-var all_wheels: Array[Node3D] = []
+var candidate_wheels: Array[Dictionary] = []
 var front_wheel_pivots: Array[Node3D] = []
 var wheel_spin_pivots: Array[Node3D] = []
 
@@ -38,11 +40,22 @@ var cam_distance: float = 5.8
 var is_dragging_cam: bool = false
 var drag_touch_index: int = -1
 
-const PORSCHE_WHEEL_NAMES: Array = [
+const PORSCHE_WHEEL_NAMES: Array[String] = [
 	"Circle.038_1", "Circle_038_1",
 	"Circle.037_2", "Circle_037_2",
 	"Circle.051_37", "Circle_051_37",
 	"Circle.050_51", "Circle_050_51"
+]
+
+const WHEEL_KEYWORDS: Array[String] = [
+	"wheel", "tire", "tyre", "rim", "velg", "roda", "ban"
+]
+
+const WHEEL_EXCLUDE_KEYWORDS: Array[String] = [
+	"steering", "setir", "caliper", "brake", "disc", "rotor",
+	"interior", "dash", "seat", "body", "door", "hood", "bumper",
+	"wing", "spoiler", "glass", "window", "light", "lamp", "mirror",
+	"fender", "arch", "well", "exhaust", "logo", "badge"
 ]
 
 func get_speed_kmh() -> float:
@@ -82,7 +95,12 @@ func _ready() -> void:
 		col.position = Vector3(0.0, 0.55, 0.0)
 		add_child(col)
 
-	# 3. Muat model mobil sesuai pilihan di GameState
+	# 3. Rig roda bersih (scale 1,1,1, sumbu sejajar penuh dengan bodi mobil)
+	wheel_rig = Node3D.new()
+	wheel_rig.name = "WheelRig"
+	add_child(wheel_rig)
+
+	# 4. Muat model mobil sesuai pilihan di GameState
 	var model_to_load: String = _resolve_car_model_path()
 	print("[CAR] Memuat model: ", model_to_load)
 
@@ -91,68 +109,190 @@ func _ready() -> void:
 		car_model = (packed as PackedScene).instantiate() as Node3D
 		car_model.rotation_degrees.y = 180.0
 		add_child(car_model)
-		_auto_detect_all_wheels(car_model)
-		_setup_wheel_pivots()
+		call_deferred("_setup_wheels_deferred")
 	else:
 		push_error("[CAR] Gagal memuat: " + model_to_load)
 
-	# 4. Pasang VFX
+	# 5. Pasang VFX
 	_setup_underglow_and_lights()
 	_setup_exhaust_flames()
 	_setup_tire_smoke()
 
-func _auto_detect_all_wheels(node: Node) -> void:
-	if node is Node3D:
-		var raw_name: String = node.name
-		var lname: String = raw_name.to_lower()
-		# Khusus Porsche: pakai nama roda eksak agar kap/bemper tidak ikut berputar
-		if raw_name in PORSCHE_WHEEL_NAMES:
-			all_wheels.append(node as Node3D)
-			return
-		# Untuk mobil lain (car_2 / car_3): cocokkan kata kunci roda
-		if "wheel" in lname or "tire" in lname or "roda" in lname or "velg" in lname:
-			all_wheels.append(node as Node3D)
-			return
-	for child in node.get_children():
-		_auto_detect_all_wheels(child)
+func _transform_aabb(xf: Transform3D, aabb: AABB) -> AABB:
+	var corners: Array[Vector3] = [
+		aabb.position,
+		aabb.position + Vector3(aabb.size.x, 0.0, 0.0),
+		aabb.position + Vector3(0.0, aabb.size.y, 0.0),
+		aabb.position + Vector3(0.0, 0.0, aabb.size.z),
+		aabb.position + Vector3(aabb.size.x, aabb.size.y, 0.0),
+		aabb.position + Vector3(aabb.size.x, 0.0, aabb.size.z),
+		aabb.position + Vector3(0.0, aabb.size.y, aabb.size.z),
+		aabb.position + aabb.size
+	]
+	var min_v: Vector3 = xf * corners[0]
+	var max_v: Vector3 = min_v
+	for i in range(1, corners.size()):
+		var pt: Vector3 = xf * corners[i]
+		min_v = Vector3(minf(min_v.x, pt.x), minf(min_v.y, pt.y), minf(min_v.z, pt.z))
+		max_v = Vector3(maxf(max_v.x, pt.x), maxf(max_v.y, pt.y), maxf(max_v.z, pt.z))
+	return AABB(min_v, max_v - min_v)
 
-func _get_wheel_center(w: Node3D) -> Vector3:
-	if w is MeshInstance3D:
-		var mi: MeshInstance3D = w as MeshInstance3D
+func _get_aabb_in_car_space(node: Node, car_inv: Transform3D) -> AABB:
+	var result: AABB = AABB()
+	var has_aabb: bool = false
+	if node is MeshInstance3D:
+		var mi: MeshInstance3D = node as MeshInstance3D
 		if mi.mesh != null:
-			return mi.global_transform * mi.mesh.get_aabb().get_center()
-	return w.global_transform.origin
+			var rel_xf: Transform3D = car_inv * mi.global_transform
+			var xformed: AABB = _transform_aabb(rel_xf, mi.mesh.get_aabb())
+			result = xformed
+			has_aabb = true
+	for child in node.get_children():
+		var child_aabb: AABB = _get_aabb_in_car_space(child, car_inv)
+		if child_aabb.size != Vector3.ZERO:
+			if has_aabb:
+				result = result.merge(child_aabb)
+			else:
+				result = child_aabb
+				has_aabb = true
+	return result
 
-func _setup_wheel_pivots() -> void:
-	front_wheel_pivots.clear()
-	wheel_spin_pivots.clear()
-	if all_wheels.is_empty():
+func _has_porsche_wheels(node: Node) -> bool:
+	if str(node.name) in PORSCHE_WHEEL_NAMES:
+		return true
+	for child in node.get_children():
+		if _has_porsche_wheels(child):
+			return true
+	return false
+
+func _matches_wheel_keyword(raw_name: String) -> bool:
+	var lname: String = raw_name.to_lower()
+	for ex in WHEEL_EXCLUDE_KEYWORDS:
+		if ex in lname:
+			return false
+	for kw in WHEEL_KEYWORDS:
+		if kw in lname:
+			return true
+	return false
+
+func _collect_wheel_candidates(node: Node, is_porsche: bool, car_inv: Transform3D) -> void:
+	if node != car_model and node is Node3D:
+		var raw_name: String = str(node.name)
+		if is_porsche:
+			if raw_name in PORSCHE_WHEEL_NAMES:
+				var paabb: AABB = _get_aabb_in_car_space(node, car_inv)
+				if paabb.size != Vector3.ZERO:
+					candidate_wheels.append({
+						"node": node as Node3D,
+						"aabb": paabb,
+						"center": paabb.get_center(),
+						"volume": paabb.size.x * paabb.size.y * paabb.size.z
+					})
+				return
+		else:
+			if _matches_wheel_keyword(raw_name):
+				var waabb: AABB = _get_aabb_in_car_space(node, car_inv)
+				if waabb.size != Vector3.ZERO:
+					var max_dim: float = maxf(waabb.size.x, maxf(waabb.size.y, waabb.size.z))
+					var c: Vector3 = waabb.get_center()
+					# Abaikan grup induk (misal node "Wheels" berisi 4 ban sekaligus -> size > 1.15m)
+					if max_dim >= 0.20 and max_dim <= 1.15 and c.y >= -0.35 and c.y <= 0.90:
+						candidate_wheels.append({
+							"node": node as Node3D,
+							"aabb": waabb,
+							"center": c,
+							"volume": waabb.size.x * waabb.size.y * waabb.size.z
+						})
+						return
+	for child in node.get_children():
+		_collect_wheel_candidates(child, is_porsche, car_inv)
+
+func _setup_wheels_deferred() -> void:
+	if car_model == null or not is_inside_tree():
 		return
 
+	candidate_wheels.clear()
+	front_wheel_pivots.clear()
+	wheel_spin_pivots.clear()
+
+	# Rapikan ketinggian bodi agar ban tepat menyentuh aspal (y = 0)
+	var car_inv: Transform3D = global_transform.affine_inverse()
+	var full_aabb: AABB = _get_aabb_in_car_space(car_model, car_inv)
+	if full_aabb.size != Vector3.ZERO:
+		if full_aabb.position.y < -0.06 or full_aabb.position.y > 0.14:
+			car_model.position.y -= full_aabb.position.y
+			car_inv = global_transform.affine_inverse()
+
+	var is_porsche: bool = _has_porsche_wheels(car_model)
+	_collect_wheel_candidates(car_model, is_porsche, car_inv)
+
+	if candidate_wheels.is_empty():
+		print("[CAR] Tidak ada node roda yang cocok.")
+		return
+
+	# Cari titik tengah Z untuk membagi roda depan vs belakang
 	var avg_z: float = 0.0
-	for w in all_wheels:
-		avg_z += _get_wheel_center(w).z
-	avg_z /= float(all_wheels.size())
+	for item in candidate_wheels:
+		avg_z += (item["center"] as Vector3).z
+	avg_z /= float(candidate_wheels.size())
 
-	for w in all_wheels:
-		var center: Vector3 = _get_wheel_center(w)
-		var parent_node: Node = w.get_parent()
+	# Kelompokkan semua mesh roda (ban + velg) ke 4 sudut mobil: FL, FR, RL, RR
+	var clusters: Dictionary = {
+		"FL": [], "FR": [], "RL": [], "RR": []
+	}
+	for item in candidate_wheels:
+		var c: Vector3 = item["center"] as Vector3
+		var is_front: bool = c.z < avg_z # Di Godot forward mobil = -Z
+		var is_left: bool = c.x < 0.0
+		var key: String = ("F" if is_front else "R") + ("L" if is_left else "R")
+		(clusters[key] as Array).append(item)
 
-		# Pivot kemudi (untuk roda depan)
+	var radius_sum: float = 0.0
+	var radius_count: int = 0
+
+	for key in ["FL", "FR", "RL", "RR"]:
+		var group: Array = clusters[key] as Array
+		if group.is_empty():
+			continue
+
+		# Pakai pusat AABB dari mesh bervolume terbesar di sudut ini (ban/roda utama)
+		var best_item: Dictionary = group[0] as Dictionary
+		for item in group:
+			var d: Dictionary = item as Dictionary
+			if float(d["volume"]) > float(best_item["volume"]):
+				best_item = d
+
+		var pivot_pos: Vector3 = best_item["center"] as Vector3
+		var best_aabb: AABB = best_item["aabb"] as AABB
+		radius_sum += best_aabb.size.y * 0.5
+		radius_count += 1
+
+		# Buat pivot di dalam wheel_rig (axis 100% lurus dengan bodi mobil -> tidak oleng!)
 		var steer_pivot: Node3D = Node3D.new()
-		parent_node.add_child(steer_pivot)
-		steer_pivot.global_position = center
+		steer_pivot.name = "Steer_" + key
+		steer_pivot.position = pivot_pos
+		wheel_rig.add_child(steer_pivot)
 
-		# Pivot putaran tepat di tengah ban (mencegah roda lepas/mengorbit)
 		var spin_pivot: Node3D = Node3D.new()
+		spin_pivot.name = "Spin_" + key
+		spin_pivot.position = Vector3.ZERO
 		steer_pivot.add_child(spin_pivot)
-		spin_pivot.global_position = center
 
-		w.reparent(spin_pivot, true)
+		var names_debug: Array[String] = []
+		for item in group:
+			var n: Node3D = (item as Dictionary)["node"] as Node3D
+			if is_instance_valid(n):
+				names_debug.append(str(n.name))
+				n.reparent(spin_pivot, true)
 
 		wheel_spin_pivots.append(spin_pivot)
-		if center.z < avg_z:
+		if key.begins_with("F"):
 			front_wheel_pivots.append(steer_pivot)
+
+		print("[CAR] Roda ", key, " pos=", pivot_pos, " nodes=", names_debug)
+
+	if radius_count > 0:
+		wheel_radius = clampf(radius_sum / float(radius_count), 0.26, 0.45)
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
@@ -191,8 +331,8 @@ func _setup_underglow_and_lights() -> void:
 		var hl: SpotLight3D = SpotLight3D.new()
 		hl.position = Vector3(side * 0.65, 0.65, -2.0)
 		hl.light_color = Color(0.95, 0.97, 1.0)
-		hl.light_energy = 4.0
-		hl.spot_range = 50.0
+		hl.light_energy = 4.5
+		hl.spot_range = 55.0
 		hl.spot_angle = 35.0
 		hl.shadow_enabled = false
 		add_child(hl)
@@ -200,8 +340,8 @@ func _setup_underglow_and_lights() -> void:
 	var tail_light: OmniLight3D = OmniLight3D.new()
 	tail_light.position = Vector3(0.0, 0.7, 2.2)
 	tail_light.light_color = Color(1.0, 0.05, 0.05)
-	tail_light.light_energy = 2.0
-	tail_light.omni_range = 4.0
+	tail_light.light_energy = 2.2
+	tail_light.omni_range = 4.5
 	tail_light.shadow_enabled = false
 	add_child(tail_light)
 
@@ -314,23 +454,24 @@ func _physics_process(delta: float) -> void:
 	var forward: Vector3 = -global_transform.basis.z
 	global_position += forward * current_speed * delta
 
-	# Batas map diperluas agar bisa mencapai garis finis trek panjang
+	# Batas map
 	global_position.x = clampf(global_position.x, -4000.0, 4000.0)
 	global_position.z = clampf(global_position.z, -4000.0, 4000.0)
 
 	# Safety net: jangan biarkan mobil jatuh ke void
-	if global_position.y < -3.0:
-		global_position.y = 0.5
+	if global_position.y < -2.0:
+		global_position.y = 0.4
 		linear_velocity = Vector3.ZERO
 
-	# Belokkan pivot roda depan
+	# Belok roda depan murni di sumbu Y (bebas oleng / camber miring)
 	for pv in front_wheel_pivots:
 		pv.rotation = Vector3(0.0, current_steer, 0.0)
 
-	# Putar spin pivot roda (tepat di tengah ban)
+	# Putar roda murni di sumbu X dengan sudut terbungkus (bebas floating-point drift)
 	var spin: float = (current_speed / wheel_radius) * delta
+	wheel_spin_angle = fposmod(wheel_spin_angle - spin, TAU)
 	for sp in wheel_spin_pivots:
-		sp.rotate_object_local(Vector3.RIGHT, -spin)
+		sp.rotation = Vector3(wheel_spin_angle, 0.0, 0.0)
 
 	# Asap drift
 	var drifting: bool = (absf(current_speed) > 10.0 and absf(current_steer) > 0.14) or (drift_input and absf(current_speed) > 8.0)
