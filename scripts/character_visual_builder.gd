@@ -87,7 +87,7 @@ static func build_indonesian_npc(parent: Node3D, style: String, shirt_color: Col
 	# Lower body: hips, thighs, knees, calves and shoes are separate volumes.
 	_ellipsoid(root, Vector3(0, 0.91, 0), Vector3(0.39, 0.30, 0.23), pants)
 	for side in [-1.0, 1.0]:
-		var x := side * 0.105
+		var x: float = float(side) * 0.105
 		_capsule_between(root, Vector3(x, 0.88, 0), Vector3(x * 1.05, 0.52, 0.01), 0.105, pants)
 		_ellipsoid(root, Vector3(x * 1.05, 0.50, 0.01), Vector3(0.205, 0.19, 0.20), pants)
 		_capsule_between(root, Vector3(x * 1.05, 0.47, 0.01), Vector3(x * 1.08, 0.13, 0.015), 0.073, pants)
@@ -154,7 +154,7 @@ static func build_racer(parent: Node3D) -> Node3D:
 	# Rider's suit follows a human silhouette rather than rectangular blocks.
 	_ellipsoid(root, Vector3(0, 0.91, 0), Vector3(0.40, 0.27, 0.25), suit_dark)
 	for side in [-1.0, 1.0]:
-		var x := side * 0.11
+		var x: float = float(side) * 0.11
 		_capsule_between(root, Vector3(x, 0.86, 0), Vector3(x, 0.48, 0), 0.105, suit_dark)
 		_ellipsoid(root, Vector3(x, 0.47, 0), Vector3(0.20, 0.18, 0.20), suit)
 		_capsule_between(root, Vector3(x, 0.43, 0), Vector3(x, 0.12, 0.01), 0.075, suit_dark)
