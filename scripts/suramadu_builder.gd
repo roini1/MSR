@@ -4,7 +4,7 @@ enum GraphicsQuality { LOW = 0, MEDIUM = 1, HIGH = 2 }
 @export var graphics_quality: GraphicsQuality = GraphicsQuality.HIGH
 
 const HDR_PATHS: Array[String] = [
-	"res://assets/textures/rogland_clear_night_2k.hdr",
+	# "res://assets/textures/rogland_clear_night_2k.hdr", # Dimatikan agar tebing gurun tidak muncul di Selat Madura
 	"res://assets/env/night_sky.hdr"
 ]
 const ASPHALT_DIFF: String = "res://assets/textures/asphalt_02_diff_2k.jpg"
@@ -266,7 +266,7 @@ func _setup_materials() -> void:
 		if ResourceLoader.exists(ASPHALT_ROUGH):
 			a_shader_mat.set_shader_parameter("roughness_tex", load(ASPHALT_ROUGH) as Texture2D)
 			a_shader_mat.set_shader_parameter("use_roughness_tex", true)
-		a_shader_mat.set_shader_parameter("uv_scale", Vector2(2.0, 24.0))
+		a_shader_mat.set_shader_parameter("uv_scale", Vector2(4.0, 260.0))
 		a_shader_mat.set_shader_parameter("wetness", 0.90)
 		a_shader_mat.set_shader_parameter("puddle_roughness", 0.025)
 		a_shader_mat.set_shader_parameter("enable_rain_ripples", graphics_quality == GraphicsQuality.HIGH)
@@ -325,10 +325,8 @@ func _setup_materials() -> void:
 	steel_mat.metallic = 0.78
 	steel_mat.roughness = 0.34
 	cable_mat = StandardMaterial3D.new()
-	cable_mat.albedo_color = Color(0.90, 0.14, 0.10)
-	cable_mat.emission_enabled = true
-	cable_mat.emission = Color(0.80, 0.10, 0.05)
-	cable_mat.emission_energy_multiplier = 0.75
+	cable_mat.albedo_color = Color(0.55, 0.08, 0.06)
+	cable_mat.emission_enabled = false
 	line_mat = StandardMaterial3D.new()
 	line_mat.albedo_color = Color(0.94, 0.94, 0.96)
 	yellow_line_mat = StandardMaterial3D.new()
