@@ -62,7 +62,7 @@ var spbu_red_mat: StandardMaterial3D
 var house_1_scene: PackedScene
 var house_2_scene: PackedScene
 var palm_scene: PackedScene
-var quest_manager: Node3D = true
+var quest_manager: Node3D = null
 var finish_triggered: bool = false
 
 
