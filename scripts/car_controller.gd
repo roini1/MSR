@@ -9,6 +9,7 @@ extends VehicleBody3D
 @export var turn_speed: float = 2.0
 @export var wheel_radius: float = 0.34
 
+# Variabel yang dipakai scripts/hud.gd
 var steer_input: float = 0.0
 var throttle_input: float = 0.0
 var brake_input: float = 0.0
@@ -29,6 +30,7 @@ var tire_smoke_right: GPUParticles3D
 
 var all_wheels: Array[Node3D] = []
 var front_wheel_pivots: Array[Node3D] = []
+var wheel_spin_pivots: Array[Node3D] = []
 
 var cam_yaw: float = 0.0
 var cam_pitch: float = -10.0
@@ -67,7 +69,7 @@ func _ready() -> void:
 	camera = Camera3D.new()
 	camera.position = Vector3(0.0, 0.8, cam_distance)
 	camera.fov = 70.0
-	camera.far = 3500.0
+	camera.far = 4500.0
 	cam_pivot.add_child(camera)
 	camera.make_current()
 
@@ -90,10 +92,11 @@ func _ready() -> void:
 		car_model.rotation_degrees.y = 180.0
 		add_child(car_model)
 		_auto_detect_all_wheels(car_model)
-		_setup_front_wheel_pivots()
+		_setup_wheel_pivots()
 	else:
 		push_error("[CAR] Gagal memuat: " + model_to_load)
 
+	# 4. Pasang VFX
 	_setup_underglow_and_lights()
 	_setup_exhaust_flames()
 	_setup_tire_smoke()
@@ -102,12 +105,12 @@ func _auto_detect_all_wheels(node: Node) -> void:
 	if node is Node3D:
 		var raw_name: String = node.name
 		var lname: String = raw_name.to_lower()
-		# Porsche: gunakan nama node roda eksak (agar bodi kap/bemper tidak ikut terbelokkan)
+		# Khusus Porsche: pakai nama roda eksak agar kap/bemper tidak ikut berputar
 		if raw_name in PORSCHE_WHEEL_NAMES:
 			all_wheels.append(node as Node3D)
 			return
-		# Mobil lain (car_2 / car_3): deteksi berdasarkan kata kunci roda
-		if "wheel" in lname or "tire" in lname or "roda" in lname or "velg" in lname or "wheel" in raw_name:
+		# Untuk mobil lain (car_2 / car_3): cocokkan kata kunci roda
+		if "wheel" in lname or "tire" in lname or "roda" in lname or "velg" in lname:
 			all_wheels.append(node as Node3D)
 			return
 	for child in node.get_children():
@@ -120,7 +123,9 @@ func _get_wheel_center(w: Node3D) -> Vector3:
 			return mi.global_transform * mi.mesh.get_aabb().get_center()
 	return w.global_transform.origin
 
-func _setup_front_wheel_pivots() -> void:
+func _setup_wheel_pivots() -> void:
+	front_wheel_pivots.clear()
+	wheel_spin_pivots.clear()
 	if all_wheels.is_empty():
 		return
 
@@ -131,13 +136,23 @@ func _setup_front_wheel_pivots() -> void:
 
 	for w in all_wheels:
 		var center: Vector3 = _get_wheel_center(w)
+		var parent_node: Node = w.get_parent()
+
+		# Pivot kemudi (untuk roda depan)
+		var steer_pivot: Node3D = Node3D.new()
+		parent_node.add_child(steer_pivot)
+		steer_pivot.global_position = center
+
+		# Pivot putaran tepat di tengah ban (mencegah roda lepas/mengorbit)
+		var spin_pivot: Node3D = Node3D.new()
+		steer_pivot.add_child(spin_pivot)
+		spin_pivot.global_position = center
+
+		w.reparent(spin_pivot, true)
+
+		wheel_spin_pivots.append(spin_pivot)
 		if center.z < avg_z:
-			var pivot: Node3D = Node3D.new()
-			var p: Node = w.get_parent()
-			p.add_child(pivot)
-			pivot.global_transform.origin = center
-			w.reparent(pivot, true)
-			front_wheel_pivots.append(pivot)
+			front_wheel_pivots.append(steer_pivot)
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
@@ -177,7 +192,7 @@ func _setup_underglow_and_lights() -> void:
 		hl.position = Vector3(side * 0.65, 0.65, -2.0)
 		hl.light_color = Color(0.95, 0.97, 1.0)
 		hl.light_energy = 4.0
-		hl.spot_range = 45.0
+		hl.spot_range = 50.0
 		hl.spot_angle = 35.0
 		hl.shadow_enabled = false
 		add_child(hl)
@@ -299,11 +314,11 @@ func _physics_process(delta: float) -> void:
 	var forward: Vector3 = -global_transform.basis.z
 	global_position += forward * current_speed * delta
 
-	# Batas map
-	global_position.x = clampf(global_position.x, -2900.0, 2900.0)
-	global_position.z = clampf(global_position.z, -2900.0, 2900.0)
+	# Batas map diperluas agar bisa mencapai garis finis trek panjang
+	global_position.x = clampf(global_position.x, -4000.0, 4000.0)
+	global_position.z = clampf(global_position.z, -4000.0, 4000.0)
 
-	# Safety net: jika di bawah level jalan, kembalikan ke atas aspal
+	# Safety net: jangan biarkan mobil jatuh ke void
 	if global_position.y < -3.0:
 		global_position.y = 0.5
 		linear_velocity = Vector3.ZERO
@@ -312,10 +327,10 @@ func _physics_process(delta: float) -> void:
 	for pv in front_wheel_pivots:
 		pv.rotation = Vector3(0.0, current_steer, 0.0)
 
-	# Putar roda pada sumbu lokal X
+	# Putar spin pivot roda (tepat di tengah ban)
 	var spin: float = (current_speed / wheel_radius) * delta
-	for w in all_wheels:
-		w.rotate_object_local(Vector3.RIGHT, -spin)
+	for sp in wheel_spin_pivots:
+		sp.rotate_object_local(Vector3.RIGHT, -spin)
 
 	# Asap drift
 	var drifting: bool = (absf(current_speed) > 10.0 and absf(current_steer) > 0.14) or (drift_input and absf(current_speed) > 8.0)
