@@ -1,4 +1,4 @@
-[gd_scene load_steps=5 format=3 uid="uid://madura_street_racing_main"]
+[gd_scene load_steps=5 format=3 uid="uid://msr_main_v3"]
 
 [ext_resource type="Script" path="res://scripts/suramadu_builder.gd" id="1_world"]
 [ext_resource type="Script" path="res://scripts/car_controller.gd" id="2_car"]
