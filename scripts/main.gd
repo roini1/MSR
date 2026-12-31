@@ -5,8 +5,7 @@ extends Node3D
 const HUD_SCRIPT_PATH: String = "res://scripts/hud.gd"
 const BUILDER_SCRIPT_PATH: String = "res://scripts/suramadu_builder.gd"
 const CAR_SCRIPT_PATH: String = "res://scripts/car_controller.gd"
-const PLAYER_SCRIPT_PATH: String = "res://scripts/player_controller.gd"
-const PLAYER_MODEL_PATH: String = "res://assets/characters/player.glb"
+const PLAYER_SCRIPT_PATH: String = "res://scripts/player_character.gd"
 const MAIN_MENU_PATH: String = "res://scenes/main_menu.tscn"
 const NPC_SCRIPT_PATH: String = "res://scripts/npc_actor.gd"
 const QUEST_SCRIPT_PATH: String = "res://scripts/quest_manager.gd"
@@ -295,56 +294,23 @@ func _attach_player_controller(body: CharacterBody3D) -> void:
 
 
 func _create_fallback_player() -> CharacterBody3D:
-	var body: CharacterBody3D = CharacterBody3D.new()
+	# Use the same player_character.gd controller as scenes/main.tscn.
+	# The script owns its visual model and camera; do not build a second copy here.
+	var body := CharacterBody3D.new()
 	body.name = "Player"
 	body.add_to_group("player_character")
 
-	var col: CollisionShape3D = CollisionShape3D.new()
-	var cap: CapsuleShape3D = CapsuleShape3D.new()
-	cap.radius = 0.32
-	cap.height = 1.65
+	var col := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.34
+	cap.height = 1.75
 	col.shape = cap
-	col.position = Vector3(0.0, 0.825, 0.0)
+	col.position = Vector3(0.0, 0.88, 0.0)
 	body.add_child(col)
-
-	if ResourceLoader.exists(PLAYER_MODEL_PATH):
-		var packed: PackedScene = load(PLAYER_MODEL_PATH) as PackedScene
-		if packed != null:
-			var model: Node3D = packed.instantiate() as Node3D
-			if model != null:
-				model.name = "PlayerModel"
-				body.add_child(model)
-				var anim: AnimationPlayer = model.find_child("*", true, false) as AnimationPlayer
-				if anim != null and anim.get_animation_list().size() > 0:
-					anim.play(anim.get_animation_list()[0])
-	else:
-		var mesh_inst: MeshInstance3D = MeshInstance3D.new()
-		var mesh_cap: CapsuleMesh = CapsuleMesh.new()
-		mesh_cap.radius = 0.30
-		mesh_cap.height = 1.60
-		mesh_inst.mesh = mesh_cap
-		mesh_inst.position = Vector3(0.0, 0.80, 0.0)
-		var p_mat: StandardMaterial3D = StandardMaterial3D.new()
-		p_mat.albedo_color = Color(0.22, 0.56, 0.96)
-		mesh_inst.material_override = p_mat
-		body.add_child(mesh_inst)
-
-	player_cam_pivot = Node3D.new()
-	player_cam_pivot.name = "PlayerCamPivot"
-	player_cam_pivot.position = Vector3(0.0, 1.55, 0.0)
-	body.add_child(player_cam_pivot)
-
-	player_cam = Camera3D.new()
-	player_cam.name = "PlayerCamera"
-	player_cam.position = Vector3(0.0, 0.55, 3.8)
-	player_cam.fov = 68.0
-	player_cam.far = 6500.0
-	player_cam_pivot.add_child(player_cam)
 
 	_attach_player_controller(body)
 	add_child(body)
 	return body
-
 
 func _on_exit_car_requested() -> void:
 	if car == null or not is_driving:
@@ -451,12 +417,19 @@ func _setup_npc_quests() -> void:
 	npc.global_position = base_pos + Vector3(8.8, 0.5, -12.0)
 	var target_pos: Vector3 = base_pos + Vector3(0.0, 0.0, -220.0)
 	npc.set("target_pos", target_pos)
-	var origin: Vector3 = npc.global_position + Vector3.UP * 12.0
-	var query := PhysicsRayQueryParameters3D.create(origin, npc.global_position + Vector3.DOWN * 20.0)
+	# Suramadu deck can be far above sea level; cast from well above the bridge
+	# all the way below it so the NPC always stands on the actual road/terrain.
+	var origin := Vector3(npc.global_position.x, 420.0, npc.global_position.z)
+	var destination := Vector3(npc.global_position.x, -180.0, npc.global_position.z)
+	var query := PhysicsRayQueryParameters3D.create(origin, destination)
 	query.exclude = [npc]
+	query.collide_with_areas = false
+	query.collide_with_bodies = true
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty():
-		npc.global_position.y = hit.position.y
+		npc.global_position = Vector3(hit.position.x, hit.position.y + 0.03, hit.position.z)
+	else:
+		push_warning("MSR: NPC spawn ground not found; keeping fallback position.")
 
 
 func _process(_delta: float) -> void:
