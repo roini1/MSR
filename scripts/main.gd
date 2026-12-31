@@ -419,8 +419,11 @@ func _setup_npc_quests() -> void:
 	add_child(npc)
 	# Place the NPC beside the starting road, then raycast to the ground.
 	var base_pos: Vector3 = car.global_position if car != null else Vector3.ZERO
-	npc.global_position = base_pos + Vector3(8.8, 0.5, -12.0)
-	var target_pos: Vector3 = base_pos + Vector3(0.0, 0.0, -220.0)
+	var road_forward: Vector3 = -car.global_transform.basis.z if car != null else Vector3(0.0,0.0,-1.0)
+	var road_side: Vector3 = -car.global_transform.basis.x if car != null else Vector3(-1.0,0.0,0.0)
+	# Put the quest giver beside the driver's exit point so the interaction radius is reachable.
+	npc.global_position = base_pos + road_side * 2.4 + road_forward * 3.0 + Vector3.UP * 0.5
+	var target_pos: Vector3 = base_pos + road_forward * 220.0
 	npc.set("target_pos", target_pos)
 	# Suramadu deck can be far above sea level; cast from well above the bridge
 	# all the way below it so the NPC always stands on the actual road/terrain.
