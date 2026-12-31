@@ -1,6 +1,7 @@
 extends Node3D
 
 signal quest_updated
+signal quest_completed(quest_id: String)
 
 var cash_rp: int = 100000
 var main_quests: Array[Dictionary] = []
@@ -59,4 +60,5 @@ func check_player_or_car_pos(world_pos: Vector3) -> void:
 					if is_instance_valid(m):
 						m.queue_free()
 					checkpoint_markers.erase(qid)
+				quest_completed.emit(qid)
 				quest_updated.emit()
