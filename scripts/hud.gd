@@ -236,7 +236,14 @@ func _send_car_input(prop_names: Array[String], method_names: Array[String], act
 				break
 		for p in prop_names:
 			if p in car_node:
-				car_node.set(p, value)
+				var current_value: Variant = car_node.get(p)
+				var property_value: Variant = value
+				# Driving buttons emit bools, while the vehicle controller stores
+				# throttle/brake/steer as floats. Convert explicitly to avoid a
+				# Variant type mismatch on Android touch input.
+				if current_value is float and value is bool:
+					property_value = 1.0 if value else 0.0
+				car_node.set(p, property_value)
 
 	for act in actions:
 		if InputMap.has_action(act):
