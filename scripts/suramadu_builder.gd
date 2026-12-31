@@ -132,11 +132,17 @@ func _setup_ocean_water() -> void:
 
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.albedo_color = Color(0.03, 0.11, 0.20)
-	mat.metallic = 0.55
-	mat.roughness = 0.14
+	mat.metallic = 0.34
+	mat.roughness = 0.22
 	mat.clearcoat_enabled = true
-	mat.clearcoat = 0.7
-	mat.clearcoat_roughness = 0.12
+	mat.clearcoat = 0.55
+	mat.clearcoat_roughness = 0.16
+	var water_normal_path := "res://assets/textures/suramadu/water_normal.jpg"
+	if ResourceLoader.exists(water_normal_path):
+		mat.normal_enabled = true
+		mat.normal_texture = load(water_normal_path) as Texture2D
+		mat.normal_scale = 0.42
+	mat.uv1_scale = Vector3(0.045, 0.045, 0.045)
 	ocean.material_override = mat
 	add_child(ocean)
 
@@ -146,37 +152,49 @@ func _setup_ocean_water() -> void:
 # ==============================================================================
 func _create_asphalt_material() -> StandardMaterial3D:
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_color = Color(0.82, 0.84, 0.88)
-	if ResourceLoader.exists("res://assets/textures/asphalt_02_diff_2k.jpg"):
-		mat.albedo_texture = load("res://assets/textures/asphalt_02_diff_2k.jpg")
-	if ResourceLoader.exists("res://assets/textures/asphalt_02_nor_gl_2k.jpg"):
+	mat.albedo_color = Color(0.78, 0.81, 0.85)
+	var base := "res://assets/textures/suramadu/asphalt_"
+	var albedo_path := base + "albedo.jpg"
+	var normal_path := base + "normal.jpg"
+	var rough_path := base + "rough.jpg"
+	if ResourceLoader.exists(albedo_path):
+		mat.albedo_texture = load(albedo_path) as Texture2D
+	if ResourceLoader.exists(normal_path):
 		mat.normal_enabled = true
-		mat.normal_texture = load("res://assets/textures/asphalt_02_nor_gl_2k.jpg")
-		mat.normal_scale = 1.3
-	if ResourceLoader.exists("res://assets/textures/asphalt_02_rough_2k.jpg"):
-		mat.roughness_texture = load("res://assets/textures/asphalt_02_rough_2k.jpg")
-	mat.roughness = 0.45
-	mat.metallic = 0.20
+		mat.normal_texture = load(normal_path) as Texture2D
+		mat.normal_scale = 0.72
+	if ResourceLoader.exists(rough_path):
+		mat.roughness_texture = load(rough_path) as Texture2D
+	mat.roughness = 0.52
+	mat.metallic = 0.08
 	mat.clearcoat_enabled = true
-	mat.clearcoat = 0.45
-	mat.clearcoat_roughness = 0.20
-	mat.uv1_scale = Vector3(4.0, 5.0, 1.0)
+	mat.clearcoat = 0.30
+	mat.clearcoat_roughness = 0.28
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = true
+	mat.uv1_scale = Vector3(0.16, 0.16, 0.16)
 	return mat
 
 
 func _create_concrete_material(col: Color = Color(0.75, 0.77, 0.80)) -> StandardMaterial3D:
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.albedo_color = col
-	if ResourceLoader.exists("res://assets/textures/t_concrete_wall_002_diffuse_2k.jpg"):
-		mat.albedo_texture = load("res://assets/textures/t_concrete_wall_002_diffuse_2k.jpg")
-	if ResourceLoader.exists("res://assets/textures/t_concrete_wall_002_nor_gl_2k.jpg"):
+	var base := "res://assets/textures/suramadu/concrete_"
+	var albedo_path := base + "albedo.jpg"
+	var normal_path := base + "normal.jpg"
+	var rough_path := base + "rough.jpg"
+	if ResourceLoader.exists(albedo_path):
+		mat.albedo_texture = load(albedo_path) as Texture2D
+	if ResourceLoader.exists(normal_path):
 		mat.normal_enabled = true
-		mat.normal_texture = load("res://assets/textures/t_concrete_wall_002_nor_gl_2k.jpg")
-		mat.normal_scale = 1.0
-	if ResourceLoader.exists("res://assets/textures/t_concrete_wall_002_rough_2k.jpg"):
-		mat.roughness_texture = load("res://assets/textures/t_concrete_wall_002_rough_2k.jpg")
-	mat.roughness = 0.85
-	mat.uv1_scale = Vector3(2.0, 3.0, 1.0)
+		mat.normal_texture = load(normal_path) as Texture2D
+		mat.normal_scale = 0.65
+	if ResourceLoader.exists(rough_path):
+		mat.roughness_texture = load(rough_path) as Texture2D
+	mat.roughness = 0.82
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = true
+	mat.uv1_scale = Vector3(0.20, 0.20, 0.20)
 	return mat
 
 
