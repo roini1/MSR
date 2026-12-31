@@ -19,6 +19,7 @@ config/features=PackedStringArray("4.3", "Mobile")
 
 GameState="*res://scripts/game_state.gd"
 MapDownloadUI="*res://scripts/map_download_ui.gd"
+TrafficAI="*res://scripts/traffic_ai_manager.gd"
 
 [display]
 
