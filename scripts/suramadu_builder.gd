@@ -1,6 +1,5 @@
 extends Node3D
-## Madura Street Racing - Ultra Realistic World & Madura Island Builder (Godot 4.3)
-## Mode: MAX VISUAL (SDFGI + SSR + SSAO + SSIL + Volumetric Fog + Shader Laut & Aspal Basah)
+## Madura Street Racing - Realistic Mobile Optimized World & Suramadu 1:1 Builder (Godot 4.3)
 ## Termasuk: Jembatan Suramadu 1:1 (5.438m, 30m lebar, tanjakan 35m, pylon 146m, jalur motor terpisah)
 
 const SURAMADU_LENGTH: float = 5438.0
@@ -21,9 +20,9 @@ func _ready() -> void:
 	noise.seed = 42069
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	noise.frequency = 0.0028
-	noise.fractal_octaves = 5
+	noise.fractal_octaves = 4
 
-	_setup_ultra_environment()
+	_setup_realistic_mobile_environment()
 	_setup_ocean_water()
 
 	if is_sandbox:
@@ -46,86 +45,70 @@ func _detect_sandbox_mode() -> bool:
 
 
 # ==============================================================================
-# 1. ULTRA RENDERING, SKY, GI & POST-PROCESSING
+# 1. REALISTIC MOBILE ENVIRONMENT (HDRI + ACES + GLOW + SOFT SHADOWS)
 # ==============================================================================
-func _setup_ultra_environment() -> void:
+func _setup_realistic_mobile_environment() -> void:
 	var env: Environment = Environment.new()
 
-	var sky_mat: ProceduralSkyMaterial = ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.015, 0.025, 0.065)
-	sky_mat.sky_horizon_color = Color(0.08, 0.13, 0.24)
-	sky_mat.ground_bottom_color = Color(0.015, 0.02, 0.03)
-	sky_mat.ground_horizon_color = Color(0.06, 0.10, 0.18)
-	sky_mat.sun_angle_max = 18.0
-	sky_mat.sun_curve = 0.08
-
 	var sky: Sky = Sky.new()
-	sky.sky_material = sky_mat
-	sky.radiance_size = Sky.RADIANCE_SIZE_512
+	sky.radiance_size = Sky.RADIANCE_SIZE_256
+	if ResourceLoader.exists("res://assets/textures/rogland_clear_night_2k.hdr"):
+		var pano: PanoramaSkyMaterial = PanoramaSkyMaterial.new()
+		pano.panorama = load("res://assets/textures/rogland_clear_night_2k.hdr")
+		pano.energy_multiplier = 1.45
+		sky.sky_material = pano
+	else:
+		var sky_mat: ProceduralSkyMaterial = ProceduralSkyMaterial.new()
+		sky_mat.sky_top_color = Color(0.03, 0.055, 0.13)
+		sky_mat.sky_horizon_color = Color(0.14, 0.22, 0.38)
+		sky_mat.ground_bottom_color = Color(0.02, 0.03, 0.05)
+		sky_mat.ground_horizon_color = Color(0.10, 0.16, 0.28)
+		sky.sky_material = sky_mat
+
 	env.sky = sky
 	env.background_mode = Environment.BG_SKY
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_sky_contribution = 0.72
-	env.ambient_light_energy = 0.55
+	env.ambient_light_sky_contribution = 0.85
+	env.ambient_light_energy = 1.75
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 
+	# Color grading & ACES (bikin kontras tajam & terang di HP)
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.18
-	env.tonemap_white = 6.0
+	env.tonemap_exposure = 1.28
+	env.tonemap_white = 1.2
+	env.adjustment_enabled = true
+	env.adjustment_brightness = 1.05
+	env.adjustment_contrast = 1.12
+	env.adjustment_saturation = 1.16
 
-	env.ssr_enabled = true
-	env.ssr_max_steps = 128
-	env.ssr_fade_in = 0.12
-	env.ssr_fade_out = 1.8
-	env.ssr_depth_tolerance = 0.22
-
-	env.ssao_enabled = true
-	env.ssao_radius = 1.6
-	env.ssao_intensity = 2.4
-	env.ssao_power = 1.6
-
-	env.ssil_enabled = true
-	env.ssil_radius = 4.5
-	env.ssil_intensity = 1.25
-
-	env.sdfgi_enabled = true
-	env.sdfgi_use_occlusion = true
-	env.sdfgi_bounce_feedback = 0.65
-	env.sdfgi_cascades = 6
-	env.sdfgi_min_cell_size = 0.45
-	env.sdfgi_max_distance = 600.0
-	env.sdfgi_y_scale = Environment.SDFGI_Y_SCALE_75_PERCENT
-
+	# Glow / Bloom lampu jalan & LED pylon
 	env.glow_enabled = true
-	env.glow_normalized = true
-	env.glow_intensity = 0.68
-	env.glow_strength = 0.92
-	env.glow_bloom = 0.18
+	env.glow_intensity = 0.8
+	env.glow_strength = 1.0
+	env.glow_bloom = 0.20
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	env.glow_hdr_threshold = 0.85
 
-	env.volumetric_fog_enabled = true
-	env.volumetric_fog_density = 0.0042
-	env.volumetric_fog_albedo = Color(0.18, 0.24, 0.36)
-	env.volumetric_fog_emission = Color(0.02, 0.03, 0.06)
-	env.volumetric_fog_anisotropy = 0.65
-	env.volumetric_fog_length = 260.0
-
-	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.08
-	env.adjustment_saturation = 1.14
+	# Kabut laut malam (jauh lebih ringan & bersih dibanding Volumetric Fog)
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.10, 0.16, 0.29)
+	env.fog_density = 0.0008
+	env.fog_sky_affect = 0.25
 
 	var we: WorldEnvironment = WorldEnvironment.new()
-	we.name = "UltraWorldEnvironment"
+	we.name = "RealisticWorldEnvironment"
 	we.environment = env
 	add_child(we)
 
-    var moon: DirectionalLight3D = DirectionalLight3D.new()
+	# MoonLight dengan bayangan tajam
+	var moon: DirectionalLight3D = DirectionalLight3D.new()
 	moon.name = "MoonLight"
-	moon.rotation_degrees = Vector3(-38.0, 28.0, 0.0)
-	moon.light_color = Color(0.75, 0.85, 1.0)
+	moon.rotation_degrees = Vector3(-36.0, 28.0, 0.0)
+	moon.light_color = Color(0.76, 0.86, 1.0)
 	moon.light_energy = 1.85
 	moon.shadow_enabled = true
 	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	moon.directional_shadow_max_distance = 750.0
+	moon.directional_shadow_max_distance = 260.0
 	moon.directional_shadow_split_1 = 0.08
 	moon.directional_shadow_split_2 = 0.22
 	moon.directional_shadow_split_3 = 0.50
@@ -135,134 +118,67 @@ func _setup_ultra_environment() -> void:
 	moon.shadow_blur = 1.0
 	add_child(moon)
 
+
 # ==============================================================================
-# 2. SHADER LAUT SELAT MADURA (OMBAK + FRESNEL + REFLEKSI)
+# 2. LAUT SELAT MADURA (OPTIMIZED 48x48 + OMBAK REALISTIS)
 # ==============================================================================
 func _setup_ocean_water() -> void:
 	var ocean: MeshInstance3D = MeshInstance3D.new()
 	ocean.name = "SelatMaduraOcean"
 	var plane: PlaneMesh = PlaneMesh.new()
 	plane.size = Vector2(9000.0, 9000.0)
-	plane.subdivide_width = 180
-	plane.subdivide_depth = 180
+	plane.subdivide_width = 48
+	plane.subdivide_depth = 48
 	ocean.mesh = plane
 	ocean.position = Vector3(0.0, -3.5 if is_sandbox else -14.0, -2400.0)
 
-	var shader: Shader = Shader.new()
-	shader.code = """
-shader_type spatial;
-render_mode blend_mix, depth_draw_opaque, cull_back, specular_schlick_ggx;
-
-uniform vec3 deep_color : source_color = vec3(0.012, 0.04, 0.08);
-uniform vec3 shallow_color : source_color = vec3(0.03, 0.14, 0.20);
-uniform float wave_speed = 1.1;
-uniform float wave_height = 0.42;
-
-varying float v_wave;
-
-void vertex() {
-	float t = TIME * wave_speed;
-	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float w1 = sin(wp.x * 0.085 + t * 1.15) * cos(wp.z * 0.065 + t * 0.85);
-	float w2 = sin((wp.x * 0.19 - wp.z * 0.14) + t * 1.75) * 0.45;
-	float w3 = cos((wp.x * 0.31 + wp.z * 0.27) - t * 2.1) * 0.22;
-	float h = (w1 + w2 + w3) * wave_height;
-	VERTEX.y += h;
-	v_wave = h;
-	float dx = cos(wp.x * 0.085 + t * 1.15) * 0.085 + cos((wp.x * 0.19 - wp.z * 0.14) + t * 1.75) * 0.085;
-	float dz = -sin(wp.z * 0.065 + t * 0.85) * 0.065 - cos((wp.x * 0.19 - wp.z * 0.14) + t * 1.75) * 0.063;
-	NORMAL = normalize(vec3(-dx * wave_height, 1.0, -dz * wave_height));
-}
-
-void fragment() {
-	float fresnel = pow(1.0 - max(dot(NORMAL, VIEW), 0.0), 4.0);
-	float foam = smoothstep(wave_height * 0.82, wave_height * 1.25, v_wave);
-	vec3 col = mix(deep_color, shallow_color, fresnel * 0.75 + 0.15);
-	col = mix(col, vec3(0.75, 0.85, 0.95), foam * 0.28);
-	ALBEDO = col;
-	METALLIC = 0.28;
-	ROUGHNESS = mix(0.06, 0.28, foam);
-	SPECULAR = 0.85;
-}
-"""
-	var mat: ShaderMaterial = ShaderMaterial.new()
-	mat.shader = shader
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.albedo_color = Color(0.03, 0.11, 0.20)
+	mat.metallic = 0.55
+	mat.roughness = 0.14
+	mat.clearcoat_enabled = true
+	mat.clearcoat = 0.7
+	mat.clearcoat_roughness = 0.12
 	ocean.material_override = mat
 	add_child(ocean)
 
 
 # ==============================================================================
-# 3. MATERIAL ASPAL BASAH & BETON PBR
+# 3. MATERIAL ASPAL PBR 2K & BETON (RINGAN & ANTI HITAM)
 # ==============================================================================
-func _create_wet_asphalt_material() -> ShaderMaterial:
-	var shader: Shader = Shader.new()
-	shader.code = """
-shader_type spatial;
-render_mode blend_mix, depth_draw_opaque, cull_back, specular_schlick_ggx;
+func _create_asphalt_material() -> StandardMaterial3D:
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.albedo_color = Color(0.82, 0.84, 0.88)
+	if ResourceLoader.exists("res://assets/textures/asphalt_02_diff_2k.jpg"):
+		mat.albedo_texture = load("res://assets/textures/asphalt_02_diff_2k.jpg")
+	if ResourceLoader.exists("res://assets/textures/asphalt_02_nor_gl_2k.jpg"):
+		mat.normal_enabled = true
+		mat.normal_texture = load("res://assets/textures/asphalt_02_nor_gl_2k.jpg")
+		mat.normal_scale = 1.3
+	if ResourceLoader.exists("res://assets/textures/asphalt_02_rough_2k.jpg"):
+		mat.roughness_texture = load("res://assets/textures/asphalt_02_rough_2k.jpg")
+	mat.roughness = 0.45
+	mat.metallic = 0.20
+	mat.clearcoat_enabled = true
+	mat.clearcoat = 0.45
+	mat.clearcoat_roughness = 0.20
+	mat.uv1_scale = Vector3(4.0, 5.0, 1.0)
+	return mat
 
-float hash(vec2 p) {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
-}
 
-float vnoise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	vec2 u = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
-	           mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-}
-
-float fbm(vec2 p) {
-	float v = 0.0;
-	float a = 0.5;
-	for (int i = 0; i < 4; i++) {
-		v += a * vnoise(p);
-		p *= 2.04;
-		a *= 0.5;
-	}
-	return v;
-}
-
-varying vec3 world_pos;
-
-void vertex() {
-	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-}
-
-void fragment() {
-	float puddle_noise = fbm(world_pos.xz * 0.085);
-	float puddle = smoothstep(0.52, 0.68, puddle_noise);
-
-	float grain = fbm(world_pos.xz * 6.5);
-	float micro = vnoise(world_pos.xz * 24.0);
-
-	float ripple_t = TIME * 4.5;
-	vec2 cell = floor(world_pos.xz * 1.4);
-	vec2 local = fract(world_pos.xz * 1.4) - 0.5;
-	float phase = fract(hash(cell) + ripple_t * 0.18);
-	float ring = smoothstep(0.03, 0.0, abs(length(local) - phase * 0.42)) * (1.0 - phase);
-
-	float wear = exp(-pow(abs(fract(world_pos.x * 0.16) - 0.5) * 4.0, 2.0)) * 0.25;
-
-	vec3 dry_col = vec3(0.11, 0.115, 0.125) * (0.82 + grain * 0.30 + micro * 0.12);
-	vec3 wet_col = vec3(0.035, 0.04, 0.05);
-
-	ALBEDO = mix(dry_col, wet_col, puddle + wear * 0.5);
-	ROUGHNESS = mix(0.72 - wear * 0.22, 0.035, puddle);
-	METALLIC = mix(0.04, 0.38, puddle);
-	SPECULAR = mix(0.45, 0.98, puddle);
-
-	float bump = (grain - 0.5) * (1.0 - puddle) * 0.18 + ring * puddle * 0.35;
-	NORMAL_MAP = normalize(vec3(
-		dFdx(bump) * 2.5 + 0.5,
-		dFdy(bump) * 2.5 + 0.5,
-		1.0
-	));
-	NORMAL_MAP_DEPTH = 0.85;
-}
-"""
-	var mat: ShaderMaterial = ShaderMaterial.new()
-	mat.shader = shader
+func _create_concrete_material(col: Color = Color(0.75, 0.77, 0.80)) -> StandardMaterial3D:
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.albedo_color = col
+	if ResourceLoader.exists("res://assets/textures/t_concrete_wall_002_diffuse_2k.jpg"):
+		mat.albedo_texture = load("res://assets/textures/t_concrete_wall_002_diffuse_2k.jpg")
+	if ResourceLoader.exists("res://assets/textures/t_concrete_wall_002_nor_gl_2k.jpg"):
+		mat.normal_enabled = true
+		mat.normal_texture = load("res://assets/textures/t_concrete_wall_002_nor_gl_2k.jpg")
+		mat.normal_scale = 1.0
+	if ResourceLoader.exists("res://assets/textures/t_concrete_wall_002_rough_2k.jpg"):
+		mat.roughness_texture = load("res://assets/textures/t_concrete_wall_002_rough_2k.jpg")
+	mat.roughness = 0.85
+	mat.uv1_scale = Vector3(2.0, 3.0, 1.0)
 	return mat
 
 
@@ -279,14 +195,14 @@ func _make_pbr_mat(col: Color, rough: float = 0.78, metal: float = 0.0, emit: Co
 
 
 # ==============================================================================
-# 4. TERRAIN PULAU MADURA
+# 4. TERRAIN PULAU MADURA (SANDBOX)
 # ==============================================================================
 func _build_madura_island_terrain() -> void:
 	var st: SurfaceTool = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-	var grid_w: int = 160
-	var grid_l: int = 160
+	var grid_w: int = 100
+	var grid_l: int = 100
 	var world_w: float = 1800.0
 	var world_l: float = 1800.0
 	var center_z: float = -320.0
@@ -338,25 +254,18 @@ func _build_madura_island_terrain() -> void:
 			var p01: Vector3 = Vector3(x0, h01, z1)
 			var p11: Vector3 = Vector3(x1, h11, z1)
 
-			var c00: Color = _terrain_vertex_color(h00, x0, z0)
-			var c10: Color = _terrain_vertex_color(h10, x1, z0)
-			var c01: Color = _terrain_vertex_color(h01, x0, z1)
-			var c11: Color = _terrain_vertex_color(h11, x1, z1)
+			st.set_color(_terrain_vertex_color(h00, x0, z0)); st.add_vertex(p00)
+			st.set_color(_terrain_vertex_color(h10, x1, z0)); st.add_vertex(p10)
+			st.set_color(_terrain_vertex_color(h11, x1, z1)); st.add_vertex(p11)
 
-			st.set_color(c00); st.add_vertex(p00)
-			st.set_color(c10); st.add_vertex(p10)
-			st.set_color(c11); st.add_vertex(p11)
-
-			st.set_color(c00); st.add_vertex(p00)
-			st.set_color(c11); st.add_vertex(p11)
-			st.set_color(c01); st.add_vertex(p01)
+			st.set_color(_terrain_vertex_color(h00, x0, z0)); st.add_vertex(p00)
+			st.set_color(_terrain_vertex_color(h11, x1, z1)); st.add_vertex(p11)
+			st.set_color(_terrain_vertex_color(h01, x0, z1)); st.add_vertex(p01)
 
 	st.generate_normals()
-	var terrain_mesh: ArrayMesh = st.commit()
-
 	var mi: MeshInstance3D = MeshInstance3D.new()
 	mi.name = "MaduraIslandTerrain"
-	mi.mesh = terrain_mesh
+	mi.mesh = st.commit()
 
 	var t_mat: StandardMaterial3D = StandardMaterial3D.new()
 	t_mat.vertex_color_use_as_albedo = true
@@ -389,18 +298,21 @@ func _terrain_vertex_color(h: float, wx: float, wz: float) -> Color:
 
 
 # ==============================================================================
-# 5. JARINGAN JALAN ASPAL BASAH + LAMPU JALAN SPOTLIGHT ASLI
+# 5. JARINGAN JALAN SANDBOX
 # ==============================================================================
 func _build_sandbox_road_network() -> void:
-	var asphalt: ShaderMaterial = _create_wet_asphalt_material()
+	var asphalt: StandardMaterial3D = _create_asphalt_material()
+	asphalt.uv1_scale = Vector3(4.0, 90.0, 1.0)
 	var line_mat: StandardMaterial3D = _make_pbr_mat(Color(0.92, 0.90, 0.82), 0.55)
 	var curb_mat: StandardMaterial3D = _make_pbr_mat(Color(0.46, 0.47, 0.49), 0.82)
 
 	for xr in [-280.0, 0.0, 280.0]:
 		_add_road_strip(Vector3(xr, 0.01, -320.0), Vector2(18.0, 900.0), asphalt, line_mat, curb_mat, true)
+		var l_idx: int = 0
 		for lz in range(80, -740, -64):
-			_add_street_lamp(Vector3(xr - 10.2, 0.0, float(lz)), 0.0)
-			_add_street_lamp(Vector3(xr + 10.2, 0.0, float(lz)), PI)
+			_add_street_lamp(Vector3(xr - 10.2, 0.0, float(lz)), 0.0, l_idx % 2 == 0)
+			_add_street_lamp(Vector3(xr + 10.2, 0.0, float(lz)), PI, false)
+			l_idx += 1
 
 	for zr in [100.0, -180.0, -460.0, -740.0]:
 		_add_road_strip(Vector3(0.0, 0.015, zr), Vector2(580.0, 18.0), asphalt, line_mat, curb_mat, false)
@@ -450,7 +362,7 @@ func _add_road_strip(center: Vector3, sz: Vector2, asphalt: Material, line_mat: 
 		add_child(curb)
 
 
-func _add_street_lamp(pos: Vector3, yaw: float) -> void:
+func _add_street_lamp(pos: Vector3, yaw: float, use_shadow: bool) -> void:
 	var root: Node3D = Node3D.new()
 	root.position = pos
 	root.rotation.y = yaw
@@ -480,17 +392,17 @@ func _add_street_lamp(pos: Vector3, yaw: float) -> void:
 	bm.size = Vector3(0.65, 0.14, 0.34)
 	bulb.mesh = bm
 	bulb.position = Vector3(1.85, 8.05, 0.0)
-	bulb.material_override = _make_pbr_mat(Color(1.0, 0.90, 0.72), 0.2, 0.0, Color(1.0, 0.82, 0.52), 6.5)
+	bulb.material_override = _make_pbr_mat(Color(1.0, 0.90, 0.72), 0.2, 0.0, Color(1.0, 0.82, 0.52), 5.0)
 	root.add_child(bulb)
 
 	var spot: SpotLight3D = SpotLight3D.new()
 	spot.position = Vector3(1.85, 7.85, 0.0)
 	spot.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
 	spot.light_color = Color(1.0, 0.84, 0.58)
-	spot.light_energy = 7.5
+	spot.light_energy = 7.0
 	spot.spot_range = 32.0
 	spot.spot_angle = 58.0
-	spot.shadow_enabled = true
+	spot.shadow_enabled = use_shadow
 	root.add_child(spot)
 
 
@@ -510,20 +422,20 @@ func _add_floodlight_tower(pos: Vector3) -> void:
 	hm.size = Vector3(3.2, 1.2, 0.5)
 	head.mesh = hm
 	head.position = pos + Vector3(0.0, 18.2, 0.0)
-	head.material_override = _make_pbr_mat(Color(0.95, 0.97, 1.0), 0.2, 0.0, Color(0.88, 0.94, 1.0), 8.0)
+	head.material_override = _make_pbr_mat(Color(0.95, 0.97, 1.0), 0.2, 0.0, Color(0.88, 0.94, 1.0), 6.0)
 	add_child(head)
 
 	var light: OmniLight3D = OmniLight3D.new()
 	light.position = pos + Vector3(0.0, 17.5, 0.0)
 	light.light_color = Color(0.92, 0.95, 1.0)
-	light.light_energy = 14.0
+	light.light_energy = 12.0
 	light.omni_range = 65.0
-	light.shadow_enabled = true
+	light.shadow_enabled = false
 	add_child(light)
 
 
 # ==============================================================================
-# 6. LANDMARK KHAS PULAU MADURA (MASJID, SPBU, RUMAH, WARUNG)
+# 6. LANDMARK & VEGETASI MADURA
 # ==============================================================================
 func _build_madura_landmarks() -> void:
 	_build_mosque(Vector3(-42.0, 0.0, -120.0))
@@ -674,7 +586,7 @@ func _build_spbu(pos: Vector3) -> void:
 	var light: OmniLight3D = OmniLight3D.new()
 	light.position = Vector3(0.0, 5.2, 0.0)
 	light.light_color = Color(0.96, 0.98, 1.0)
-	light.light_energy = 16.0
+	light.light_energy = 14.0
 	light.omni_range = 38.0
 	light.shadow_enabled = true
 	root.add_child(light)
@@ -699,7 +611,7 @@ func _build_warung(pos: Vector3, yaw: float) -> void:
 	bnm.size = Vector3(0.2, 1.0, 5.4)
 	banner.mesh = bnm
 	banner.position = Vector3(3.15, 2.8, 0.0)
-	banner.material_override = _make_pbr_mat(Color(1.0, 0.58, 0.12), 0.3, 0.0, Color(1.0, 0.54, 0.10), 4.2)
+	banner.material_override = _make_pbr_mat(Color(1.0, 0.58, 0.12), 0.3, 0.0, Color(1.0, 0.54, 0.10), 4.0)
 	root.add_child(banner)
 
 	var lamp: OmniLight3D = OmniLight3D.new()
@@ -710,13 +622,10 @@ func _build_warung(pos: Vector3, yaw: float) -> void:
 	root.add_child(lamp)
 
 
-# ==============================================================================
-# 7. VEGETASI POHON KELAPA & TROPIS MADURA
-# ==============================================================================
 func _build_madura_vegetation() -> void:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 2026
-	for i in range(140):
+	for i in range(100):
 		var tx: float = rng.randf_range(-520.0, 520.0)
 		var tz: float = rng.randf_range(-880.0, 180.0)
 		if absf(tx) < 18.0 or absf(tx - 280.0) < 18.0 or absf(tx + 280.0) < 18.0:
@@ -748,12 +657,12 @@ func _build_coconut_tree(pos: Vector3, s: float) -> void:
 	trunk.material_override = trunk_mat
 	root.add_child(trunk)
 
-	for i in range(7):
+	for i in range(6):
 		var frond: MeshInstance3D = MeshInstance3D.new()
 		var fm: BoxMesh = BoxMesh.new()
 		fm.size = Vector3(0.55, 0.12, 4.4)
 		frond.mesh = fm
-		var angle: float = (TAU / 7.0) * float(i)
+		var angle: float = (TAU / 6.0) * float(i)
 		frond.position = Vector3(sin(angle) * 1.9, 9.8, cos(angle) * 1.9)
 		frond.rotation = Vector3(0.35, angle, 0.0)
 		frond.material_override = leaf_mat
@@ -761,10 +670,9 @@ func _build_coconut_tree(pos: Vector3, s: float) -> void:
 
 
 # ==============================================================================
-# 8. MODE JEMBATAN SURAMADU 1:1 (5.438m, 30m LEBAR, PYLON 146m, JALUR MOTOR)
+# 7. MODE JEMBATAN SURAMADU 1:1 (5.438m, 30m LEBAR, PYLON 146m, JALUR MOTOR)
 # ==============================================================================
 func _get_bridge_height(z: float) -> float:
-	# Kurva tanjakan halus: 6m di tepi laut -> 35m di bentang tengah
 	var center_z: float = (PYLON_1_Z + PYLON_2_Z) * 0.5
 	var dist_from_center: float = absf(z - center_z)
 	if dist_from_center <= 260.0:
@@ -775,20 +683,19 @@ func _get_bridge_height(z: float) -> float:
 
 
 func _build_suramadu_bridge() -> void:
-	var asphalt: ShaderMaterial = _create_wet_asphalt_material()
-	var concrete: StandardMaterial3D = _make_pbr_mat(Color(0.60, 0.61, 0.63), 0.80)
-	var dark_concrete: StandardMaterial3D = _make_pbr_mat(Color(0.40, 0.42, 0.45), 0.86)
+	var asphalt: StandardMaterial3D = _create_asphalt_material()
+	var concrete: StandardMaterial3D = _create_concrete_material(Color(0.76, 0.78, 0.82))
+	var dark_concrete: StandardMaterial3D = _make_pbr_mat(Color(0.42, 0.44, 0.48), 0.86)
 	var steel_rail: StandardMaterial3D = _make_pbr_mat(Color(0.72, 0.75, 0.78), 0.35, 0.85)
 	var cable_mat: StandardMaterial3D = _make_pbr_mat(Color(0.86, 0.89, 0.94), 0.28, 0.80)
 	var white_mat: StandardMaterial3D = _make_pbr_mat(Color(0.95, 0.96, 0.98), 0.45)
 	var yellow_mat: StandardMaterial3D = _make_pbr_mat(Color(0.98, 0.78, 0.14), 0.40, 0.0, Color(0.98, 0.78, 0.14), 0.25)
 	var red_mat: StandardMaterial3D = _make_pbr_mat(Color(0.88, 0.14, 0.14), 0.45)
-	var lamp_glow: StandardMaterial3D = _make_pbr_mat(Color(1.0, 0.88, 0.60), 0.2, 0.0, Color(1.0, 0.80, 0.45), 6.5)
-	var beacon_mat: StandardMaterial3D = _make_pbr_mat(Color(1.0, 0.08, 0.08), 0.2, 0.0, Color(1.0, 0.08, 0.06), 10.0)
-	var led_blue: StandardMaterial3D = _make_pbr_mat(Color(0.18, 0.65, 1.0), 0.2, 0.0, Color(0.18, 0.65, 1.0), 5.0)
-	var led_red: StandardMaterial3D = _make_pbr_mat(Color(1.0, 0.18, 0.16), 0.2, 0.0, Color(1.0, 0.18, 0.16), 5.0)
+	var lamp_glow: StandardMaterial3D = _make_pbr_mat(Color(1.0, 0.88, 0.60), 0.2, 0.0, Color(1.0, 0.80, 0.45), 5.0)
+	var beacon_mat: StandardMaterial3D = _make_pbr_mat(Color(1.0, 0.08, 0.08), 0.2, 0.0, Color(1.0, 0.08, 0.06), 8.0)
+	var led_blue: StandardMaterial3D = _make_pbr_mat(Color(0.18, 0.65, 1.0), 0.2, 0.0, Color(0.18, 0.65, 1.0), 4.2)
+	var led_red: StandardMaterial3D = _make_pbr_mat(Color(1.0, 0.18, 0.16), 0.2, 0.0, Color(1.0, 0.18, 0.16), 4.2)
 
-	# 1. Bangun dek jembatan per segmen 40m mengikuti kontur tanjakan asli
 	var seg_len: float = 40.0
 	var z: float = SURAMADU_START_Z
 	var seg_idx: int = 0
@@ -812,11 +719,11 @@ func _build_suramadu_bridge() -> void:
 		seg_root.rotation.x = slope_rad
 		add_child(seg_root)
 
-		# Dek aspal + girder beton bawah
+		# Dek aspal PBR 2K + girder beton bawah
 		_add_box_local(seg_root, Vector3(SURAMADU_WIDTH, 0.4, actual_len + 0.15), Vector3(0.0, -0.2, 0.0), asphalt)
 		_add_box_local(seg_root, Vector3(SURAMADU_WIDTH + 0.8, 2.2, actual_len + 0.15), Vector3(0.0, -1.5, 0.0), dark_concrete)
 
-		# Collision segmen mengikuti kemiringan tanjakan
+		# Collision segmen
 		var col: CollisionShape3D = CollisionShape3D.new()
 		var box_shape: BoxShape3D = BoxShape3D.new()
 		box_shape.size = Vector3(SURAMADU_WIDTH, 1.0, actual_len + 0.4)
@@ -828,7 +735,7 @@ func _build_suramadu_bridge() -> void:
 		# Median beton tengah
 		_add_box_local(seg_root, Vector3(0.85, 0.95, actual_len), Vector3(0.0, 0.47, 0.0), concrete)
 
-		# Pembatas antara jalur mobil (tengah) dan jalur khusus motor (sisi luar)
+		# Pembatas jalur mobil & jalur motor
 		for side in [-1.0, 1.0]:
 			_add_box_local(seg_root, Vector3(0.45, 0.85, actual_len), Vector3(side * 10.6, 0.42, 0.0), concrete)
 			_add_box_local(seg_root, Vector3(0.22, 0.06, actual_len), Vector3(side * 1.15, 0.03, 0.0), yellow_mat)
@@ -836,20 +743,17 @@ func _build_suramadu_bridge() -> void:
 			_add_box_local(seg_root, Vector3(0.55, 0.75, actual_len), Vector3(side * 14.75, 0.37, 0.0), concrete)
 			_add_box_local(seg_root, Vector3(0.18, 0.55, actual_len), Vector3(side * 14.75, 1.02, 0.0), steel_rail)
 
-		# Marka garis putus-putus jalur mobil (2 lajur kiri, 2 lajur kanan)
 		if seg_idx % 2 == 0:
 			for lane_x in [-5.55, 5.55]:
 				_add_box_local(seg_root, Vector3(0.22, 0.06, 9.0), Vector3(lane_x, 0.03, 0.0), white_mat)
 
-		# Strip merah-putih khas tepi jembatan
 		var curb_col_mat: StandardMaterial3D = red_mat if (seg_idx % 2 == 0) else white_mat
 		for side in [-1.0, 1.0]:
 			_add_box_local(seg_root, Vector3(0.18, 0.24, actual_len * 0.48), Vector3(side * 14.42, 0.18, 0.0), curb_col_mat)
 
-		# Lampu jalan DUA LENGAN di tengah median (khas Suramadu asli) setiap 40m
-		_add_median_double_lamp(seg_root, steel_rail, lamp_glow, seg_idx % 3 == 0)
+		# Lampu jalan dua lengan khas Suramadu
+		_add_median_double_lamp(seg_root, steel_rail, lamp_glow, seg_idx % 3 == 0, seg_idx % 6 == 0)
 
-		# Tiang pancang beton (pier) ke dalam laut setiap 80m
 		if seg_idx % 2 == 0 and absf(z_mid - PYLON_1_Z) > 55.0 and absf(z_mid - PYLON_2_Z) > 55.0:
 			var pier_h: float = (y_mid - 2.2) - sea_y
 			if pier_h > 1.0:
@@ -859,14 +763,10 @@ func _build_suramadu_bridge() -> void:
 		z = z_next
 		seg_idx += 1
 
-	# 2. Dua Menara Pylon Utama Suramadu (146m tinggi dari laut, 4 palang melintang)
 	_build_suramadu_pylon_1to1(PYLON_1_Z, concrete, dark_concrete, cable_mat, led_red, led_blue, beacon_mat, sea_y)
 	_build_suramadu_pylon_1to1(PYLON_2_Z, concrete, dark_concrete, cable_mat, led_red, led_blue, beacon_mat, sea_y)
-
-	# 3. Gerbang Tol Suramadu (sisi Surabaya)
 	_build_suramadu_toll_gate(SURAMADU_START_Z - 60.0, _get_bridge_height(SURAMADU_START_Z - 60.0), concrete, led_blue, lamp_glow)
 
-	# 4. Garis Finish di sisi Madura
 	var fin_z: float = SURAMADU_END_Z + 90.0
 	_build_finish_gate(fin_z, _get_bridge_height(fin_z), concrete, _make_pbr_mat(Color(0.16, 0.94, 0.48), 0.2, 0.0, Color(0.16, 0.94, 0.48), 5.0))
 
@@ -882,7 +782,7 @@ func _add_box_local(parent: Node3D, sz: Vector3, pos: Vector3, mat: Material) ->
 	return mi
 
 
-func _add_median_double_lamp(parent: Node3D, pole_mat: Material, glow_mat: Material, add_light: bool) -> void:
+func _add_median_double_lamp(parent: Node3D, pole_mat: Material, glow_mat: Material, add_light: bool, enable_shadow: bool) -> void:
 	_add_box_local(parent, Vector3(0.24, 9.5, 0.24), Vector3(0.0, 5.2, 0.0), pole_mat)
 	for side in [-1.0, 1.0]:
 		_add_box_local(parent, Vector3(3.4, 0.16, 0.18), Vector3(side * 1.7, 9.8, 0.0), pole_mat)
@@ -892,9 +792,11 @@ func _add_median_double_lamp(parent: Node3D, pole_mat: Material, glow_mat: Mater
 		var l: OmniLight3D = OmniLight3D.new()
 		l.position = Vector3(0.0, 9.2, 0.0)
 		l.light_color = Color(1.0, 0.84, 0.56)
-		l.light_energy = 9.0
-		l.omni_range = 46.0
-		l.shadow_enabled = false
+		l.light_energy = 7.5
+		l.omni_range = 44.0
+		l.shadow_enabled = enable_shadow
+		l.shadow_bias = 0.08
+		l.shadow_normal_bias = 1.2
 		parent.add_child(l)
 
 
@@ -960,8 +862,9 @@ func _build_suramadu_pylon_1to1(pz: float, concrete: Material, dark_concrete: Ma
 	var p_light: OmniLight3D = OmniLight3D.new()
 	p_light.position = Vector3(0.0, MAIN_DECK_HEIGHT + 28.0, pz)
 	p_light.light_color = Color(1.0, 0.45, 0.35)
-	p_light.light_energy = 14.0
-	p_light.omni_range = 120.0
+	p_light.light_energy = 12.0
+	p_light.omni_range = 110.0
+	p_light.shadow_enabled = true
 	pylon_root.add_child(p_light)
 
 
@@ -982,6 +885,7 @@ func _build_suramadu_toll_gate(gz: float, gy: float, concrete: Material, led_blu
 	t_light.light_color = Color(0.75, 0.90, 1.0)
 	t_light.light_energy = 12.0
 	t_light.omni_range = 42.0
+	t_light.shadow_enabled = true
 	root.add_child(t_light)
 
 
