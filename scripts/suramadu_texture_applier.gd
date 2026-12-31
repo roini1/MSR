@@ -4,7 +4,7 @@ extends Node
 
 const TEX_DIR := "res://assets/textures/suramadu/"
 
-var mat_asphalt: StandardMaterial3D
+var mat_asphalt: Material
 var mat_concrete: StandardMaterial3D
 var mat_paving: StandardMaterial3D
 var mat_metal: StandardMaterial3D
@@ -24,7 +24,7 @@ func _scan_and_build_materials() -> void:
 		push_warning("Folder tekstur kosong atau belum ter-import: " + TEX_DIR)
 		return
 
-	mat_asphalt = _build_pbr(files, ["asphalt", "road", "aspal"], Vector3(0.25, 0.25, 0.25), 0.78, 0.05)
+	mat_asphalt = _build_wet_asphalt(files)
 	mat_concrete = _build_pbr(files, ["concrete", "beton", "plaster"], Vector3(0.35, 0.35, 0.35), 0.85, 0.05)
 	mat_paving = _build_pbr(files, ["sidewalk", "paving", "brick", "tile", "trotoar"], Vector3(0.5, 0.5, 0.5), 0.82, 0.05)
 	mat_metal = _build_pbr(files, ["metal", "steel", "iron", "kabel"], Vector3(1.0, 1.0, 1.0), 0.35, 0.88)
@@ -38,6 +38,35 @@ func _scan_and_build_materials() -> void:
 		if low.ends_with(".exr") or low.ends_with(".hdr"):
 			sky_tex = load(TEX_DIR + f) as Texture2D
 			break
+
+
+func _build_wet_asphalt(files: PackedStringArray) -> Material:
+	var shader := load("res://shaders/wet_asphalt.gdshader") as Shader
+	if shader == null:
+		return _build_pbr(files, ["asphalt", "road", "aspal"], Vector3(0.25, 0.25, 0.25), 0.78, 0.05)
+
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	material.set_shader_parameter("uv_scale", Vector2(2.0, 24.0))
+	material.set_shader_parameter("wetness", 0.62)
+	material.set_shader_parameter("puddle_threshold", 0.52)
+	material.set_shader_parameter("base_roughness", 0.82)
+	# Ripples are disabled on the mobile profile to keep fragment cost predictable.
+	material.set_shader_parameter("enable_rain_ripples", false)
+
+	for file_name in files:
+		var low := file_name.to_lower()
+		var path := TEX_DIR + file_name
+		if low == "asphalt_albedo.jpg":
+			material.set_shader_parameter("albedo_tex", load(path))
+			material.set_shader_parameter("use_albedo_tex", true)
+		elif low == "asphalt_normal.jpg":
+			material.set_shader_parameter("normal_tex", load(path))
+			material.set_shader_parameter("use_normal_tex", true)
+		elif low == "asphalt_rough.jpg":
+			material.set_shader_parameter("roughness_tex", load(path))
+			material.set_shader_parameter("use_roughness_tex", true)
+	return material
 
 
 func _build_pbr(files: PackedStringArray, keywords: Array[String], uv_scale: Vector3, rough: float, metal: float) -> StandardMaterial3D:
