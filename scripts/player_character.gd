@@ -9,9 +9,11 @@ const PLAYER_GLB_PATHS: Array[String] = [
 @export var walk_speed: float = 6.8
 @export var run_speed: float = 10.5
 @export var gravity: float = 22.0
+@export var jump_velocity: float = 6.8
 
 var move_input: Vector2 = Vector2.ZERO
 var is_active: bool = false
+var is_running: bool = false
 var near_car: bool = true
 var nearby_npc: Node = null
 var active_car: Node3D = null
@@ -181,6 +183,32 @@ func _build_character_visual() -> void:
 	right_leg.add_child(r_shoe)
 
 
+
+func set_active(active: bool) -> void:
+	is_active = active
+	visible = active
+	set_physics_process(true)
+	if not active:
+		velocity = Vector3.ZERO
+		move_input = Vector2.ZERO
+		is_running = false
+	elif camera != null and is_instance_valid(camera):
+		camera.make_current()
+
+
+func set_move_input(direction: Vector2) -> void:
+	move_input = direction.limit_length(1.0)
+
+
+func set_sprint(pressed: bool) -> void:
+	is_running = pressed
+
+
+func jump() -> void:
+	if is_active and is_on_floor():
+		velocity.y = jump_velocity
+
+
 func exit_car(car_node: Node3D) -> void:
 	_ensure_camera()
 	_build_character_visual()
@@ -261,7 +289,7 @@ func _physics_process(delta: float) -> void:
 	if move_strength > 0.01:
 		dir = dir.normalized()
 
-	var spd: float = lerpf(walk_speed, run_speed, move_strength)
+	var spd: float = run_speed if is_running else walk_speed
 	velocity.x = dir.x * spd * move_strength
 	velocity.z = dir.z * spd * move_strength
 	move_and_slide()
