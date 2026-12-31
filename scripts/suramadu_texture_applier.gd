@@ -139,5 +139,5 @@ func _apply_sky(we: WorldEnvironment) -> void:
 	we.environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	we.environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	# Turunkan silau berlebih di siang/hujan
-	we.environment.tonemap_mode = Environment.TONE_MAP_ACES
+	we.environment.tonemap_mode = Environment.TONE_MAPPER_ACES
 	we.environment.tonemap_exposure = 0.92
