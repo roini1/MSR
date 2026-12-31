@@ -9,6 +9,7 @@ const PLAYER_SCRIPT_PATH: String = "res://scripts/player_character.gd"
 const MAIN_MENU_PATH: String = "res://scenes/main_menu.tscn"
 const NPC_SCRIPT_PATH: String = "res://scripts/npc_actor.gd"
 const QUEST_SCRIPT_PATH: String = "res://scripts/quest_manager.gd"
+const PEDESTRIAN_SCRIPT_PATH: String = "res://scripts/pedestrian_manager.gd"
 
 var world_builder: Node3D = null
 var car: Node3D = null
@@ -32,6 +33,7 @@ func _ready() -> void:
 	_find_or_create_hud()
 	_setup_top_system_buttons()
 	_setup_npc_quests()
+	_setup_ambient_pedestrians()
 	call_deferred("_connect_hud_signals")
 	_setup_rain_fx()
 
@@ -430,6 +432,19 @@ func _setup_npc_quests() -> void:
 		npc.global_position = Vector3(hit.position.x, hit.position.y + 0.03, hit.position.z)
 	else:
 		push_warning("MSR: NPC spawn ground not found; keeping fallback position.")
+
+
+func _setup_ambient_pedestrians() -> void:
+	if not ResourceLoader.exists(PEDESTRIAN_SCRIPT_PATH):
+		return
+	var pedestrian_script := load(PEDESTRIAN_SCRIPT_PATH) as GDScript
+	if pedestrian_script == null:
+		return
+	var manager := pedestrian_script.new() as Node3D
+	if manager == null:
+		return
+	manager.name = "AmbientPedestrianManager"
+	add_child(manager)
 
 
 func _process(_delta: float) -> void:
