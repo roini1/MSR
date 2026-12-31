@@ -55,6 +55,10 @@ var nitro: float = 100.0
 
 func _ready() -> void:
 	add_to_group("player_vehicle")
+	# Keep the CharacterBody grounded without tiny contact oscillations.
+	floor_snap_length = 0.45
+	floor_max_angle = deg_to_rad(50.0)
+	safe_margin = 0.035
 	_ensure_collision()
 	_ensure_car_model()
 	_ensure_camera()
@@ -438,12 +442,16 @@ func _physics_process(delta: float) -> void:
 	velocity.x = forward_dir.x * _current_speed
 	velocity.z = forward_dir.z * _current_speed
 
-	if not is_on_floor():
-		velocity.y -= gravity * delta
+	if is_on_floor():
+		# Remove residual vertical velocity while resting on the road.
+		if velocity.y < 0.0:
+			velocity.y = 0.0
 	else:
-		velocity.y = 0.0
+		velocity.y -= gravity * delta
 
 	move_and_slide()
+	if is_on_floor() and absf(velocity.y) < 0.08:
+		velocity.y = 0.0
 
 	var target_steer_rad: float = deg_to_rad(max_steer_deg) * steer_in
 	_update_wheel_visuals(delta, _current_speed, target_steer_rad)
