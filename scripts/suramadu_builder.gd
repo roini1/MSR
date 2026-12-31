@@ -338,8 +338,8 @@ func _build_sandbox_road_network() -> void:
 		_add_road_strip(Vector3(xr, 0.01, -320.0), Vector2(18.0, 900.0), asphalt, line_mat, curb_mat, true)
 		var l_idx: int = 0
 		for lz in range(80, -740, -64):
-			_add_street_lamp(Vector3(xr - 10.2, 0.0, float(lz)), 0.0, l_idx % 2 == 0)
-			_add_street_lamp(Vector3(xr + 10.2, 0.0, float(lz)), PI, false)
+			_add_street_lamp(Vector3(xr - 10.2, 0.0, float(lz)), 0.0, l_idx % 6 == 0)
+			_add_street_lamp(Vector3(xr + 10.2, 0.0, float(lz)), PI, l_idx % 6 == 3)
 			l_idx += 1
 
 	for zr in [100.0, -180.0, -460.0, -740.0]:
@@ -390,7 +390,7 @@ func _add_road_strip(center: Vector3, sz: Vector2, asphalt: Material, line_mat: 
 		add_child(curb)
 
 
-func _add_street_lamp(pos: Vector3, yaw: float, use_shadow: bool) -> void:
+func _add_street_lamp(pos: Vector3, yaw: float, add_light: bool) -> void:
 	var root: Node3D = Node3D.new()
 	root.position = pos
 	root.rotation.y = yaw
@@ -427,11 +427,12 @@ func _add_street_lamp(pos: Vector3, yaw: float, use_shadow: bool) -> void:
 	spot.position = Vector3(1.85, 7.85, 0.0)
 	spot.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
 	spot.light_color = Color(1.0, 0.84, 0.58)
-	spot.light_energy = 7.0
-	spot.spot_range = 32.0
-	spot.spot_angle = 58.0
-	spot.shadow_enabled = use_shadow
-	root.add_child(spot)
+	spot.light_energy = 4.8
+	spot.spot_range = 24.0
+	spot.spot_angle = 54.0
+	spot.shadow_enabled = false
+	if add_light:
+		root.add_child(spot)
 
 
 func _add_floodlight_tower(pos: Vector3) -> void:
@@ -775,7 +776,7 @@ func _build_suramadu_bridge() -> void:
 		for side in [-1.0, 1.0]:
 			_add_box_local(seg_root, Vector3(0.18, 0.24, actual_len * 0.48), Vector3(side * 14.42, 0.18, 0.0), curb_col_mat)
 
-		_add_median_double_lamp(seg_root, steel_rail, lamp_glow, seg_idx % 3 == 0, seg_idx % 6 == 0)
+		_add_median_double_lamp(seg_root, steel_rail, lamp_glow, seg_idx % 8 == 0, false)
 
 		if seg_idx % 2 == 0 and absf(z_mid - PYLON_1_Z) > 55.0 and absf(z_mid - PYLON_2_Z) > 55.0:
 			var pier_h: float = (y_mid - 2.2) - sea_y
