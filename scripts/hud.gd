@@ -382,16 +382,16 @@ func _recompute_driving_state() -> void:
 			var p: Panel = data["panel"]
 			p.add_theme_stylebox_override("panel", _make_glass_style(now_p, data["accent"], data["radius"], 0.52))
 
-	# Emit & kirim ke car_controller jika berubah
+		# FIX SETIR: di Godot 3D, belok KIRI = +1.0, belok KANAN = -1.0
 	if steer_left != new_states["left"] or steer_right != new_states["right"]:
 		steer_left = new_states["left"]
 		steer_right = new_states["right"]
 		var sv: float = 0.0
-		if steer_left: sv -= 1.0
-		if steer_right: sv += 1.0
+		if steer_left: sv += 1.0
+		if steer_right: sv -= 1.0
 		steer_changed.emit(sv)
 		_send_car_input(["steer_input"], ["set_steer"], [], sv)
-
+		
 	if gas_active != new_states["gas"]:
 		gas_active = new_states["gas"]
 		gas_changed.emit(gas_active)
