@@ -78,7 +78,7 @@ func _get_lane_for_index(idx: int) -> Dictionary:
 
 func _spawn_z_for_player(player_z: float, direction: float, ahead_distance: float) -> float:
 	# A vehicle travelling toward -Z must spawn at a smaller Z; +Z traffic at a larger Z.
-	return player_z - direction * ahead_distance
+	return player_z + direction * ahead_distance
 
 
 func _spawn_vehicle(idx: int) -> Dictionary:
@@ -213,7 +213,7 @@ func _physics_process(delta: float) -> void:
 			vehicle["speed"] = rng.randf_range(float(PRESETS[0]["min_spd"]),float(PRESETS[0]["max_spd"]))
 		elif relative_distance > SPAWN_RANGE_AHEAD+40.0:
 			# Recycle far-ahead traffic behind the player, on the correct side for its lane direction.
-			node.global_position.z = player_pos.z + direction*rng.randf_range(DESPAWN_RANGE_BEHIND*0.55,DESPAWN_RANGE_BEHIND)
+			node.global_position.z = player_pos.z - direction*rng.randf_range(DESPAWN_RANGE_BEHIND*0.55,DESPAWN_RANGE_BEHIND)
 
 		var wheel_angle := float(vehicle["wheel_angle"])+current_speed/maxf(float(vehicle["wheel_radius"]),0.1)*delta
 		vehicle["wheel_angle"] = wheel_angle
