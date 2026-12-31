@@ -249,7 +249,7 @@ func _on_toggle_exit_enter() -> void:
 func _setup_rain_fx() -> void:
 	rain_particles = GPUParticles3D.new()
 	rain_particles.name = "NightRain"
-	rain_particles.amount = 1100
+	rain_particles.amount = 520
 	rain_particles.lifetime = 0.85
 	rain_particles.preprocess = 0.5
 	rain_particles.visibility_aabb = AABB(Vector3(-35, -15, -35), Vector3(70, 35, 70))
