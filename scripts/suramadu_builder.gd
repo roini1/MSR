@@ -711,7 +711,7 @@ func _get_bridge_height(z: float) -> float:
 
 
 func _build_suramadu_bridge() -> void:
-	var asphalt: StandardMaterial3D = _create_asphalt_material()
+	var asphalt: Material = _create_asphalt_material()
 	var concrete: StandardMaterial3D = _create_concrete_material(Color(0.76, 0.78, 0.82))
 	var dark_concrete: StandardMaterial3D = _make_pbr_mat(Color(0.42, 0.44, 0.48), 0.86)
 	var steel_rail: StandardMaterial3D = _make_pbr_mat(Color(0.72, 0.75, 0.78), 0.35, 0.85)
