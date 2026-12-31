@@ -64,12 +64,6 @@ jobs:
           EOF
           done
 
-      - name: Hide override.cfg Before Export
-        run: |
-          if [ -f override.cfg ]; then
-            mv override.cfg override.cfg.bak
-          fi
-
       - name: Fix Tab Indentation in GDScript
         run: |
           python3 -c '
@@ -103,40 +97,6 @@ jobs:
         run: |
           mkdir -p build
           godot --headless --verbose --path . --export-debug "${EXPORT_PRESET}" "build/${APK_NAME}"
-
-      - name: Inject override.cfg (Force Forward+) & Re-sign APK
-        run: |
-          SDK_PATH="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          BUILD_TOOLS="$(ls -d "${SDK_PATH}/build-tools/"* | sort -V | tail -n 1)"
-
-          mkdir -p apk_patch/assets
-          if [ -f override.cfg.bak ]; then
-            cp override.cfg.bak apk_patch/assets/override.cfg
-          else
-            cat > apk_patch/assets/override.cfg <<EOF
-          [rendering]
-          renderer/rendering_method="forward_plus"
-          renderer/rendering_method.mobile="forward_plus"
-          EOF
-          fi
-
-          # Hapus tanda tangan lama & masukkan override.cfg ke dalam assets/
-          zip -d "build/${APK_NAME}" "META-INF/*" || true
-          (cd apk_patch && zip -u "../build/${APK_NAME}" assets/override.cfg)
-
-          # Zipalign & re-sign APK agar bisa di-install di Android
-          "${BUILD_TOOLS}/zipalign" -f -p 4 "build/${APK_NAME}" "build/aligned_${APK_NAME}"
-          mv "build/aligned_${APK_NAME}" "build/${APK_NAME}"
-
-          "${BUILD_TOOLS}/apksigner" sign \
-            --ks "$HOME/.android/debug.keystore" \
-            --ks-key-alias androiddebugkey \
-            --ks-pass pass:android \
-            --key-pass pass:android \
-            "build/${APK_NAME}"
-
-          "${BUILD_TOOLS}/apksigner" verify "build/${APK_NAME}"
-          rm -rf apk_patch
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
