@@ -420,6 +420,11 @@ func set_on_foot_mode(on_foot: bool) -> void:
 	player_sprint_changed.emit(false)
 
 
+func set_interact_available(available: bool) -> void:
+	if interact_btn != null:
+		interact_btn.visible = is_on_foot and available
+
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var t := event as InputEventScreenTouch
