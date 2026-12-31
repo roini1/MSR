@@ -601,3 +601,298 @@ func _build_warung(pos: Vector3, yaw: float) -> void:
 	bm.size = Vector3(6.2, 3.2, 5.0)
 	body.mesh = bm
 	body.position = Vector3(0.0, 1.6, 0.0)
+	body.material_override = _make_pbr_mat(Color(0.26, 0.20, 0.16), 0.85)
+	root.add_child(body)
+
+	var banner: MeshInstance3D = MeshInstance3D.new()
+	var bnm: BoxMesh = BoxMesh.new()
+	bnm.size = Vector3(0.2, 1.0, 5.4)
+	banner.mesh = bnm
+	banner.position = Vector3(3.15, 2.8, 0.0)
+	banner.material_override = _make_pbr_mat(Color(1.0, 0.58, 0.12), 0.3, 0.0, Color(1.0, 0.54, 0.10), 4.0)
+	root.add_child(banner)
+
+	var lamp: OmniLight3D = OmniLight3D.new()
+	lamp.position = Vector3(3.8, 2.5, 0.0)
+	lamp.light_color = Color(1.0, 0.72, 0.36)
+	lamp.light_energy = 5.5
+	lamp.omni_range = 18.0
+	root.add_child(lamp)
+
+
+func _build_madura_vegetation() -> void:
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 2026
+	for i in range(100):
+		var tx: float = rng.randf_range(-520.0, 520.0)
+		var tz: float = rng.randf_range(-880.0, 180.0)
+		if absf(tx) < 18.0 or absf(tx - 280.0) < 18.0 or absf(tx + 280.0) < 18.0:
+			continue
+		if absf(tz - 100.0) < 18.0 or absf(tz + 180.0) < 18.0 or absf(tz + 460.0) < 18.0 or absf(tz + 740.0) < 18.0:
+			continue
+		if absf(tx - 140.0) < 66.0 and absf(tz + 320.0) < 66.0:
+			continue
+		_build_coconut_tree(Vector3(tx, 0.0, tz), rng.randf_range(0.85, 1.35))
+
+
+func _build_coconut_tree(pos: Vector3, s: float) -> void:
+	var root: Node3D = Node3D.new()
+	root.position = pos
+	root.scale = Vector3.ONE * s
+	add_child(root)
+
+	var trunk_mat: StandardMaterial3D = _make_pbr_mat(Color(0.32, 0.24, 0.16), 0.92)
+	var leaf_mat: StandardMaterial3D = _make_pbr_mat(Color(0.11, 0.28, 0.10), 0.78)
+
+	var trunk: MeshInstance3D = MeshInstance3D.new()
+	var tm: CylinderMesh = CylinderMesh.new()
+	tm.top_radius = 0.16
+	tm.bottom_radius = 0.34
+	tm.height = 10.5
+	trunk.mesh = tm
+	trunk.position = Vector3(0.0, 5.25, 0.0)
+	trunk.rotation_degrees = Vector3(4.0, 0.0, 3.0)
+	trunk.material_override = trunk_mat
+	root.add_child(trunk)
+
+	for i in range(6):
+		var frond: MeshInstance3D = MeshInstance3D.new()
+		var fm: BoxMesh = BoxMesh.new()
+		fm.size = Vector3(0.55, 0.12, 4.4)
+		frond.mesh = fm
+		var angle: float = (TAU / 6.0) * float(i)
+		frond.position = Vector3(sin(angle) * 1.9, 9.8, cos(angle) * 1.9)
+		frond.rotation = Vector3(0.35, angle, 0.0)
+		frond.material_override = leaf_mat
+		root.add_child(frond)
+
+
+# ==============================================================================
+# 7. MODE JEMBATAN SURAMADU 1:1 (5.438m, 30m LEBAR, PYLON 146m, JALUR MOTOR)
+# ==============================================================================
+func _get_bridge_height(z: float) -> float:
+	var center_z: float = (PYLON_1_Z + PYLON_2_Z) * 0.5
+	var dist_from_center: float = absf(z - center_z)
+	if dist_from_center <= 260.0:
+		return MAIN_DECK_HEIGHT
+	var t: float = clampf((dist_from_center - 260.0) / 1450.0, 0.0, 1.0)
+	var smooth: float = t * t * (3.0 - 2.0 * t)
+	return lerpf(MAIN_DECK_HEIGHT, 6.0, smooth)
+
+
+func _build_suramadu_bridge() -> void:
+	var asphalt: StandardMaterial3D = _create_asphalt_material()
+	var concrete: StandardMaterial3D = _create_concrete_material(Color(0.76, 0.78, 0.82))
+	var dark_concrete: StandardMaterial3D = _make_pbr_mat(Color(0.42, 0.44, 0.48), 0.86)
+	var steel_rail: StandardMaterial3D = _make_pbr_mat(Color(0.72, 0.75, 0.78), 0.35, 0.85)
+	var cable_mat: StandardMaterial3D = _make_pbr_mat(Color(0.86, 0.89, 0.94), 0.28, 0.80)
+	var white_mat: StandardMaterial3D = _make_pbr_mat(Color(0.95, 0.96, 0.98), 0.45)
+	var yellow_mat: StandardMaterial3D = _make_pbr_mat(Color(0.98, 0.78, 0.14), 0.40, 0.0, Color(0.98, 0.78, 0.14), 0.25)
+	var red_mat: StandardMaterial3D = _make_pbr_mat(Color(0.88, 0.14, 0.14), 0.45)
+	var lamp_glow: StandardMaterial3D = _make_pbr_mat(Color(1.0, 0.88, 0.60), 0.2, 0.0, Color(1.0, 0.80, 0.45), 5.0)
+	var beacon_mat: StandardMaterial3D = _make_pbr_mat(Color(1.0, 0.08, 0.08), 0.2, 0.0, Color(1.0, 0.08, 0.06), 8.0)
+	var led_blue: StandardMaterial3D = _make_pbr_mat(Color(0.18, 0.65, 1.0), 0.2, 0.0, Color(0.18, 0.65, 1.0), 4.2)
+	var led_red: StandardMaterial3D = _make_pbr_mat(Color(1.0, 0.18, 0.16), 0.2, 0.0, Color(1.0, 0.18, 0.16), 4.2)
+
+	var seg_len: float = 40.0
+	var z: float = SURAMADU_START_Z
+	var seg_idx: int = 0
+	var sea_y: float = -14.0
+
+	var seg_col_body: StaticBody3D = StaticBody3D.new()
+	seg_col_body.name = "SuramaduDeckCollision"
+	add_child(seg_col_body)
+
+	while z > SURAMADU_END_Z:
+		var z_next: float = maxf(z - seg_len, SURAMADU_END_Z)
+		var actual_len: float = z - z_next
+		var z_mid: float = (z + z_next) * 0.5
+		var y0: float = _get_bridge_height(z)
+		var y1: float = _get_bridge_height(z_next)
+		var y_mid: float = (y0 + y1) * 0.5
+		var slope_rad: float = atan2(y1 - y0, actual_len)
+
+		var seg_root: Node3D = Node3D.new()
+		seg_root.position = Vector3(0.0, y_mid, z_mid)
+		seg_root.rotation.x = slope_rad
+		add_child(seg_root)
+
+		_add_box_local(seg_root, Vector3(SURAMADU_WIDTH, 0.4, actual_len + 0.15), Vector3(0.0, -0.2, 0.0), asphalt)
+		_add_box_local(seg_root, Vector3(SURAMADU_WIDTH + 0.8, 2.2, actual_len + 0.15), Vector3(0.0, -1.5, 0.0), dark_concrete)
+
+		var col: CollisionShape3D = CollisionShape3D.new()
+		var box_shape: BoxShape3D = BoxShape3D.new()
+		box_shape.size = Vector3(SURAMADU_WIDTH, 1.0, actual_len + 0.4)
+		col.shape = box_shape
+		col.position = Vector3(0.0, y_mid - 0.5, z_mid)
+		col.rotation.x = slope_rad
+		seg_col_body.add_child(col)
+
+		_add_box_local(seg_root, Vector3(0.85, 0.95, actual_len), Vector3(0.0, 0.47, 0.0), concrete)
+
+		for side in [-1.0, 1.0]:
+			_add_box_local(seg_root, Vector3(0.45, 0.85, actual_len), Vector3(side * 10.6, 0.42, 0.0), concrete)
+			_add_box_local(seg_root, Vector3(0.22, 0.06, actual_len), Vector3(side * 1.15, 0.03, 0.0), yellow_mat)
+			_add_box_local(seg_root, Vector3(0.22, 0.06, actual_len), Vector3(side * 9.95, 0.03, 0.0), yellow_mat)
+			_add_box_local(seg_root, Vector3(0.55, 0.75, actual_len), Vector3(side * 14.75, 0.37, 0.0), concrete)
+			_add_box_local(seg_root, Vector3(0.18, 0.55, actual_len), Vector3(side * 14.75, 1.02, 0.0), steel_rail)
+
+		if seg_idx % 2 == 0:
+			for lane_x in [-5.55, 5.55]:
+				_add_box_local(seg_root, Vector3(0.22, 0.06, 9.0), Vector3(lane_x, 0.03, 0.0), white_mat)
+
+		var curb_col_mat: StandardMaterial3D = red_mat if (seg_idx % 2 == 0) else white_mat
+		for side in [-1.0, 1.0]:
+			_add_box_local(seg_root, Vector3(0.18, 0.24, actual_len * 0.48), Vector3(side * 14.42, 0.18, 0.0), curb_col_mat)
+
+		_add_median_double_lamp(seg_root, steel_rail, lamp_glow, seg_idx % 3 == 0, seg_idx % 6 == 0)
+
+		if seg_idx % 2 == 0 and absf(z_mid - PYLON_1_Z) > 55.0 and absf(z_mid - PYLON_2_Z) > 55.0:
+			var pier_h: float = (y_mid - 2.2) - sea_y
+			if pier_h > 1.0:
+				for side in [-1.0, 1.0]:
+					_add_box_local(self, Vector3(2.8, pier_h, 3.6), Vector3(side * 9.5, sea_y + pier_h * 0.5, z_mid), dark_concrete)
+
+		z = z_next
+		seg_idx += 1
+
+	_build_suramadu_pylon_1to1(PYLON_1_Z, concrete, dark_concrete, cable_mat, led_red, led_blue, beacon_mat, sea_y)
+	_build_suramadu_pylon_1to1(PYLON_2_Z, concrete, dark_concrete, cable_mat, led_red, led_blue, beacon_mat, sea_y)
+	_build_suramadu_toll_gate(SURAMADU_START_Z - 60.0, _get_bridge_height(SURAMADU_START_Z - 60.0), concrete, led_blue, lamp_glow)
+
+	var fin_z: float = SURAMADU_END_Z + 90.0
+	_build_finish_gate(fin_z, _get_bridge_height(fin_z), concrete, _make_pbr_mat(Color(0.16, 0.94, 0.48), 0.2, 0.0, Color(0.16, 0.94, 0.48), 5.0))
+
+
+func _add_box_local(parent: Node3D, sz: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
+	var mi: MeshInstance3D = MeshInstance3D.new()
+	var bm: BoxMesh = BoxMesh.new()
+	bm.size = sz
+	mi.mesh = bm
+	mi.position = pos
+	mi.material_override = mat
+	parent.add_child(mi)
+	return mi
+
+
+func _add_median_double_lamp(parent: Node3D, pole_mat: Material, glow_mat: Material, add_light: bool, enable_shadow: bool) -> void:
+	_add_box_local(parent, Vector3(0.24, 9.5, 0.24), Vector3(0.0, 5.2, 0.0), pole_mat)
+	for side in [-1.0, 1.0]:
+		_add_box_local(parent, Vector3(3.4, 0.16, 0.18), Vector3(side * 1.7, 9.8, 0.0), pole_mat)
+		_add_box_local(parent, Vector3(0.95, 0.16, 0.42), Vector3(side * 3.1, 9.68, 0.0), glow_mat)
+
+	if add_light:
+		var l: OmniLight3D = OmniLight3D.new()
+		l.position = Vector3(0.0, 9.2, 0.0)
+		l.light_color = Color(1.0, 0.84, 0.56)
+		l.light_energy = 7.5
+		l.omni_range = 44.0
+		l.shadow_enabled = enable_shadow
+		l.shadow_bias = 0.08
+		l.shadow_normal_bias = 1.2
+		parent.add_child(l)
+
+
+func _build_suramadu_pylon_1to1(pz: float, concrete: Material, dark_concrete: Material, cable_mat: Material, led_red: Material, led_blue: Material, beacon_mat: Material, sea_y: float) -> void:
+	var pylon_root: Node3D = Node3D.new()
+	pylon_root.name = "SuramaduPylon_" + str(int(absf(pz)))
+	add_child(pylon_root)
+
+	var total_h: float = 146.0
+	var top_y: float = sea_y + total_h
+	var base_half_x: float = 18.2
+	var top_half_x: float = 14.8
+
+	_add_box_local(pylon_root, Vector3(46.0, 6.0, 18.0), Vector3(0.0, sea_y + 1.5, pz), dark_concrete)
+
+	for side in [-1.0, 1.0]:
+		var leg: MeshInstance3D = _add_box_local(pylon_root, Vector3(4.8, total_h, 7.6), Vector3(side * lerpf(base_half_x, top_half_x, 0.5), sea_y + total_h * 0.5, pz), concrete)
+		leg.rotation_degrees.z = side * 1.4
+
+		var led: MeshInstance3D = _add_box_local(pylon_root, Vector3(0.65, total_h - 14.0, 0.65), Vector3(side * (lerpf(base_half_x, top_half_x, 0.5) - 2.6), sea_y + total_h * 0.5 + 4.0, pz + 4.1), led_red)
+		led.rotation_degrees.z = side * 1.4
+		var led_back: MeshInstance3D = _add_box_local(pylon_root, Vector3(0.65, total_h - 14.0, 0.65), Vector3(side * (lerpf(base_half_x, top_half_x, 0.5) - 2.6), sea_y + total_h * 0.5 + 4.0, pz - 4.1), led_blue)
+		led_back.rotation_degrees.z = side * 1.4
+
+		var beacon: MeshInstance3D = MeshInstance3D.new()
+		var bm: SphereMesh = SphereMesh.new()
+		bm.radius = 1.6
+		beacon.mesh = bm
+		beacon.position = Vector3(side * top_half_x, top_y + 2.0, pz)
+		beacon.material_override = beacon_mat
+		pylon_root.add_child(beacon)
+
+		var cable_count: int = 14
+		for c in range(cable_count):
+			var t: float = float(c + 1) / float(cable_count)
+			var anchor_y: float = lerpf(MAIN_DECK_HEIGHT + 24.0, top_y - 6.0, t)
+			var anchor_x: float = side * lerpf(base_half_x - 1.2, top_half_x, lerpf(0.45, 0.96, t))
+			var deck_dist: float = lerpf(24.0, 206.0, t)
+			for dir in [-1.0, 1.0]:
+				var deck_z: float = pz + dir * deck_dist
+				var anchor_deck: Vector3 = Vector3(side * 14.8, _get_bridge_height(deck_z) + 0.6, deck_z)
+				var anchor_top: Vector3 = Vector3(anchor_x, anchor_y, pz)
+				var diff: Vector3 = anchor_deck - anchor_top
+
+				var cable: MeshInstance3D = MeshInstance3D.new()
+				var cm: CylinderMesh = CylinderMesh.new()
+				cm.top_radius = 0.14
+				cm.bottom_radius = 0.14
+				cm.height = diff.length()
+				cm.radial_segments = 6
+				cable.mesh = cm
+				cable.position = (anchor_deck + anchor_top) * 0.5
+				cable.look_at_from_position(cable.position, anchor_deck, Vector3.UP)
+				cable.rotate_object_local(Vector3.RIGHT, PI * 0.5)
+				cable.material_override = cable_mat
+				pylon_root.add_child(cable)
+
+	for beam_h in [MAIN_DECK_HEIGHT - 4.0, MAIN_DECK_HEIGHT + 30.0, MAIN_DECK_HEIGHT + 64.0, top_y - 12.0]:
+		var span_x: float = lerpf(base_half_x, top_half_x, clampf((beam_h - sea_y) / total_h, 0.0, 1.0)) * 2.0 + 3.0
+		_add_box_local(pylon_root, Vector3(span_x, 4.8, 6.8), Vector3(0.0, beam_h, pz), concrete)
+		_add_box_local(pylon_root, Vector3(span_x - 3.0, 0.55, 0.55), Vector3(0.0, beam_h + 2.6, pz + 3.6), led_blue)
+
+	var p_light: OmniLight3D = OmniLight3D.new()
+	p_light.position = Vector3(0.0, MAIN_DECK_HEIGHT + 28.0, pz)
+	p_light.light_color = Color(1.0, 0.45, 0.35)
+	p_light.light_energy = 12.0
+	p_light.omni_range = 110.0
+	p_light.shadow_enabled = true
+	pylon_root.add_child(p_light)
+
+
+func _build_suramadu_toll_gate(gz: float, gy: float, concrete: Material, led_blue: Material, lamp_glow: Material) -> void:
+	var root: Node3D = Node3D.new()
+	root.position = Vector3(0.0, gy, gz)
+	add_child(root)
+
+	_add_box_local(root, Vector3(38.0, 2.4, 14.0), Vector3(0.0, 9.2, 0.0), concrete)
+	for oz in [-7.2, 7.2]:
+		_add_box_local(root, Vector3(37.6, 0.85, 0.5), Vector3(0.0, 9.6, oz), led_blue)
+	for px in [-15.0, -7.5, 0.0, 7.5, 15.0]:
+		_add_box_local(root, Vector3(1.1, 8.8, 2.6), Vector3(px, 4.4, 0.0), concrete)
+		_add_box_local(root, Vector3(2.2, 0.25, 2.8), Vector3(px, 8.6, 0.0), lamp_glow)
+
+	var t_light: OmniLight3D = OmniLight3D.new()
+	t_light.position = Vector3(0.0, 7.5, 0.0)
+	t_light.light_color = Color(0.75, 0.90, 1.0)
+	t_light.light_energy = 12.0
+	t_light.omni_range = 42.0
+	t_light.shadow_enabled = true
+	root.add_child(t_light)
+
+
+func _build_finish_gate(fz: float, fy: float, concrete: Material, glow_green: Material) -> void:
+	var root: Node3D = Node3D.new()
+	root.position = Vector3(0.0, fy, fz)
+	add_child(root)
+
+	for side in [-1.0, 1.0]:
+		_add_box_local(root, Vector3(1.5, 10.5, 1.5), Vector3(side * 14.5, 5.25, 0.0), concrete)
+	_add_box_local(root, Vector3(31.0, 1.8, 2.2), Vector3(0.0, 10.0, 0.0), concrete)
+	_add_box_local(root, Vector3(29.0, 0.65, 2.4), Vector3(0.0, 9.1, 0.0), glow_green)
+
+
+func _build_madura_shoreline_horizon() -> void:
+	var island_mat: StandardMaterial3D = _make_pbr_mat(Color(0.10, 0.15, 0.11), 0.95)
+	_add_box_local(self, Vector3(4200.0, 28.0, 900.0), Vector3(0.0, -10.0, SURAMADU_END_Z - 420.0), island_mat)
