@@ -454,6 +454,11 @@ func _setup_ambient_pedestrians() -> void:
 
 
 func _process(_delta: float) -> void:
+	# Keep the compact rain emitter centered over the moving vehicle so rain
+	# remains visible during long drives without requiring a huge particle volume.
+	if rain_particles != null and is_instance_valid(rain_particles) and car != null and is_instance_valid(car):
+		rain_particles.global_position = car.global_position + Vector3(0.0, 13.0, 0.0)
+
 	if quest_manager != null:
 		var quest_position: Vector3 = player_on_foot.global_position if not is_driving and player_on_foot != null else (car.global_position if car != null else Vector3.ZERO)
 		quest_manager.call("check_player_or_car_pos", quest_position)
