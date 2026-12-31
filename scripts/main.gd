@@ -42,6 +42,14 @@ func _is_sandbox_mode() -> bool:
 
 
 func _find_or_create_world() -> void:
+	if _is_sandbox_mode() and ResourceLoader.exists("res://scripts/madura_world_builder.gd"):
+		var sb_script: GDScript = load("res://scripts/madura_world_builder.gd") as GDScript
+		if sb_script != null:
+			world_builder = sb_script.new() as Node3D
+			world_builder.name = "MaduraWorldBuilder"
+			add_child(world_builder)
+			return
+
 	for child in get_children():
 		if child is Node3D and child.get_script() != null:
 			var s_path: String = str(child.get_script().resource_path)
@@ -55,7 +63,6 @@ func _find_or_create_world() -> void:
 			world_builder = script.new() as Node3D
 			world_builder.name = "SuramaduBuilder"
 			add_child(world_builder)
-
 
 func _find_or_create_car() -> void:
 	car = get_tree().get_first_node_in_group("player_vehicle") as Node3D
