@@ -12,6 +12,7 @@ config_version=5
 
 config/name="Madura Street Racing"
 run/main_scene="res://scenes/main_menu.tscn"
+run/max_fps=30
 config/features=PackedStringArray("4.3", "Mobile")
 
 [autoload]
@@ -35,31 +36,21 @@ pointing/emulate_touch_from_mouse=true
 renderer/rendering_method="forward_plus"
 renderer/rendering_method.mobile="mobile"
 textures/vram_compression/import_etc2_astc=true
+textures/default_filters/anisotropic_filtering_level=4
 anti_aliasing/quality/msaa_3d=2
 anti_aliasing/quality/screen_space_aa=1
-anti_aliasing/quality/use_taa=true
+anti_aliasing/quality/use_taa=false
 scaling_3d/scale=1.0
-textures/default_filters/anisotropic_filtering_level=4
-lights_and_shadows/directional_shadow/size=2048
-lights_and_shadows/directional_shadow/size.mobile=2048
+lights_and_shadows/directional_shadow/size=4096
+lights_and_shadows/directional_shadow/size.mobile=4096
 lights_and_shadows/directional_shadow/16_bits=true
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
 lights_and_shadows/positional_shadow/atlas_size=2048
 lights_and_shadows/positional_shadow/atlas_size.mobile=2048
 lights_and_shadows/positional_shadow/atlas_16_bits=true
-lights_and_shadows/positional_shadow/soft_shadow_filter_quality=3
+lights_and_shadows/positional_shadow/soft_shadow_filter_quality=2
 lights_and_shadows/positional_shadow/atlas_quadrant_0_subdiv=1
 lights_and_shadows/positional_shadow/atlas_quadrant_1_subdiv=2
 lights_and_shadows/positional_shadow/atlas_quadrant_2_subdiv=3
 lights_and_shadows/positional_shadow/atlas_quadrant_3_subdiv=4
 mesh_lod/lod_change/threshold_pixels=0.0
-
-
-environment/volumetric_fog/volume_size=128
-environment/volumetric_fog/volume_depth=128
-environment/volumetric_fog/use_filter=1
-
-environment/ssao/quality=3
-environment/ssil/quality=3
-environment/sdfgi/probe_ray_count=4
-environment/sdfgi/frames_to_converge=3
