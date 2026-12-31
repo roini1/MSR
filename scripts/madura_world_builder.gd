@@ -206,7 +206,49 @@ func _build_chunk(idx: int) -> Node3D:
 	mmi_crown.multimesh = mm_crown
 	root.add_child(mmi_crown)
 
+	# 7. Permukiman ringan di tepi koridor: rumah, warung, dan bengkel kecil.
+	_add_roadside_settlement(root, rng)
+
 	return root
+
+
+func _add_roadside_settlement(parent: Node3D, rng: RandomNumberGenerator) -> void:
+	var wall_colors: Array[Color] = [
+		Color(0.78,0.68,0.52), Color(0.70,0.74,0.68),
+		Color(0.82,0.78,0.66), Color(0.68,0.72,0.78)
+	]
+	var roof_mat := StandardMaterial3D.new()
+	roof_mat.albedo_color = Color(0.24,0.12,0.09)
+	roof_mat.roughness = 0.88
+	var glass_mat := StandardMaterial3D.new()
+	glass_mat.albedo_color = Color(0.10,0.20,0.25)
+	glass_mat.roughness = 0.28
+	var sign_mat := StandardMaterial3D.new()
+	sign_mat.albedo_color = Color(0.92,0.58,0.12)
+	sign_mat.emission_enabled = true
+	sign_mat.emission = Color(0.55,0.22,0.03)
+	sign_mat.emission_energy_multiplier = 0.45
+
+	for side in [-1.0,1.0]:
+		for i in range(2):
+			var width := rng.randf_range(6.0,8.5)
+			var depth := rng.randf_range(5.0,7.0)
+			var height := rng.randf_range(3.2,4.2)
+			var x := side*rng.randf_range(22.0,48.0)
+			var z := rng.randf_range(-CHUNK_LENGTH*0.42,CHUNK_LENGTH*0.42)
+			var building := Node3D.new()
+			building.name = "RoadsideWarung" if i==0 else "RoadsideHouse"
+			building.position = Vector3(x,0.0,z)
+			parent.add_child(building)
+
+			var wall_mat := StandardMaterial3D.new()
+			wall_mat.albedo_color = wall_colors[rng.randi_range(0,wall_colors.size()-1)]
+			wall_mat.roughness = 0.9
+			_add_visual_box(building,Vector3(width,height,depth),Vector3(0.0,height*0.5,0.0),wall_mat)
+			_add_visual_box(building,Vector3(width+0.5,0.22,depth+0.5),Vector3(0.0,height+0.11,0.0),roof_mat)
+			_add_visual_box(building,Vector3(width*0.42,0.75,0.10),Vector3(0.0,1.65,-depth*0.5-0.06),glass_mat)
+			if i==0:
+				_add_visual_box(building,Vector3(width*0.72,0.42,0.12),Vector3(0.0,height-0.45,-depth*0.5-0.08),sign_mat)
 
 
 func _add_static_box(parent: Node3D, box_size: Vector3, pos: Vector3, mat: Material) -> void:
