@@ -150,29 +150,40 @@ func _setup_ocean_water() -> void:
 # ==============================================================================
 # 3. MATERIAL ASPAL PBR 2K & BETON (RINGAN & ANTI HITAM)
 # ==============================================================================
-func _create_asphalt_material() -> StandardMaterial3D:
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_color = Color(0.78, 0.81, 0.85)
-	var base := "res://assets/textures/suramadu/asphalt_"
-	var albedo_path := base + "albedo.jpg"
-	var normal_path := base + "normal.jpg"
-	var rough_path := base + "rough.jpg"
-	if ResourceLoader.exists(albedo_path):
-		mat.albedo_texture = load(albedo_path) as Texture2D
-	if ResourceLoader.exists(normal_path):
-		mat.normal_enabled = true
-		mat.normal_texture = load(normal_path) as Texture2D
-		mat.normal_scale = 0.72
-	if ResourceLoader.exists(rough_path):
-		mat.roughness_texture = load(rough_path) as Texture2D
-	mat.roughness = 0.52
-	mat.metallic = 0.08
+func _create_asphalt_material() -> Material:
+	var shader_path := "res://shaders/wet_asphalt.gdshader"
+	if ResourceLoader.exists(shader_path):
+		var shader_mat := ShaderMaterial.new()
+		shader_mat.shader = load(shader_path) as Shader
+		var base := "res://assets/textures/suramadu/asphalt_"
+		var albedo_path := base + "albedo.jpg"
+		var normal_path := base + "normal.jpg"
+		var rough_path := base + "rough.jpg"
+		if ResourceLoader.exists(albedo_path):
+			shader_mat.set_shader_parameter("albedo_tex", load(albedo_path) as Texture2D)
+			shader_mat.set_shader_parameter("use_albedo_tex", true)
+		if ResourceLoader.exists(normal_path):
+			shader_mat.set_shader_parameter("normal_tex", load(normal_path) as Texture2D)
+			shader_mat.set_shader_parameter("use_normal_tex", true)
+		if ResourceLoader.exists(rough_path):
+			shader_mat.set_shader_parameter("roughness_tex", load(rough_path) as Texture2D)
+			shader_mat.set_shader_parameter("use_roughness_tex", true)
+		shader_mat.set_shader_parameter("uv_scale", Vector2(4.0, 30.0))
+		shader_mat.set_shader_parameter("wetness", 0.58)
+		shader_mat.set_shader_parameter("puddle_threshold", 0.57)
+		shader_mat.set_shader_parameter("puddle_scale", 0.055)
+		shader_mat.set_shader_parameter("base_roughness", 0.78)
+		shader_mat.set_shader_parameter("enable_rain_ripples", false)
+		return shader_mat
+
+	# Safe fallback if the shader is unavailable.
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.22, 0.24, 0.27)
+	mat.roughness = 0.42
+	mat.metallic = 0.06
 	mat.clearcoat_enabled = true
-	mat.clearcoat = 0.30
-	mat.clearcoat_roughness = 0.28
-	mat.uv1_triplanar = true
-	mat.uv1_world_triplanar = true
-	mat.uv1_scale = Vector3(0.16, 0.16, 0.16)
+	mat.clearcoat = 0.38
+	mat.clearcoat_roughness = 0.22
 	return mat
 
 
@@ -317,8 +328,9 @@ func _terrain_vertex_color(h: float, wx: float, wz: float) -> Color:
 # 5. JARINGAN JALAN SANDBOX
 # ==============================================================================
 func _build_sandbox_road_network() -> void:
-	var asphalt: StandardMaterial3D = _create_asphalt_material()
-	asphalt.uv1_scale = Vector3(4.0, 90.0, 1.0)
+	var asphalt: Material = _create_asphalt_material()
+	if asphalt is ShaderMaterial:
+		(asphalt as ShaderMaterial).set_shader_parameter("uv_scale", Vector2(4.0, 90.0))
 	var line_mat: StandardMaterial3D = _make_pbr_mat(Color(0.92, 0.90, 0.82), 0.55)
 	var curb_mat: StandardMaterial3D = _make_pbr_mat(Color(0.46, 0.47, 0.49), 0.82)
 
