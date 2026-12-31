@@ -109,7 +109,8 @@ func _spawn_vehicle(idx: int) -> Dictionary:
 	return {
 		"node":root,"kind":preset["kind"],"lane_x":float(lane["x"]),
 		"dir":direction,"cruise_speed":cruise,"speed":cruise,
-		"gap":float(preset["gap"]),"length":size.z,"wheels":wheel_nodes,
+		"gap":float(preset["gap"]),"length":size.z,"min_speed":float(preset["min_spd"]),
+		"max_speed":float(preset["max_spd"]),"wheels":wheel_nodes,
 		"wheel_angle":0.0,"wheel_radius":0.34 if preset["kind"] == "car" else (0.28 if preset["kind"] == "motor" else 0.48)
 	}
 
@@ -210,7 +211,7 @@ func _physics_process(delta: float) -> void:
 		if relative_distance < -DESPAWN_RANGE_BEHIND:
 			var ahead_distance := rng.randf_range(SAFE_SPAWN_DIST,SPAWN_RANGE_AHEAD)
 			node.global_position.z = _spawn_z_for_player(player_pos.z,direction,ahead_distance)
-			vehicle["speed"] = rng.randf_range(float(PRESETS[0]["min_spd"]),float(PRESETS[0]["max_spd"]))
+			vehicle["speed"] = rng.randf_range(float(vehicle["min_speed"]),float(vehicle["max_speed"]))
 		elif relative_distance > SPAWN_RANGE_AHEAD+40.0:
 			# Recycle far-ahead traffic behind the player, on the correct side for its lane direction.
 			node.global_position.z = player_pos.z - direction*rng.randf_range(DESPAWN_RANGE_BEHIND*0.55,DESPAWN_RANGE_BEHIND)
