@@ -327,7 +327,9 @@ func _physics_process(delta: float) -> void:
 
 	# Rotate only the visual, and only when there is a stable movement direction.
 	if move_strength > 0.08 and visual_root != null:
-		var target_yaw: float = atan2(-dir.x, -dir.z)
+		# The fallback/GLB character faces local +Z; rotate its visual toward
+		# the actual world-space travel direction, not the opposite direction.
+		var target_yaw: float = atan2(dir.x, dir.z)
 		visual_root.rotation.y = lerp_angle(visual_root.rotation.y, target_yaw, clampf(delta * 9.0, 0.0, 1.0))
 
 	if not using_glb and left_arm != null and right_arm != null and left_leg != null and right_leg != null:
