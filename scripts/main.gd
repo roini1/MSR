@@ -10,6 +10,7 @@ const MAIN_MENU_PATH: String = "res://scenes/main_menu.tscn"
 const NPC_SCRIPT_PATH: String = "res://scripts/npc_actor.gd"
 const QUEST_SCRIPT_PATH: String = "res://scripts/quest_manager.gd"
 const PEDESTRIAN_SCRIPT_PATH: String = "res://scripts/pedestrian_manager.gd"
+const TEXTURE_APPLIER_PATH: String = "res://scripts/suramadu_texture_applier.gd"
 
 var world_builder: Node3D = null
 var car: Node3D = null
@@ -25,10 +26,12 @@ var btn_enter_car: Button = null
 var rain_particles: GPUParticles3D = null
 var quest_manager: Node3D = null
 var nearest_npc: Node3D = null
+var texture_applier: Node = null
 
 
 func _ready() -> void:
 	_find_or_create_world()
+	_setup_world_textures()
 	_find_or_create_car()
 	_find_or_create_hud()
 	_setup_top_system_buttons()
@@ -36,6 +39,18 @@ func _ready() -> void:
 	_setup_ambient_pedestrians()
 	call_deferred("_connect_hud_signals")
 	_setup_rain_fx()
+
+
+func _setup_world_textures() -> void:
+	if not ResourceLoader.exists(TEXTURE_APPLIER_PATH):
+		return
+	var applier_script := load(TEXTURE_APPLIER_PATH) as GDScript
+	if applier_script == null:
+		push_warning("MSR: texture applier script gagal dimuat.")
+		return
+	texture_applier = applier_script.new()
+	texture_applier.name = "SuramaduTextureApplier"
+	add_child(texture_applier)
 
 
 func _is_sandbox_mode() -> bool:
