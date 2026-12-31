@@ -185,7 +185,8 @@ func _ensure_camera() -> void:
 		follow_cam_pivot.add_child(follow_cam)
 
 	follow_cam_pivot.rotation_degrees = Vector3(_cam_pitch, _cam_yaw, 0.0)
-	follow_cam.make_current()
+	if vehicle_active:
+		follow_cam.make_current()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -486,7 +487,9 @@ func stop_for_exit() -> void:
 func set_vehicle_active(active: bool) -> void:
 	vehicle_active = active
 	if not active:
-		_cam_touch_id = -1
+		stop_for_exit()
+	elif follow_cam != null:
+		follow_cam.make_current()
 
 
 func get_speed_kmh() -> float:
