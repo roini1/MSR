@@ -51,8 +51,29 @@ func _pick_preset(lane_type: String) -> Dictionary:
 	return pool[rng.randi() % pool.size()]
 
 
+func _get_lane_for_index(idx: int) -> Dictionary:
+	# Jalan Sandbox/Madura hanya selebar 14 m; enam lajur Suramadu
+	# akan menempatkan kendaraan di luar aspal. Gunakan empat lajur
+	# yang seluruhnya berada di dalam badan jalan untuk mode tersebut.
+	var narrow_road: bool = false
+	if has_node("/root/GameState"):
+		var raw_mode = get_node("/root/GameState").get("selected_mode")
+		if raw_mode != null:
+			var mode_text: String = str(raw_mode).to_lower()
+			narrow_road = ("sandbox" in mode_text) or ("madura" in mode_text)
+	if narrow_road:
+		var narrow_lanes: Array[Dictionary] = [
+			{"x": -4.6, "dir": -1.0, "type": "motor"},
+			{"x": -1.55, "dir": -1.0, "type": "car"},
+			{"x": 1.55, "dir": 1.0, "type": "car"},
+			{"x": 4.6, "dir": 1.0, "type": "motor"}
+		]
+		return narrow_lanes[idx % narrow_lanes.size()]
+	return LANES[idx % LANES.size()]
+
+
 func _spawn_vehicle(idx: int) -> Dictionary:
-	var lane: Dictionary = LANES[idx % LANES.size()]
+	var lane: Dictionary = _get_lane_for_index(idx)
 	var p: Dictionary = _pick_preset(lane["type"])
 	var sz: Vector3 = p["size"]
 
