@@ -10,6 +10,7 @@ signal menu_pressed()
 signal player_move_changed(dir: Vector2)
 signal player_sprint_changed(pressed: bool)
 signal player_jump_pressed()
+signal interact_pressed()
 
 var is_on_foot: bool = false
 
@@ -39,6 +40,7 @@ var joy_vector: Vector2 = Vector2.ZERO
 var run_touch_idx: int = -1
 var run_panel: Panel
 var jump_panel: Panel
+var interact_btn: Button
 
 var _car_ref: Node3D = null
 var _prev_car_pos: Vector3 = Vector3.ZERO
@@ -392,6 +394,17 @@ func _build_foot_controls() -> void:
 	jump_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	jump_lbl.add_theme_font_size_override("font_size", 16)
 	jump_panel.add_child(jump_lbl)
+
+
+	interact_btn = _create_sys_button("INTERAKSI", Vector2(132, 48), Color(1.0, 0.78, 0.24), 18, 15)
+	interact_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	interact_btn.offset_left = -286
+	interact_btn.offset_top = -218
+	interact_btn.offset_right = -154
+	interact_btn.offset_bottom = -170
+	interact_btn.visible = false
+	interact_btn.pressed.connect(func(): interact_pressed.emit())
+	foot_group.add_child(interact_btn)
 
 
 func set_on_foot_mode(on_foot: bool) -> void:
