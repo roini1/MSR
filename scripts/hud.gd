@@ -68,6 +68,7 @@ func _create_glass_button(text: String, btn_size: Vector2, accent: Color, radius
 	btn.text = text
 	btn.custom_minimum_size = btn_size
 	btn.size = btn_size
+	btn.mouse_filter = Control.MOUSE_FILTER_STOP
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.add_theme_stylebox_override("normal", _make_glass_style(false, accent, radius))
 	btn.add_theme_stylebox_override("hover", _make_glass_style(false, accent.lightened(0.18), radius))
@@ -77,6 +78,32 @@ func _create_glass_button(text: String, btn_size: Vector2, accent: Color, radius
 	btn.add_theme_constant_override("outline_size", 3)
 	btn.add_theme_font_size_override("font_size", font_size)
 	return btn
+
+
+# ==============================================================================
+# HELPER PENGIRIM INPUT MOBIL (CAR CONTROLLER + INPUTMAP)
+# ==============================================================================
+func _send_car_input(prop_names: Array[String], method_names: Array[String], actions: Array[String], value: Variant) -> void:
+	var pressed: bool = bool(value) if value is bool else absf(float(value)) > 0.01
+
+	# 1. Coba panggil fungsi / ubah variabel langsung di car_controller
+	var car_node: Node = get_tree().get_first_node_in_group("player_vehicle")
+	if car_node != null:
+		for m in method_names:
+			if car_node.has_method(m):
+				car_node.call(m, value)
+				break
+		for p in prop_names:
+			if p in car_node:
+				car_node.set(p, value)
+
+	# 2. Fallback ke InputMap action (kalau car_controller pakai Input.is_action_pressed)
+	for act in actions:
+		if InputMap.has_action(act):
+			if pressed:
+				Input.action_press(act)
+			else:
+				Input.action_release(act)
 
 
 # ==============================================================================
@@ -147,8 +174,14 @@ func _build_driving_controls() -> void:
 	btn_gas.offset_top = -156
 	btn_gas.offset_right = -28
 	btn_gas.offset_bottom = -32
-	btn_gas.button_down.connect(func(): gas_changed.emit(true))
-	btn_gas.button_up.connect(func(): gas_changed.emit(false))
+	btn_gas.button_down.connect(func():
+		gas_changed.emit(true)
+		_send_car_input(["gas_input", "throttle_input", "is_gas"], ["set_gas", "set_throttle"], ["gas", "accelerate", "ui_up"], true)
+	)
+	btn_gas.button_up.connect(func():
+		gas_changed.emit(false)
+		_send_car_input(["gas_input", "throttle_input", "is_gas"], ["set_gas", "set_throttle"], ["gas", "accelerate", "ui_up"], false)
+	)
 	driving_group.add_child(btn_gas)
 
 	var btn_rem := _create_glass_button("REM", Vector2(96, 96), Color(1.0, 0.34, 0.34, 0.72), 48, 17)
@@ -157,8 +190,14 @@ func _build_driving_controls() -> void:
 	btn_rem.offset_top = -132
 	btn_rem.offset_right = -172
 	btn_rem.offset_bottom = -36
-	btn_rem.button_down.connect(func(): brake_changed.emit(true))
-	btn_rem.button_up.connect(func(): brake_changed.emit(false))
+	btn_rem.button_down.connect(func():
+		brake_changed.emit(true)
+		_send_car_input(["brake_input", "is_braking"], ["set_brake"], ["brake", "ui_down"], true)
+	)
+	btn_rem.button_up.connect(func():
+		brake_changed.emit(false)
+		_send_car_input(["brake_input", "is_braking"], ["set_brake"], ["brake", "ui_down"], false)
+	)
 	driving_group.add_child(btn_rem)
 
 	var btn_nos := _create_glass_button("NOS", Vector2(98, 98), Color(0.22, 0.80, 1.0, 0.76), 49, 17)
@@ -167,8 +206,14 @@ func _build_driving_controls() -> void:
 	btn_nos.offset_top = -274
 	btn_nos.offset_right = -40
 	btn_nos.offset_bottom = -176
-	btn_nos.button_down.connect(func(): nos_changed.emit(true))
-	btn_nos.button_up.connect(func(): nos_changed.emit(false))
+	btn_nos.button_down.connect(func():
+		nos_changed.emit(true)
+		_send_car_input(["nos_input", "is_nos"], ["set_nos", "set_nitro"], ["nos", "nitro"], true)
+	)
+	btn_nos.button_up.connect(func():
+		nos_changed.emit(false)
+		_send_car_input(["nos_input", "is_nos"], ["set_nos", "set_nitro"], ["nos", "nitro"], false)
+	)
 	driving_group.add_child(btn_nos)
 
 	var btn_drift := _create_glass_button("DRIFT", Vector2(92, 92), Color(1.0, 0.78, 0.24, 0.72), 46, 14)
@@ -177,8 +222,14 @@ func _build_driving_controls() -> void:
 	btn_drift.offset_top = -236
 	btn_drift.offset_right = -226
 	btn_drift.offset_bottom = -144
-	btn_drift.button_down.connect(func(): drift_changed.emit(true))
-	btn_drift.button_up.connect(func(): drift_changed.emit(false))
+	btn_drift.button_down.connect(func():
+		drift_changed.emit(true)
+		_send_car_input(["drift_input", "is_drifting"], ["set_drift", "set_handbrake"], ["drift", "handbrake"], true)
+	)
+	btn_drift.button_up.connect(func():
+		drift_changed.emit(false)
+		_send_car_input(["drift_input", "is_drifting"], ["set_drift", "set_handbrake"], ["drift", "handbrake"], false)
+	)
 	driving_group.add_child(btn_drift)
 
 	# Speedometer Tengah Bawah (Glassmorphism)
@@ -188,16 +239,19 @@ func _build_driving_controls() -> void:
 	speedo_panel.offset_top = -94
 	speedo_panel.offset_right = 150
 	speedo_panel.offset_bottom = -26
+	speedo_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	speedo_panel.add_theme_stylebox_override("panel", _make_glass_style(false, Color(1.0, 1.0, 1.0, 0.32), 20, 0.56))
 	driving_group.add_child(speedo_panel)
 
 	var vbox := VBoxContainer.new()
 	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	speedo_panel.add_child(vbox)
 
 	var hbox := HBoxContainer.new()
 	hbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	hbox.add_theme_constant_override("separation", 14)
+	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vbox.add_child(hbox)
 
 	gear_label = Label.new()
@@ -222,6 +276,7 @@ func _build_driving_controls() -> void:
 	nos_bar.custom_minimum_size = Vector2(240, 6)
 	nos_bar.show_percentage = false
 	nos_bar.value = 100.0
+	nos_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var fill_sb := StyleBoxFlat.new()
 	fill_sb.bg_color = Color(0.20, 0.85, 1.0, 0.95)
 	fill_sb.set_corner_radius_all(3)
@@ -240,6 +295,7 @@ func _emit_steer() -> void:
 	if steer_right:
 		val += 1.0
 	steer_changed.emit(val)
+	_send_car_input(["steer_input"], ["set_steer"], [], val)
 
 
 # ==============================================================================
@@ -312,6 +368,11 @@ func set_on_foot_mode(on_foot: bool) -> void:
 	brake_changed.emit(false)
 	drift_changed.emit(false)
 	nos_changed.emit(false)
+	_send_car_input(["gas_input", "throttle_input", "is_gas"], ["set_gas", "set_throttle"], ["gas", "accelerate", "ui_up"], false)
+	_send_car_input(["brake_input", "is_braking"], ["set_brake"], ["brake", "ui_down"], false)
+	_send_car_input(["nos_input", "is_nos"], ["set_nos", "set_nitro"], ["nos", "nitro"], false)
+	_send_car_input(["drift_input", "is_drifting"], ["set_drift", "set_handbrake"], ["drift", "handbrake"], false)
+	_send_car_input(["steer_input"], ["set_steer"], [], 0.0)
 	_reset_joystick()
 
 
