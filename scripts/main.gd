@@ -78,7 +78,7 @@ func _find_or_create_car() -> void:
 		if _is_sandbox_mode():
 			car.position = Vector3(4.0, 0.35, -19.0)
 		else:
-			car.position = Vector3(3.2, 6.4, 210.0)
+			car.position = Vector3(3.2, 7.6, 210.0)
 
 
 func _find_or_create_hud() -> void:
@@ -116,7 +116,6 @@ func _setup_top_system_buttons() -> void:
 	btn_exit_top.mouse_filter = Control.MOUSE_FILTER_STOP
 	btn_exit_top.focus_mode = Control.FOCUS_NONE
 	btn_exit_top.button_down.connect(_on_exit_car_requested)
-	btn_exit_top.pressed.connect(_on_exit_car_requested)
 	sys_ui_layer.add_child(btn_exit_top)
 
 	btn_enter_car = Button.new()
@@ -133,7 +132,6 @@ func _setup_top_system_buttons() -> void:
 	btn_enter_car.focus_mode = Control.FOCUS_NONE
 	btn_enter_car.visible = false
 	btn_enter_car.button_down.connect(_on_enter_car_requested)
-	btn_enter_car.pressed.connect(_on_enter_car_requested)
 	sys_ui_layer.add_child(btn_enter_car)
 
 
@@ -155,7 +153,7 @@ func _connect_hud_signals() -> void:
 		var n_low: String = btn.name.to_lower()
 		if label_txt == "KELUAR" or "exit" in n_low or "keluar" in n_low:
 			btn.visible = false
-		elif label_txt == "MENU" or "menu" in n_low:
+		elif "MENU" in label_txt or "menu" in n_low:
 			btn.mouse_filter = Control.MOUSE_FILTER_STOP
 			btn.z_index = 100
 			if not btn.button_down.is_connected(_on_menu_requested):
@@ -278,8 +276,6 @@ func _on_exit_car_requested() -> void:
 	if p_cam != null:
 		p_cam.make_current()
 
-	if hud != null and hud.get("mode_label") != null:
-		(hud.get("mode_label") as Label).text = "MODE: JALAN KAKI"
 	if btn_exit_top != null:
 		btn_exit_top.visible = false
 	if btn_enter_car != null:
@@ -287,7 +283,7 @@ func _on_exit_car_requested() -> void:
 
 
 func _on_enter_car_requested() -> void:
-	if car == null:
+	if car == null or is_driving:
 		return
 
 	is_driving = true
@@ -304,8 +300,6 @@ func _on_enter_car_requested() -> void:
 	if c_cam != null:
 		c_cam.make_current()
 
-	if hud != null and hud.get("mode_label") != null:
-		(hud.get("mode_label") as Label).text = "MODE: MENGEMUDI"
 	if btn_exit_top != null:
 		btn_exit_top.visible = true
 	if btn_enter_car != null:
