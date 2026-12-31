@@ -118,7 +118,7 @@ func _setup_ultra_environment() -> void:
 	we.environment = env
 	add_child(we)
 
-		var moon: DirectionalLight3D = DirectionalLight3D.new()
+    var moon: DirectionalLight3D = DirectionalLight3D.new()
 	moon.name = "MoonLight"
 	moon.rotation_degrees = Vector3(-38.0, 28.0, 0.0)
 	moon.light_color = Color(0.75, 0.85, 1.0)
