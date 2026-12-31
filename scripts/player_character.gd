@@ -196,6 +196,16 @@ func set_active(active: bool) -> void:
 		camera.make_current()
 
 
+func set_heading_yaw(yaw_radians: float) -> void:
+	# Keep the CharacterBody world-aligned; camera and visual heading share one yaw.
+	rotation.y = 0.0
+	cam_yaw = rad_to_deg(yaw_radians)
+	if cam_pivot != null:
+		cam_pivot.rotation_degrees = Vector3(cam_pitch,cam_yaw,0.0)
+	if visual_root != null:
+		visual_root.rotation.y = 0.0
+
+
 func set_move_input(direction: Vector2) -> void:
 	move_input = direction.limit_length(1.0)
 
