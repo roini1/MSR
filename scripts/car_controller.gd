@@ -1,6 +1,6 @@
 extends CharacterBody3D
 ## Madura Street Racing - Vehicle Controller (Godot 4.3)
-## Fix: Smart wheel spin (keyword + 3D corner fallback), bright clearcoat car visuals, touch-drag orbit camera.
+## Fix: Smart wheel spin, clearcoat car visuals, orbit camera, flat-bottom collision, lock on exit.
 
 const CAR_MODEL_CANDIDATES: Array[String] = [
 	"res://assets/cars/player_car.glb",
@@ -59,7 +59,6 @@ func _ready() -> void:
 	_ensure_car_model()
 	_ensure_camera()
 	if car_model != null:
-		# Tunggu 1 frame agar global_transform semua child model sudah terhitung akurat
 		call_deferred("_post_model_setup")
 
 
@@ -78,7 +77,7 @@ func _ensure_collision() -> void:
 	var box: BoxShape3D = BoxShape3D.new()
 	box.size = Vector3(1.9, 1.15, 4.35)
 	col.shape = box
-	col.position = Vector3(0.0, 0.72, 0.0)
+	col.position = Vector3(0.0, 0.575, 0.0) # Dasar kotak pas di Y = 0.0
 	add_child(col)
 
 
@@ -250,7 +249,6 @@ func _setup_wheels_from_model(model_root: Node3D) -> void:
 	if all_meshes.is_empty():
 		return
 
-	# Hitung bounding box total mobil di ruang lokal PlayerCar
 	var min_p: Vector3 = Vector3(1e9, 1e9, 1e9)
 	var max_p: Vector3 = Vector3(-1e9, -1e9, -1e9)
 	for mi in all_meshes:
@@ -261,13 +259,11 @@ func _setup_wheels_from_model(model_root: Node3D) -> void:
 	var car_size: Vector3 = max_p - min_p
 	var car_center: Vector3 = (min_p + max_p) * 0.5
 
-	# 1. Cari lewat nama (keyword hingga 3 parent ke atas)
 	var wheel_meshes: Array[MeshInstance3D] = []
 	for mi in all_meshes:
 		if _has_wheel_keyword(mi, model_root):
 			wheel_meshes.append(mi)
 
-	# 2. Fallback: kalau model Sketchfab pakai nama generik (Object_0, dll)
 	if wheel_meshes.size() < 4:
 		wheel_meshes.clear()
 		for mi in all_meshes:
@@ -285,7 +281,6 @@ func _setup_wheels_from_model(model_root: Node3D) -> void:
 		print("MSR: Tidak ada mesh ban terdeteksi.")
 		return
 
-	# Kelompokkan mesh ban menjadi 4 sudut (FL, FR, RL, RR) agar velg + ban berputar bareng
 	var buckets: Dictionary = {
 		"FL": [], "FR": [], "RL": [], "RR": []
 	}
@@ -342,7 +337,6 @@ func _upgrade_car_visuals() -> void:
 		return
 	_apply_clearcoat_recursive(car_model)
 
-	# Rim/Fill light lembut di atas mobil supaya bodi tidak pernah hitam pekat di Android
 	if find_child("CarRimLight", true, false) == null:
 		var rim: OmniLight3D = OmniLight3D.new()
 		rim.name = "CarRimLight"
@@ -390,7 +384,6 @@ func _apply_clearcoat_recursive(node: Node) -> void:
 						n_low.contains("tire") or n_low.contains("tyre") or
 						n_low.contains("ban") or n_low.contains("interior")
 					):
-						# Cegah warna bodi terlalu gelap di layar HP
 						if sm.albedo_color.v < 0.25 and sm.metallic > 0.35:
 							sm.albedo_color = sm.albedo_color.lightened(0.18)
 						sm.clearcoat_enabled = true
@@ -406,20 +399,15 @@ func _apply_clearcoat_recursive(node: Node) -> void:
 # FISIKA & UPDATE BAN
 # ==============================================================================
 func _physics_process(delta: float) -> void:
-	var throttle: float = 0.0
-	var brake: float = 0.0
-	var steer_in: float = 0.0
-	var drift: bool = drift_input
-	var nos: bool = nitro_input and nitro > 1.0
+	if not vehicle_active:
+		velocity = Vector3.ZERO
+		return
 
-	if vehicle_active:
-		throttle = maxf(throttle_input, 1.0 if Input.is_action_pressed("ui_up") else 0.0)
-		brake = maxf(brake_input, 1.0 if Input.is_action_pressed("ui_down") else 0.0)
-		steer_in = clampf(steer_input + Input.get_axis("ui_right", "ui_left"), -1.0, 1.0)
-		if Input.is_key_pressed(KEY_SPACE):
-			drift = true
-		if Input.is_key_pressed(KEY_SHIFT) and nitro > 1.0:
-			nos = true
+	var throttle: float = maxf(throttle_input, 1.0 if Input.is_action_pressed("ui_up") else 0.0)
+	var brake: float = maxf(brake_input, 1.0 if Input.is_action_pressed("ui_down") else 0.0)
+	var steer_in: float = clampf(steer_input + Input.get_axis("ui_right", "ui_left"), -1.0, 1.0)
+	var drift: bool = drift_input or Input.is_key_pressed(KEY_SPACE)
+	var nos: bool = (nitro_input or Input.is_key_pressed(KEY_SHIFT)) and nitro > 1.0
 
 	if nos:
 		nitro = maxf(0.0, nitro - 32.0 * delta)
