@@ -1,5 +1,4 @@
 extends CanvasLayer
-## Madura Street Racing - Minimap Glassmorphism Mandiri (Godot 4.3)
 
 var panel: PanelContainer
 var canvas: Control
@@ -48,6 +47,15 @@ func _build_minimap() -> void:
 	vbox.add_child(coord_label)
 
 
+func _is_sandbox_mode() -> bool:
+	if has_node("/root/GameState"):
+		var raw = get_node("/root/GameState").get("selected_mode")
+		if raw != null:
+			var m: String = str(raw).to_lower().strip_edges()
+			return ("sandbox" in m) or ("madura" in m)
+	return false
+
+
 func _process(_delta: float) -> void:
 	var cur := get_tree().current_scene
 	if cur != null and "main_menu" in cur.scene_file_path.to_lower():
@@ -55,45 +63,47 @@ func _process(_delta: float) -> void:
 		return
 	panel.visible = true
 
-	if player_car == null:
+	if player_car == null or not is_instance_valid(player_car):
 		player_car = get_tree().get_first_node_in_group("player_vehicle") as Node3D
 		return
 
 	var p := player_car.global_position
-	if p.z > -100.0:
-		zone_label.text = "  SURABAYA"
-	elif p.z > -5438.0:
-		zone_label.text = "  JEMBATAN SURAMADU"
+	if _is_sandbox_mode():
+		zone_label.text = "  MADURA SANDBOX"
 	else:
-		zone_label.text = "  MADURA"
+		if p.z > -100.0:
+			zone_label.text = "  SURABAYA"
+		elif p.z > -5438.0:
+			zone_label.text = "  JEMBATAN SURAMADU"
+		else:
+			zone_label.text = "  MADURA"
 	coord_label.text = "(%d, %d)  " % [int(p.x), int(p.z)]
 	canvas.queue_redraw()
 
 
 func _on_draw_map() -> void:
-	if player_car == null:
+	if player_car == null or not is_instance_valid(player_car):
 		return
 	var c := canvas.size * 0.5
 	var p := player_car.global_position
 	var scale_f := 0.72
 
-	# Badan jalan Suramadu
 	var road_x := c.x - p.x * scale_f
 	canvas.draw_rect(Rect2(road_x - 14.0, 0.0, 28.0, canvas.size.y), Color(0.28, 0.30, 0.34, 0.92))
 	canvas.draw_line(Vector2(road_x, 0.0), Vector2(road_x, canvas.size.y), Color(0.95, 0.78, 0.20, 0.85), 1.5)
 
-	# Titik kendaraan lalu lintas di sekitar
 	var traffic_mgr := get_node_or_null("/root/TrafficAI")
 	if traffic_mgr != null and "vehicles" in traffic_mgr:
 		for v in traffic_mgr.vehicles:
 			var n: Node3D = v["node"]
+			if n == null or not is_instance_valid(n):
+				continue
 			var rel := n.global_position - p
 			var pt := Vector2(c.x + rel.x * scale_f, c.y + rel.z * scale_f)
 			if Rect2(Vector2.ZERO, canvas.size).has_point(pt):
 				var col := Color(1.0, 0.78, 0.22) if v["kind"] == "truck" or v["kind"] == "bus" else Color(0.85, 0.92, 1.0)
 				canvas.draw_circle(pt, 2.8, col)
 
-	# Panah posisi mobil pemain di tengah
 	var yaw := player_car.global_rotation.y
 	var fwd := Vector2(-sin(yaw), -cos(yaw))
 	var right := Vector2(-fwd.y, fwd.x)
