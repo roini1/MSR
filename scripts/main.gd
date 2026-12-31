@@ -1,6 +1,6 @@
 extends Node3D
 ## Madura Street Racing - Main Scene Controller (Godot 4.3)
-## Fix: Guaranteed KELUAR / MASUK MOBIL on CanvasLayer 50 (button_down instant touch) + Suramadu spawn height.
+## Fix: Guaranteed KELUAR / MASUK MOBIL on CanvasLayer 50, road raycast snap, anti-tenggelam.
 
 const HUD_SCRIPT_PATH: String = "res://scripts/hud.gd"
 const BUILDER_SCRIPT_PATH: String = "res://scripts/suramadu_builder.gd"
@@ -76,9 +76,25 @@ func _find_or_create_car() -> void:
 
 	if car != null:
 		if _is_sandbox_mode():
-			car.position = Vector3(4.0, 0.35, -19.0)
+			car.position = Vector3(4.0, 2.0, -19.0)
 		else:
-			car.position = Vector3(3.2, 7.6, 210.0)
+			car.position = Vector3(3.2, 9.5, 210.0)
+		call_deferred("_snap_car_to_road")
+
+
+func _snap_car_to_road() -> void:
+	if car == null:
+		return
+	var space_state := get_world_3d().direct_space_state
+	var origin: Vector3 = car.global_position + Vector3(0.0, 20.0, 0.0)
+	var target: Vector3 = car.global_position + Vector3(0.0, -40.0, 0.0)
+	var query := PhysicsRayQueryParameters3D.create(origin, target)
+	query.exclude = [car]
+	var hit := space_state.intersect_ray(query)
+	if not hit.is_empty():
+		car.global_position.y = hit.position.y + 0.15
+		if car is CharacterBody3D:
+			(car as CharacterBody3D).velocity = Vector3.ZERO
 
 
 func _find_or_create_hud() -> void:
@@ -144,7 +160,7 @@ func _connect_hud_signals() -> void:
 	if hud.has_signal("menu_requested") and not hud.is_connected("menu_requested", _on_menu_requested):
 		hud.connect("menu_requested", _on_menu_requested)
 
-	# Sembunyikan tombol KELUAR bawaan HUD supaya tidak tumpuk/tertutup dengan tombol Layer 50
+	# Sembunyikan tombol KELUAR bawaan HUD supaya tidak tumpuk dengan tombol Layer 50
 	for node in hud.find_children("*", "Button", true, false):
 		var btn: Button = node as Button
 		if btn == null:
@@ -220,6 +236,9 @@ func _create_fallback_player() -> CharacterBody3D:
 			if model != null:
 				model.name = "PlayerModel"
 				body.add_child(model)
+				var anim: AnimationPlayer = model.find_child("*", true, false) as AnimationPlayer
+				if anim != null and anim.get_animation_list().size() > 0:
+					anim.play(anim.get_animation_list()[0])
 	else:
 		var mesh_inst: MeshInstance3D = MeshInstance3D.new()
 		var mesh_cap: CapsuleMesh = CapsuleMesh.new()
@@ -264,7 +283,7 @@ func _on_exit_car_requested() -> void:
 		player_on_foot = _create_fallback_player()
 
 	var exit_pos: Vector3 = car.global_position + (-car.global_transform.basis.x * 2.4)
-	exit_pos.y = maxf(car.global_position.y + 0.2, 0.2)
+	exit_pos.y = car.global_position.y + 0.85
 	player_on_foot.global_position = exit_pos
 	player_on_foot.rotation = Vector3(0.0, car.rotation.y, 0.0)
 	player_on_foot.visible = true
