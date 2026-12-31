@@ -1,10 +1,11 @@
 extends Node3D
 ## Madura Street Racing - Main Scene Controller (Godot 4.3)
-## Fix: Guaranteed KELUAR / MASUK MOBIL on CanvasLayer 50, road raycast snap, anti-tenggelam.
+## Fix: extends huruf kecil, glassmorphism KELUAR/MASUK MOBIL, auto-switch joystick & player_controller.gd.
 
 const HUD_SCRIPT_PATH: String = "res://scripts/hud.gd"
 const BUILDER_SCRIPT_PATH: String = "res://scripts/suramadu_builder.gd"
 const CAR_SCRIPT_PATH: String = "res://scripts/car_controller.gd"
+const PLAYER_SCRIPT_PATH: String = "res://scripts/player_controller.gd"
 const PLAYER_MODEL_PATH: String = "res://assets/characters/player.glb"
 const MAIN_MENU_PATH: String = "res://scenes/main_menu.tscn"
 
@@ -20,7 +21,6 @@ var sys_ui_layer: CanvasLayer = null
 var btn_exit_top: Button = null
 var btn_enter_car: Button = null
 var rain_particles: GPUParticles3D = null
-var walk_speed: float = 6.5
 
 
 func _ready() -> void:
@@ -113,6 +113,33 @@ func _find_or_create_hud() -> void:
 			add_child(hud)
 
 
+func _make_glass_style(pressed: bool = false, accent: Color = Color(0.45, 0.85, 1.0, 0.65), radius: int = 16) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	if pressed:
+		sb.bg_color = Color(accent.r * 0.45, accent.g * 0.45, accent.b * 0.45, 0.62)
+		sb.border_color = Color(accent.r, accent.g, accent.b, 0.98)
+	else:
+		sb.bg_color = Color(0.05, 0.08, 0.14, 0.54)
+		sb.border_color = accent
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(radius)
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.34)
+	sb.shadow_size = 10
+	sb.shadow_offset = Vector2(0, 4)
+	sb.anti_aliasing = true
+	return sb
+
+
+func _apply_glass_to_button(btn: Button, accent: Color = Color(0.45, 0.85, 1.0, 0.65), radius: int = 16) -> void:
+	btn.add_theme_stylebox_override("normal", _make_glass_style(false, accent, radius))
+	btn.add_theme_stylebox_override("hover", _make_glass_style(false, accent.lightened(0.18), radius))
+	btn.add_theme_stylebox_override("pressed", _make_glass_style(true, accent, radius))
+	btn.add_theme_color_override("font_color", Color(0.96, 0.98, 1.0, 0.96))
+	btn.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.65))
+	btn.add_theme_constant_override("outline_size", 3)
+	btn.add_theme_font_size_override("font_size", 15)
+
+
 func _setup_top_system_buttons() -> void:
 	sys_ui_layer = CanvasLayer.new()
 	sys_ui_layer.name = "SystemOverlayLayer"
@@ -125,12 +152,13 @@ func _setup_top_system_buttons() -> void:
 	btn_exit_top.anchor_right = 1.0
 	btn_exit_top.anchor_top = 0.0
 	btn_exit_top.anchor_bottom = 0.0
-	btn_exit_top.offset_left = -150.0
-	btn_exit_top.offset_right = -20.0
-	btn_exit_top.offset_top = 20.0
-	btn_exit_top.offset_bottom = 66.0
+	btn_exit_top.offset_left = -168.0
+	btn_exit_top.offset_right = -24.0
+	btn_exit_top.offset_top = 24.0
+	btn_exit_top.offset_bottom = 74.0
 	btn_exit_top.mouse_filter = Control.MOUSE_FILTER_STOP
 	btn_exit_top.focus_mode = Control.FOCUS_NONE
+	_apply_glass_to_button(btn_exit_top, Color(0.45, 0.85, 1.0, 0.68), 16)
 	btn_exit_top.button_down.connect(_on_exit_car_requested)
 	sys_ui_layer.add_child(btn_exit_top)
 
@@ -140,13 +168,14 @@ func _setup_top_system_buttons() -> void:
 	btn_enter_car.anchor_right = 1.0
 	btn_enter_car.anchor_top = 0.0
 	btn_enter_car.anchor_bottom = 0.0
-	btn_enter_car.offset_left = -190.0
-	btn_enter_car.offset_right = -20.0
-	btn_enter_car.offset_top = 20.0
-	btn_enter_car.offset_bottom = 66.0
+	btn_enter_car.offset_left = -204.0
+	btn_enter_car.offset_right = -24.0
+	btn_enter_car.offset_top = 24.0
+	btn_enter_car.offset_bottom = 74.0
 	btn_enter_car.mouse_filter = Control.MOUSE_FILTER_STOP
 	btn_enter_car.focus_mode = Control.FOCUS_NONE
 	btn_enter_car.visible = false
+	_apply_glass_to_button(btn_enter_car, Color(0.28, 0.94, 0.58, 0.72), 16)
 	btn_enter_car.button_down.connect(_on_enter_car_requested)
 	sys_ui_layer.add_child(btn_enter_car)
 
@@ -157,8 +186,12 @@ func _connect_hud_signals() -> void:
 
 	if hud.has_signal("exit_requested") and not hud.is_connected("exit_requested", _on_exit_car_requested):
 		hud.connect("exit_requested", _on_exit_car_requested)
+	if hud.has_signal("exit_enter_pressed") and not hud.is_connected("exit_enter_pressed", _on_toggle_exit_enter):
+		hud.connect("exit_enter_pressed", _on_toggle_exit_enter)
 	if hud.has_signal("menu_requested") and not hud.is_connected("menu_requested", _on_menu_requested):
 		hud.connect("menu_requested", _on_menu_requested)
+	if hud.has_signal("menu_pressed") and not hud.is_connected("menu_pressed", _on_menu_requested):
+		hud.connect("menu_pressed", _on_menu_requested)
 
 	# Sembunyikan tombol KELUAR bawaan HUD supaya tidak tumpuk dengan tombol Layer 50
 	for node in hud.find_children("*", "Button", true, false):
@@ -167,13 +200,37 @@ func _connect_hud_signals() -> void:
 			continue
 		var label_txt: String = btn.text.to_upper().strip_edges()
 		var n_low: String = btn.name.to_lower()
-		if label_txt == "KELUAR" or "exit" in n_low or "keluar" in n_low:
+		if label_txt == "KELUAR" or label_txt == "MASUK MOBIL" or "exit" in n_low or "keluar" in n_low:
 			btn.visible = false
 		elif "MENU" in label_txt or "menu" in n_low:
 			btn.mouse_filter = Control.MOUSE_FILTER_STOP
 			btn.z_index = 100
 			if not btn.button_down.is_connected(_on_menu_requested):
 				btn.button_down.connect(_on_menu_requested)
+
+
+func _connect_player_hud_signals() -> void:
+	if hud == null or player_on_foot == null:
+		return
+	if hud.has_signal("player_move_changed") and player_on_foot.has_method("set_move_input"):
+		var cb := Callable(player_on_foot, "set_move_input")
+		if not hud.is_connected("player_move_changed", cb):
+			hud.connect("player_move_changed", cb)
+	if hud.has_signal("player_sprint_changed") and player_on_foot.has_method("set_sprint"):
+		var cb := Callable(player_on_foot, "set_sprint")
+		if not hud.is_connected("player_sprint_changed", cb):
+			hud.connect("player_sprint_changed", cb)
+	if hud.has_signal("player_jump_pressed") and player_on_foot.has_method("jump"):
+		var cb := Callable(player_on_foot, "jump")
+		if not hud.is_connected("player_jump_pressed", cb):
+			hud.connect("player_jump_pressed", cb)
+
+
+func _on_toggle_exit_enter() -> void:
+	if is_driving:
+		_on_exit_car_requested()
+	else:
+		_on_enter_car_requested()
 
 
 func _setup_rain_fx() -> void:
@@ -214,6 +271,13 @@ func _find_existing_player() -> CharacterBody3D:
 	if by_name is CharacterBody3D:
 		return by_name as CharacterBody3D
 	return null
+
+
+func _attach_player_controller(body: CharacterBody3D) -> void:
+	if body.get_script() == null and ResourceLoader.exists(PLAYER_SCRIPT_PATH):
+		var script: GDScript = load(PLAYER_SCRIPT_PATH) as GDScript
+		if script != null:
+			body.set_script(script)
 
 
 func _create_fallback_player() -> CharacterBody3D:
@@ -263,6 +327,7 @@ func _create_fallback_player() -> CharacterBody3D:
 	player_cam.far = 6500.0
 	player_cam_pivot.add_child(player_cam)
 
+	_attach_player_controller(body)
 	add_child(body)
 	return body
 
@@ -281,19 +346,29 @@ func _on_exit_car_requested() -> void:
 		player_on_foot = _find_existing_player()
 	if player_on_foot == null:
 		player_on_foot = _create_fallback_player()
+	else:
+		_attach_player_controller(player_on_foot)
+
+	_connect_player_hud_signals()
 
 	var exit_pos: Vector3 = car.global_position + (-car.global_transform.basis.x * 2.4)
 	exit_pos.y = car.global_position.y + 0.85
 	player_on_foot.global_position = exit_pos
 	player_on_foot.rotation = Vector3(0.0, car.rotation.y, 0.0)
-	player_on_foot.visible = true
-	player_on_foot.set_physics_process(true)
+	if player_on_foot.has_method("set_active"):
+		player_on_foot.call("set_active", true)
+	else:
+		player_on_foot.visible = true
+		player_on_foot.set_physics_process(true)
 
 	var p_cam: Camera3D = player_on_foot.find_child("PlayerCamera", true, false) as Camera3D
 	if p_cam == null:
 		p_cam = player_on_foot.find_child("Camera3D", true, false) as Camera3D
 	if p_cam != null:
 		p_cam.make_current()
+
+	if hud != null and hud.has_method("set_on_foot_mode"):
+		hud.call("set_on_foot_mode", true)
 
 	if btn_exit_top != null:
 		btn_exit_top.visible = false
@@ -307,8 +382,11 @@ func _on_enter_car_requested() -> void:
 
 	is_driving = true
 	if player_on_foot != null:
-		player_on_foot.visible = false
-		player_on_foot.set_physics_process(false)
+		if player_on_foot.has_method("set_active"):
+			player_on_foot.call("set_active", false)
+		else:
+			player_on_foot.visible = false
+			player_on_foot.set_physics_process(false)
 
 	if car.has_method("set_vehicle_active"):
 		car.call("set_vehicle_active", true)
@@ -318,6 +396,9 @@ func _on_enter_car_requested() -> void:
 		c_cam = car.find_child("Camera3D", true, false) as Camera3D
 	if c_cam != null:
 		c_cam.make_current()
+
+	if hud != null and hud.has_method("set_on_foot_mode"):
+		hud.call("set_on_foot_mode", false)
 
 	if btn_exit_top != null:
 		btn_exit_top.visible = true
@@ -330,29 +411,7 @@ func _on_menu_requested() -> void:
 		get_tree().change_scene_to_file(MAIN_MENU_PATH)
 
 
-func _physics_process(delta: float) -> void:
+func _physics_process(_delta: float) -> void:
 	if rain_particles != null and car != null:
 		var target: Node3D = car if is_driving or player_on_foot == null else player_on_foot
 		rain_particles.global_position = target.global_position + Vector3(0.0, 14.0, 0.0)
-
-	if is_driving or player_on_foot == null or not player_on_foot.visible:
-		return
-
-	var input_dir: Vector2 = Vector2.ZERO
-	input_dir.x = Input.get_axis("ui_left", "ui_right")
-	input_dir.y = Input.get_axis("ui_up", "ui_down")
-
-	if input_dir.length() > 0.01:
-		var dir: Vector3 = (player_on_foot.global_transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
-		player_on_foot.velocity.x = dir.x * walk_speed
-		player_on_foot.velocity.z = dir.z * walk_speed
-	else:
-		player_on_foot.velocity.x = move_toward(player_on_foot.velocity.x, 0.0, walk_speed * 6.0 * delta)
-		player_on_foot.velocity.z = move_toward(player_on_foot.velocity.z, 0.0, walk_speed * 6.0 * delta)
-
-	if not player_on_foot.is_on_floor():
-		player_on_foot.velocity.y -= 24.0 * delta
-	else:
-		player_on_foot.velocity.y = 0.0
-
-	player_on_foot.move_and_slide()
