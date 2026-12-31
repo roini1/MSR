@@ -336,7 +336,10 @@ func _on_exit_car_requested() -> void:
 	var exit_pos: Vector3 = car.global_position + (-car.global_transform.basis.x * 2.4)
 	exit_pos.y = car.global_position.y + 0.85
 	player_on_foot.global_position = exit_pos
-	player_on_foot.rotation = Vector3(0.0, car.rotation.y, 0.0)
+	if player_on_foot.has_method("set_heading_yaw"):
+		player_on_foot.call("set_heading_yaw", car.global_rotation.y)
+	else:
+		player_on_foot.rotation = Vector3.ZERO
 	if player_on_foot.has_method("set_active"):
 		player_on_foot.call("set_active", true)
 	else:
