@@ -282,7 +282,7 @@ func _setup_wheels_from_model(model_root: Node3D) -> void:
 				wheel_meshes.append(mi)
 
 	if wheel_meshes.is_empty():
-		print("MSR: Tidak ada mesh ban terdeteksi.")
+		print("MSR: Tidak ada mesh ban terdeteksi; wheel rig dilewati agar model tetap stabil.")
 		return
 
 	var buckets: Dictionary = {
@@ -295,6 +295,13 @@ func _setup_wheels_from_model(model_root: Node3D) -> void:
 		var is_left: bool = c.x < car_center.x
 		var key: String = ("F" if is_front else "R") + ("L" if is_left else "R")
 		(buckets[key] as Array).append(mi)
+
+	# Do not build partial pivots: a missing/misclassified wheel can pull
+	# the model around its origin and make the car look unstable.
+	for key in ["FL", "FR", "RL", "RR"]:
+		if (buckets[key] as Array).is_empty():
+			print("MSR: Wheel rig dilewati; posisi ", key, " tidak terdeteksi dengan aman.")
+			return
 
 	for key in ["FL", "FR", "RL", "RR"]:
 		var group: Array = buckets[key]
