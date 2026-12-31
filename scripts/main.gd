@@ -458,6 +458,9 @@ func _setup_npc_quests() -> void:
 
 
 func _process(_delta: float) -> void:
+	if quest_manager != null:
+		var quest_position: Vector3 = player_on_foot.global_position if not is_driving and player_on_foot != null else (car.global_position if car != null else Vector3.ZERO)
+		quest_manager.call("check_player_or_car_pos", quest_position)
 	nearest_npc = null
 	if not is_driving and player_on_foot != null and is_instance_valid(player_on_foot):
 		var best_distance: float = 4.0
