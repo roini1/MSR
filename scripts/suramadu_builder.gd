@@ -118,18 +118,22 @@ func _setup_ultra_environment() -> void:
 	we.environment = env
 	add_child(we)
 
-	var moon: DirectionalLight3D = DirectionalLight3D.new()
+		var moon: DirectionalLight3D = DirectionalLight3D.new()
 	moon.name = "MoonLight"
 	moon.rotation_degrees = Vector3(-38.0, 28.0, 0.0)
-	moon.light_color = Color(0.68, 0.78, 1.0)
-	moon.light_energy = 1.05
+	moon.light_color = Color(0.75, 0.85, 1.0)
+	moon.light_energy = 1.85
 	moon.shadow_enabled = true
 	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	moon.directional_shadow_max_distance = 450.0
+	moon.directional_shadow_max_distance = 750.0
+	moon.directional_shadow_split_1 = 0.08
+	moon.directional_shadow_split_2 = 0.22
+	moon.directional_shadow_split_3 = 0.50
 	moon.directional_shadow_blend_splits = true
-	moon.shadow_blur = 1.2
+	moon.shadow_bias = 0.04
+	moon.shadow_normal_bias = 1.2
+	moon.shadow_blur = 1.0
 	add_child(moon)
-
 
 # ==============================================================================
 # 2. SHADER LAUT SELAT MADURA (OMBAK + FRESNEL + REFLEKSI)
