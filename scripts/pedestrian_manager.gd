@@ -133,11 +133,11 @@ func _ground_height(x: float, z: float) -> float:
 func _place_person(person: Dictionary, initial: bool) -> void:
 	var root: Node3D = person["root"]
 	var side := float(person["side"])
-	var road_edge := 8.8
+	var road_edge := 8.3
 	if has_node("/root/GameState"):
 		var mode := str(get_node("/root/GameState").get("selected_mode")).to_lower()
 		if not ("sandbox" in mode or "madura" in mode):
-			road_edge = 13.7
+			road_edge = 14.75
 	var x := side*(road_edge+rng.randf_range(0.0,0.65))
 	var z := player.global_position.z+rng.randf_range(-72.0,72.0) if initial else player.global_position.z+float(person["direction"])*rng.randf_range(48.0,82.0)
 	root.global_position = Vector3(x,_ground_height(x,z)+0.02,z)
