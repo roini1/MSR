@@ -8,6 +8,8 @@ const CAR_SCRIPT_PATH: String = "res://scripts/car_controller.gd"
 const PLAYER_SCRIPT_PATH: String = "res://scripts/player_controller.gd"
 const PLAYER_MODEL_PATH: String = "res://assets/characters/player.glb"
 const MAIN_MENU_PATH: String = "res://scenes/main_menu.tscn"
+const NPC_SCRIPT_PATH: String = "res://scripts/npc_actor.gd"
+const QUEST_SCRIPT_PATH: String = "res://scripts/quest_manager.gd"
 
 var world_builder: Node3D = null
 var car: Node3D = null
@@ -21,6 +23,8 @@ var sys_ui_layer: CanvasLayer = null
 var btn_exit_top: Button = null
 var btn_enter_car: Button = null
 var rain_particles: GPUParticles3D = null
+var quest_manager: Node3D = null
+var nearest_npc: Node3D = null
 
 
 func _ready() -> void:
@@ -28,6 +32,7 @@ func _ready() -> void:
 	_find_or_create_car()
 	_find_or_create_hud()
 	_setup_top_system_buttons()
+	_setup_npc_quests()
 	call_deferred("_connect_hud_signals")
 	_setup_rain_fx()
 
@@ -199,6 +204,8 @@ func _connect_hud_signals() -> void:
 		hud.connect("menu_requested", _on_menu_requested)
 	if hud.has_signal("menu_pressed") and not hud.is_connected("menu_pressed", _on_menu_requested):
 		hud.connect("menu_pressed", _on_menu_requested)
+	if hud.has_signal("interact_pressed") and not hud.is_connected("interact_pressed", _on_interact_pressed):
+		hud.connect("interact_pressed", _on_interact_pressed)
 
 	# Sembunyikan tombol KELUAR bawaan HUD supaya tidak tumpuk dengan tombol Layer 50
 	for node in hud.find_children("*", "Button", true, false):
@@ -411,6 +418,70 @@ func _on_enter_car_requested() -> void:
 		btn_exit_top.visible = true
 	if btn_enter_car != null:
 		btn_enter_car.visible = false
+
+
+func _setup_npc_quests() -> void:
+	if ResourceLoader.exists(QUEST_SCRIPT_PATH):
+		var quest_script: GDScript = load(QUEST_SCRIPT_PATH) as GDScript
+		if quest_script != null:
+			quest_manager = quest_script.new() as Node3D
+			quest_manager.name = "QuestManager"
+			add_child(quest_manager)
+
+	if not ResourceLoader.exists(NPC_SCRIPT_PATH):
+		return
+	var npc_script: GDScript = load(NPC_SCRIPT_PATH) as GDScript
+	if npc_script == null:
+		return
+	var npc: Node3D = npc_script.new() as Node3D
+	if npc == null:
+		return
+	npc.name = "QuestNPC_BangDody"
+	npc.set("npc_name", "Bang Dody")
+	npc.set("quest_id", "sq_antar_sate")
+	npc.set("quest_title", "Antar pesanan ke Drift Plaza")
+	npc.set("quest_desc", "Antarkan paket suku cadang ke titik tujuan.")
+	npc.set("reward_rp", 50000)
+	npc.set("dialogue_text", "Bro, bisa bantu antar paket sparepart? Hadiahnya Rp50.000.")
+	add_child(npc)
+	# Place the NPC beside the starting road, then raycast to the ground.
+	var base_pos: Vector3 = car.global_position if car != null else Vector3.ZERO
+	npc.global_position = base_pos + Vector3(8.8, 0.5, -12.0)
+	var target_pos: Vector3 = base_pos + Vector3(0.0, 0.0, -220.0)
+	npc.set("target_pos", target_pos)
+	var origin: Vector3 = npc.global_position + Vector3.UP * 12.0
+	var query := PhysicsRayQueryParameters3D.create(origin, npc.global_position + Vector3.DOWN * 20.0)
+	query.exclude = [npc]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty():
+		npc.global_position.y = hit.position.y
+
+
+func _process(_delta: float) -> void:
+	nearest_npc = null
+	if not is_driving and player_on_foot != null and is_instance_valid(player_on_foot):
+		var best_distance: float = 4.0
+		for candidate in get_tree().get_nodes_in_group("npcs"):
+			if not candidate is Node3D:
+				continue
+			var distance: float = player_on_foot.global_position.distance_to((candidate as Node3D).global_position)
+			if distance < best_distance:
+				best_distance = distance
+				nearest_npc = candidate as Node3D
+	if hud != null and hud.has_method("set_interact_available"):
+		hud.call("set_interact_available", nearest_npc != null)
+
+
+func _on_interact_pressed() -> void:
+	if nearest_npc == null or not is_instance_valid(nearest_npc):
+		return
+	if quest_manager == null or not nearest_npc.has_method("get_quest_info"):
+		return
+	var info: Dictionary = nearest_npc.call("get_quest_info")
+	if not bool(nearest_npc.get("quest_accepted")):
+		quest_manager.call("accept_quest", info)
+		nearest_npc.call("mark_accepted")
+		print("MSR Quest accepted: ", info.get("title", "Quest"))
 
 
 func _on_menu_requested() -> void:
