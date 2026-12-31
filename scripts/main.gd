@@ -404,13 +404,13 @@ func _setup_npc_quests() -> void:
 	var npc: Node3D = npc_script.new() as Node3D
 	if npc == null:
 		return
-	npc.name = "QuestNPC_BangDody"
-	npc.set("npc_name", "Bang Dody")
+	npc.name = "QuestNPC_BangAsep"
+	npc.set("npc_name", "Bang Asep")
 	npc.set("quest_id", "sq_antar_sate")
 	npc.set("quest_title", "Antar pesanan ke Drift Plaza")
 	npc.set("quest_desc", "Antarkan paket suku cadang ke titik tujuan.")
 	npc.set("reward_rp", 50000)
-	npc.set("dialogue_text", "Bro, bisa bantu antar paket sparepart? Hadiahnya Rp50.000.")
+	npc.set("dialogue_text", "Bro, bisa bantu antar paket sparepart ke Drift Plaza? Hadiahnya Rp50.000.")
 	add_child(npc)
 	# Place the NPC beside the starting road, then raycast to the ground.
 	var base_pos: Vector3 = car.global_position if car != null else Vector3.ZERO
