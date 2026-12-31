@@ -22,8 +22,8 @@ var speed_label: Label
 var gear_label: Label
 var nos_bar: ProgressBar
 
-# Daftar tombol multi-touch mode mobil: key -> {panel, accent, radius, touches}
 var touch_buttons: Dictionary = {}
+var active_touches: Dictionary = {}
 var steer_left: bool = false
 var steer_right: bool = false
 var gas_active: bool = false
@@ -31,7 +31,6 @@ var brake_active: bool = false
 var drift_active: bool = false
 var nos_active: bool = false
 
-# Virtual Joystick multi-touch mode jalan kaki
 var joy_base: Control
 var joy_knob: Panel
 var joy_touch_idx: int = -1
@@ -41,6 +40,12 @@ var run_touch_idx: int = -1
 var run_panel: Panel
 var jump_panel: Panel
 
+var _car_ref: Node3D = null
+var _prev_car_pos: Vector3 = Vector3.ZERO
+var _has_prev_pos: bool = false
+var _smoothed_kmh: float = 0.0
+var _sim_nos: float = 100.0
+
 
 func _ready() -> void:
 	layer = 10
@@ -48,6 +53,105 @@ func _ready() -> void:
 	_build_driving_controls()
 	_build_foot_controls()
 	set_on_foot_mode(false)
+
+
+func _process(delta: float) -> void:
+	if is_on_foot:
+		return
+	_auto_update_speedometer(delta)
+
+
+# ==============================================================================
+# AUTO-UPDATE SPEEDOMETER, GEAR & NOS (BACA LANGSUNG DARI MOBIL)
+# ==============================================================================
+func _auto_update_speedometer(delta: float) -> void:
+	if _car_ref == null or not is_instance_valid(_car_ref):
+		_car_ref = get_tree().get_first_node_in_group("player_vehicle") as Node3D
+		_has_prev_pos = false
+		if _car_ref == null:
+			return
+
+	var kmh: float = -1.0
+
+	# 1. Coba baca properti kecepatan langsung dari script car_controller
+	for p in ["speed_kmh", "current_speed_kmh", "kmh"]:
+		if p in _car_ref:
+			kmh = absf(float(_car_ref.get(p)))
+			break
+
+	# 2. Jika belum ketemu, hitung dari RigidBody3D / VehicleBody3D linear_velocity
+	if kmh < 0.0 and "linear_velocity" in _car_ref:
+		var vel: Vector3 = _car_ref.get("linear_velocity")
+		kmh = vel.length() * 3.6
+	elif kmh < 0.0 and "velocity" in _car_ref:
+		var vel2: Vector3 = _car_ref.get("velocity")
+		kmh = vel2.length() * 3.6
+
+	# 3. Fallback terakhir: hitung dari selisih posisi per frame
+	if kmh < 0.0:
+		var cur_pos: Vector3 = _car_ref.global_position
+		if _has_prev_pos and delta > 0.0001:
+			var d := cur_pos - _prev_car_pos
+			d.y = 0.0
+			kmh = (d.length() / delta) * 3.6
+		_prev_car_pos = cur_pos
+		_has_prev_pos = true
+
+	_smoothed_kmh = lerpf(_smoothed_kmh, kmh, clampf(delta * 10.0, 0.0, 1.0))
+
+	# Baca gigi (gear) dari mobil, atau hitung otomatis dari km/h
+	var gear_str: String = "N"
+	var got_gear: bool = false
+	for gp in ["current_gear", "gear_str", "gear"]:
+		if gp in _car_ref:
+			gear_str = str(_car_ref.get(gp))
+			got_gear = true
+			break
+
+	if not got_gear:
+		if brake_active and _smoothed_kmh < 25.0:
+			gear_str = "R"
+		elif _smoothed_kmh < 1.5:
+			gear_str = "N"
+		elif _smoothed_kmh < 35.0:
+			gear_str = "1"
+		elif _smoothed_kmh < 68.0:
+			gear_str = "2"
+		elif _smoothed_kmh < 105.0:
+			gear_str = "3"
+		elif _smoothed_kmh < 145.0:
+			gear_str = "4"
+		elif _smoothed_kmh < 190.0:
+			gear_str = "5"
+		else:
+			gear_str = "6"
+
+	# Baca NOS dari mobil, atau simulasi halus
+	var nos_pct: float = _sim_nos
+	var got_nos: bool = false
+	for np in ["nos_amount", "nos_pct", "nitro_amount", "nos"]:
+		if np in _car_ref:
+			var val: float = float(_car_ref.get(np))
+			nos_pct = val * 100.0 if val <= 1.05 else val
+			got_nos = true
+			break
+	if not got_nos:
+		if nos_active and gas_active:
+			_sim_nos = maxf(0.0, _sim_nos - delta * 28.0)
+		else:
+			_sim_nos = minf(100.0, _sim_nos + delta * 12.0)
+		nos_pct = _sim_nos
+
+	update_speedo(_smoothed_kmh, gear_str, nos_pct)
+
+
+func update_speedo(speed_kmh: float, gear: String, nos_pct: float = 100.0) -> void:
+	if speed_label != null:
+		speed_label.text = "%03d" % int(clampf(absf(speed_kmh), 0.0, 999.0))
+	if gear_label != null:
+		gear_label.text = gear
+	if nos_bar != null:
+		nos_bar.value = clampf(nos_pct, 0.0, 100.0)
 
 
 # ==============================================================================
@@ -120,9 +224,6 @@ func _create_touch_pad(id: String, label_txt: String, accent: Color, radius: int
 	return panel
 
 
-# ==============================================================================
-# HELPER PENGIRIM INPUT KE CAR CONTROLLER + INPUTMAP
-# ==============================================================================
 func _send_car_input(prop_names: Array[String], method_names: Array[String], actions: Array[String], value: Variant) -> void:
 	var pressed: bool = bool(value) if value is bool else absf(float(value)) > 0.01
 	var car_node: Node = get_tree().get_first_node_in_group("player_vehicle")
@@ -143,9 +244,6 @@ func _send_car_input(prop_names: Array[String], method_names: Array[String], act
 				Input.action_release(act)
 
 
-# ==============================================================================
-# TOP BAR
-# ==============================================================================
 func _build_top_bar() -> void:
 	menu_btn = _create_sys_button("‹ MENU", Vector2(118, 44), Color(1.0, 1.0, 1.0, 0.75), 22, 15)
 	menu_btn.position = Vector2(22, 24)
@@ -162,26 +260,20 @@ func _build_top_bar() -> void:
 	add_child(exit_btn)
 
 
-# ==============================================================================
-# KONTROL MOBIL (MULTI-TOUCH GLASSMORPHISM)
-# ==============================================================================
 func _build_driving_controls() -> void:
 	driving_group = Control.new()
 	driving_group.set_anchors_preset(Control.PRESET_FULL_RECT)
 	driving_group.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(driving_group)
 
-	# Kiri: Steer ‹ dan › lebar & nyaman untuk jempol kiri
 	_create_touch_pad("left", "‹", Color(0.88, 0.94, 1.0), 28, 52, driving_group, Vector4(28, -148, 150, -34), Control.PRESET_BOTTOM_LEFT)
 	_create_touch_pad("right", "›", Color(0.88, 0.94, 1.0), 28, 52, driving_group, Vector4(166, -148, 288, -34), Control.PRESET_BOTTOM_LEFT)
 
-	# Kanan: Pedal GAS (tinggi seperti pedal asli), REM, NOS, DRIFT
 	_create_touch_pad("gas", "GAS", Color(0.22, 0.96, 0.56), 24, 22, driving_group, Vector4(-140, -214, -26, -34), Control.PRESET_BOTTOM_RIGHT)
 	_create_touch_pad("brake", "REM", Color(1.0, 0.34, 0.34), 22, 18, driving_group, Vector4(-268, -148, -156, -34), Control.PRESET_BOTTOM_RIGHT)
 	_create_touch_pad("nos", "NOS", Color(0.22, 0.80, 1.0), 46, 17, driving_group, Vector4(-268, -260, -172, -164), Control.PRESET_BOTTOM_RIGHT)
 	_create_touch_pad("drift", "DRIFT", Color(1.0, 0.78, 0.24), 46, 14, driving_group, Vector4(-384, -140, -286, -42), Control.PRESET_BOTTOM_RIGHT)
 
-	# Speedometer Tengah Bawah (Compact Glass Bar)
 	speedo_panel = PanelContainer.new()
 	speedo_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	speedo_panel.offset_left = -138
@@ -237,9 +329,6 @@ func _build_driving_controls() -> void:
 	vbox.add_child(nos_bar)
 
 
-# ==============================================================================
-# KONTROL JALAN KAKI (VIRTUAL JOYSTICK MULTI-TOUCH)
-# ==============================================================================
 func _build_foot_controls() -> void:
 	foot_group = Control.new()
 	foot_group.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -305,9 +394,6 @@ func _build_foot_controls() -> void:
 	jump_panel.add_child(jump_lbl)
 
 
-# ==============================================================================
-# AUTO-SWITCH MODE MOBIL <-> JALAN KAKI
-# ==============================================================================
 func set_on_foot_mode(on_foot: bool) -> void:
 	is_on_foot = on_foot
 	driving_group.visible = not on_foot
@@ -320,20 +406,6 @@ func set_on_foot_mode(on_foot: bool) -> void:
 	run_touch_idx = -1
 	player_sprint_changed.emit(false)
 
-
-func update_speedo(speed_kmh: float, gear: String, nos_pct: float = 100.0) -> void:
-	if speed_label != null:
-		speed_label.text = "%03d" % int(clampf(absf(speed_kmh), 0.0, 999.0))
-	if gear_label != null:
-		gear_label.text = gear
-	if nos_bar != null:
-		nos_bar.value = clampf(nos_pct, 0.0, 100.0)
-
-
-# ==============================================================================
-# TRUE MULTI-TOUCH ENGINE (BISA GAS + BELOK + DRIFT + NOS BERSAMAAN)
-# ==============================================================================
-var active_touches: Dictionary = {} # touch_index -> Vector2 pos
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
@@ -359,12 +431,8 @@ func _input(event: InputEvent) -> void:
 
 func _recompute_driving_state() -> void:
 	var new_states: Dictionary = {
-		"left": false,
-		"right": false,
-		"gas": false,
-		"brake": false,
-		"nos": false,
-		"drift": false
+		"left": false, "right": false, "gas": false,
+		"brake": false, "nos": false, "drift": false
 	}
 
 	for pos in active_touches.values():
@@ -373,7 +441,6 @@ func _recompute_driving_state() -> void:
 			if p.get_global_rect().grow(14.0).has_point(pos):
 				new_states[id] = true
 
-	# Update visual glass glow setiap tombol
 	for id in touch_buttons.keys():
 		var data: Dictionary = touch_buttons[id]
 		var now_p: bool = new_states[id]
@@ -382,7 +449,7 @@ func _recompute_driving_state() -> void:
 			var p: Panel = data["panel"]
 			p.add_theme_stylebox_override("panel", _make_glass_style(now_p, data["accent"], data["radius"], 0.52))
 
-		# FIX SETIR: di Godot 3D, belok KIRI = +1.0, belok KANAN = -1.0
+	# FIX SETIR: Godot 3D belok KIRI = +1.0, belok KANAN = -1.0
 	if steer_left != new_states["left"] or steer_right != new_states["right"]:
 		steer_left = new_states["left"]
 		steer_right = new_states["right"]
@@ -391,7 +458,7 @@ func _recompute_driving_state() -> void:
 		if steer_right: sv -= 1.0
 		steer_changed.emit(sv)
 		_send_car_input(["steer_input"], ["set_steer"], [], sv)
-		
+
 	if gas_active != new_states["gas"]:
 		gas_active = new_states["gas"]
 		gas_changed.emit(gas_active)
