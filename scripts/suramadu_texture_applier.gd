@@ -26,9 +26,12 @@ func _scan_and_build_materials() -> void:
 
 	mat_asphalt = _build_pbr(files, ["asphalt", "road", "aspal"], Vector3(0.25, 0.25, 0.25), 0.78, 0.05)
 	mat_concrete = _build_pbr(files, ["concrete", "beton", "plaster"], Vector3(0.35, 0.35, 0.35), 0.85, 0.05)
-	mat_paving = _build_pbr(files, ["paving", "brick", "tile", "trotoar"], Vector3(0.5, 0.5, 0.5), 0.82, 0.05)
+	mat_paving = _build_pbr(files, ["sidewalk", "paving", "brick", "tile", "trotoar"], Vector3(0.5, 0.5, 0.5), 0.82, 0.05)
 	mat_metal = _build_pbr(files, ["metal", "steel", "iron", "kabel"], Vector3(1.0, 1.0, 1.0), 0.35, 0.88)
-	mat_water = _build_pbr(files, ["water", "ocean", "sea", "laut"], Vector3(0.08, 0.08, 0.08), 0.12, 0.25)
+	mat_water = _build_pbr(files, ["water", "ocean", "sea", "laut"], Vector3(0.08, 0.08, 0.08), 0.18, 0.12)
+	if mat_water != null:
+		mat_water.albedo_color = Color(0.10, 0.27, 0.34, 1.0)
+		mat_water.normal_scale = 0.28
 
 	for f in files:
 		var low := f.to_lower()
@@ -63,11 +66,12 @@ func _build_pbr(files: PackedStringArray, keywords: Array[String], uv_scale: Vec
 		elif albedo_path == "" and (low.ends_with(".jpg") or low.ends_with(".png") or low.ends_with(".webp")):
 			albedo_path = TEX_DIR + f
 
-	if albedo_path == "":
+	if albedo_path == "" and normal_path == "" and rough_path == "":
 		return null
 
 	var mat := StandardMaterial3D.new()
-	mat.albedo_texture = load(albedo_path) as Texture2D
+	if albedo_path != "":
+		mat.albedo_texture = load(albedo_path) as Texture2D
 	mat.uv1_triplanar = true
 	mat.uv1_world_triplanar = true
 	mat.uv1_scale = uv_scale
