@@ -10,6 +10,7 @@ const MAIN_MENU_PATH: String = "res://scenes/main_menu.tscn"
 const NPC_SCRIPT_PATH: String = "res://scripts/npc_actor.gd"
 const QUEST_SCRIPT_PATH: String = "res://scripts/quest_manager.gd"
 const PEDESTRIAN_SCRIPT_PATH: String = "res://scripts/pedestrian_manager.gd"
+const TRAFFIC_SCRIPT_PATH: String = "res://scripts/traffic_ai_manager.gd"
 
 var world_builder: Node3D = null
 var car: Node3D = null
@@ -24,6 +25,7 @@ var btn_exit_top: Button = null
 var btn_enter_car: Button = null
 var rain_particles: GPUParticles3D = null
 var quest_manager: Node3D = null
+var traffic_manager: Node3D = null
 var nearest_npc: Node3D = null
 
 
@@ -31,6 +33,7 @@ func _ready() -> void:
 	_find_or_create_world()
 	_find_or_create_car()
 	_find_or_create_hud()
+	_setup_traffic()
 	_setup_top_system_buttons()
 	_setup_npc_quests()
 	_setup_ambient_pedestrians()
@@ -438,6 +441,21 @@ func _setup_npc_quests() -> void:
 		npc.global_position = Vector3(hit.position.x, hit.position.y + 0.03, hit.position.z)
 	else:
 		push_warning("MSR: NPC spawn ground not found; keeping fallback position.")
+
+
+func _setup_traffic() -> void:
+	if not ResourceLoader.exists(TRAFFIC_SCRIPT_PATH):
+		push_warning("MSR: Traffic AI manager script tidak ditemukan.")
+		return
+	var traffic_script := load(TRAFFIC_SCRIPT_PATH) as GDScript
+	if traffic_script == null:
+		push_warning("MSR: Traffic AI manager gagal dimuat.")
+		return
+	traffic_manager = traffic_script.new() as Node3D
+	if traffic_manager == null:
+		return
+	traffic_manager.name = "TrafficAIManager"
+	add_child(traffic_manager)
 
 
 func _setup_ambient_pedestrians() -> void:
