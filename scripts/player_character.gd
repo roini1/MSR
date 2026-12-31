@@ -254,7 +254,14 @@ func _input(event: InputEvent) -> void:
 		var t := event as InputEventScreenTouch
 		if t.pressed and drag_touch_idx == -1:
 			var vp_size := get_viewport().get_visible_rect().size
-			if t.position.x > vp_size.x * 0.38 and t.position.y < vp_size.y * 0.78:
+			# Camera orbit is reserved for the open upper-middle screen.
+			# Bottom-right sprint/jump/interact buttons must not rotate the camera.
+			var in_camera_area: bool = (
+				t.position.x > vp_size.x * 0.38
+				and t.position.x < vp_size.x * 0.88
+				and t.position.y < vp_size.y * 0.56
+			)
+			if in_camera_area:
 				drag_touch_idx = t.index
 		elif not t.pressed and t.index == drag_touch_idx:
 			drag_touch_idx = -1
@@ -282,16 +289,22 @@ func _physics_process(delta: float) -> void:
 
 	cam_pivot.rotation_degrees = Vector3(cam_pitch, cam_yaw, 0.0)
 	var yaw_basis := Basis(Vector3.UP, deg_to_rad(cam_yaw))
-	var forward: Vector3 = -yaw_basis.z
-	var right: Vector3 = yaw_basis.x
-	var dir: Vector3 = (right * input_vec.x - forward * input_vec.y)
+	# Convert joystick X/Y to camera-relative ground movement. The joystick's
+	# negative Y is forward, matching Godot's -Z forward convention.
+	var dir: Vector3 = yaw_basis * Vector3(input_vec.x, 0.0, input_vec.y)
+	dir.y = 0.0
 	var move_strength: float = clampf(dir.length(), 0.0, 1.0)
-	if move_strength > 0.01:
+	if move_strength > 0.08:
 		dir = dir.normalized()
+	else:
+		dir = Vector3.ZERO
+		move_strength = 0.0
 
 	var spd: float = run_speed if is_running else walk_speed
-	velocity.x = dir.x * spd * move_strength
-	velocity.z = dir.z * spd * move_strength
+	var target_x: float = dir.x * spd
+	var target_z: float = dir.z * spd
+	velocity.x = move_toward(velocity.x, target_x, spd * 12.0 * delta)
+	velocity.z = move_toward(velocity.z, target_z, spd * 12.0 * delta)
 	move_and_slide()
 
 	# Cegah karakter jatuh ke ruang gelap di luar map
@@ -302,9 +315,10 @@ func _physics_process(delta: float) -> void:
 			global_position.y = 0.2
 		velocity.y = 0.0
 
-	# Rotasi arah hadap karakter & animasi ayunan tangan/kaki
-	if move_strength > 0.1 and visual_root != null:
-		visual_root.rotation.y = lerp_angle(visual_root.rotation.y, atan2(-dir.x, -dir.z), delta * 12.0)
+	# Rotate only the visual, and only when there is a stable movement direction.
+	if move_strength > 0.08 and visual_root != null:
+		var target_yaw: float = atan2(-dir.x, -dir.z)
+		visual_root.rotation.y = lerp_angle(visual_root.rotation.y, target_yaw, clampf(delta * 9.0, 0.0, 1.0))
 
 	if not using_glb and left_arm != null and right_arm != null and left_leg != null and right_leg != null:
 		if move_strength > 0.1:
