@@ -600,4 +600,4 @@ func _build_warung(pos: Vector3, yaw: float) -> void:
 	var bm: BoxMesh = BoxMesh.new()
 	bm.size = Vector3(6.2, 3.2, 5.0)
 	body.mesh = bm
-	body.position = Vector3
+	body.position = Vector3(0.0, 1.6, 0.0)
