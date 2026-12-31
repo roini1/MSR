@@ -32,11 +32,6 @@ jobs:
           accept-android-sdk-licenses: true
           packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
 
-      - name: Accept Android SDK licenses
-        run: |
-          set -o pipefail
-          yes | sdkmanager --licenses
-
       - name: Install Android Build Tools & Platform
         run: |
           sdkmanager --install "platform-tools" "platforms;android-34" "build-tools;34.0.0"
