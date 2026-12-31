@@ -70,6 +70,24 @@ jobs:
             mv override.cfg override.cfg.bak
           fi
 
+      - name: Fix Tab Indentation in GDScript
+        run: |
+          python3 -c '
+          import glob
+          for p in glob.glob("scripts/*.gd"):
+              txt = open(p, "r", encoding="utf-8").read()
+              lines = []
+              for line in txt.splitlines():
+                  stripped = line.lstrip(" ")
+                  spaces = len(line) - len(stripped)
+                  if spaces > 0 and not line.startswith("\t"):
+                      tabs = max(1, round(spaces / 4))
+                      lines.append("\t" * tabs + stripped)
+                  else:
+                      lines.append(line)
+              open(p, "w", encoding="utf-8").write("\n".join(lines) + "\n")
+          '
+
       - name: Check Assets Folder
         run: |
           echo "=== Isi folder assets ==="
@@ -84,7 +102,7 @@ jobs:
       - name: Export Debug APK
         run: |
           mkdir -p build
-          godot --headless --path . --export-debug "${EXPORT_PRESET}" "build/${APK_NAME}"
+          godot --headless --verbose --path . --export-debug "${EXPORT_PRESET}" "build/${APK_NAME}"
 
       - name: Inject override.cfg (Force Forward+) & Re-sign APK
         run: |
