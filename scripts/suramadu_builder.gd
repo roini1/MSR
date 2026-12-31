@@ -805,7 +805,7 @@ func _add_median_double_lamp(parent: Node3D, pole_mat: Material, glow_mat: Mater
 		l.light_color = Color(1.0, 0.84, 0.56)
 		l.light_energy = 7.5
 		l.omni_range = 44.0
-		l.shadow_enabled = enable_shadow
+		l.shadow_enabled = false
 		l.shadow_bias = 0.08
 		l.shadow_normal_bias = 1.2
 		parent.add_child(l)
@@ -875,7 +875,7 @@ func _build_suramadu_pylon_1to1(pz: float, concrete: Material, dark_concrete: Ma
 	p_light.light_color = Color(1.0, 0.45, 0.35)
 	p_light.light_energy = 12.0
 	p_light.omni_range = 110.0
-	p_light.shadow_enabled = true
+	p_light.shadow_enabled = false
 	pylon_root.add_child(p_light)
 
 
@@ -896,7 +896,7 @@ func _build_suramadu_toll_gate(gz: float, gy: float, concrete: Material, led_blu
 	t_light.light_color = Color(0.75, 0.90, 1.0)
 	t_light.light_energy = 12.0
 	t_light.omni_range = 42.0
-	t_light.shadow_enabled = true
+	t_light.shadow_enabled = false
 	root.add_child(t_light)
 
 
