@@ -427,6 +427,8 @@ func _setup_npc_quests() -> void:
 			quest_manager = quest_script.new() as Node3D
 			quest_manager.name = "QuestManager"
 			add_child(quest_manager)
+			if quest_manager.has_signal("quest_completed"):
+				quest_manager.quest_completed.connect(_on_quest_completed)
 
 	if not ResourceLoader.exists(NPC_SCRIPT_PATH):
 		return
@@ -473,6 +475,12 @@ func _process(_delta: float) -> void:
 				nearest_npc = candidate as Node3D
 	if hud != null and hud.has_method("set_interact_available"):
 		hud.call("set_interact_available", nearest_npc != null)
+
+
+func _on_quest_completed(completed_id: String) -> void:
+	for candidate in get_tree().get_nodes_in_group("npcs"):
+		if str(candidate.get("quest_id")) == completed_id and candidate.has_method("mark_completed"):
+			candidate.call("mark_completed")
 
 
 func _on_interact_pressed() -> void:
