@@ -82,7 +82,7 @@ func _post_model_setup() -> void:
 	# Use the model-agnostic rig: it measures the source GLB, normalises it to
 	# real-world 4.6 m length, recentres the chassis on its tyres and only rigs
 	# wheel clusters it can identify confidently.
-	var rig_data: Dictionary = MSRCarRig.rig(car_model, {"target_length": 4.60})
+	var rig_data: Dictionary = MSRCarRig.rig(car_model, {"target_length": 4.291})
 	front_steer_pivots.clear()
 	front_spin_pivots.clear()
 	rear_spin_pivots.clear()
