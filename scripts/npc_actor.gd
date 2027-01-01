@@ -39,6 +39,24 @@ func _ready() -> void:
 
 	_build_ground_shadow()
 	_build_floating_marker()
+	_build_collision_body()
+
+func _build_collision_body() -> void:
+	# The quest giver must be a physical character, not a ghost mesh.
+	# Keep the capsule narrow enough for the player to approach and interact.
+	var body := StaticBody3D.new()
+	body.name = "NPCBodyCollision"
+	body.collision_layer = 1
+	body.collision_mask = 1
+	var shape := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.27
+	capsule.height = 1.68
+	shape.shape = capsule
+	shape.position = Vector3(0.0,0.84,0.0)
+	body.add_child(shape)
+	add_child(body)
+
 
 func _make_mat(col: Color, rough: float = 0.68, metal: float = 0.0) -> StandardMaterial3D:
 	var m: StandardMaterial3D = StandardMaterial3D.new()
