@@ -5,9 +5,9 @@ extends Node3D
 
 var max_vehicles: int = 16
 var pedestrian_count: int = 8
-const SPAWN_RANGE_AHEAD: float = 295.0
-const DESPAWN_RANGE_BEHIND: float = 105.0
-const SAFE_SPAWN_DIST: float = 52.0
+const SPAWN_RANGE_AHEAD: float = 420.0
+const DESPAWN_RANGE_BEHIND: float = 115.0
+const SAFE_SPAWN_DIST: float = 62.0
 const SANDBOX_SIGNAL_ZS: Array[float] = [800.0,350.0,-180.0,-700.0,-1250.0,-1600.0]
 
 const PACK_1 := "res://assets/traffic/full_pack_traffic_bussid_part_1.glb"
@@ -334,9 +334,9 @@ func _spawn_vehicle(idx: int) -> Dictionary:
 	# Stagger each vehicle along its lane to avoid starting with overlapping traffic.
 	var lane_count := SANDBOX_LANES.size() if _is_sandbox_mode() else LANES.size()
 	var lane_order := int(floor(float(idx) / float(lane_count)))
-	# Bus/truck wheelbase and following distance require larger initial gaps.
-	# 32 m spacing keeps up to eight sandbox vehicles staggered without overlap.
-	var spawn_dist := minf(50.0 + float(lane_order)*32.0 + rng.randf_range(0.0,6.0), SPAWN_RANGE_AHEAD)
+	# Keep long buses and trucks well separated from cars in the same lane.
+	# A 44 m stagger prevents the initial spawn from looking like a parked convoy.
+	var spawn_dist := minf(58.0 + float(lane_order)*44.0 + rng.randf_range(0.0,8.0), SPAWN_RANGE_AHEAD)
 	var spawn_z := _spawn_z_for_player(player_z,direction,spawn_dist)
 	var road_y := _get_road_surface_y(spawn_z)
 	root.position = Vector3(float(lane["x"]),road_y,spawn_z)
@@ -355,7 +355,8 @@ func _spawn_vehicle(idx: int) -> Dictionary:
 		"ride_phase":rng.randf_range(0.0,TAU),
 		"target_lane_x":float(lane["x"]),
 		"road_y":road_y,
-		"lane_change_cooldown":rng.randf_range(4.0,10.0)
+		"lane_change_cooldown":rng.randf_range(4.0,10.0),
+		"stuck_timer":0.0
 	}
 
 
@@ -574,7 +575,40 @@ func _physics_process(delta: float) -> void:
 
 		var current_speed := move_toward(float(vehicle["speed"]),target_speed,(8.0 if target_speed>float(vehicle["speed"]) else 15.0)*delta)
 		vehicle["speed"] = current_speed
-		node.position.z += direction*current_speed*delta
+		var previous_z := node.global_position.z
+		node.global_position.z += direction*current_speed*delta
+
+		# Last-resort deadlock recovery: a red phase lasts at most one signal
+		# cycle. If a car remains motionless for longer, move it a short distance
+		# only when the lane ahead and the player are clear. The queue leader
+		# recovers first; following cars then resume normal car-following.
+		var stuck_timer := float(vehicle.get("stuck_timer",0.0))
+		if current_speed < 0.45 and absf(node.global_position.z-previous_z) < 0.025:
+			stuck_timer += delta
+		else:
+			stuck_timer = 0.0
+		if stuck_timer >= 22.0:
+			var recovery_z := node.global_position.z + direction * 8.0
+			var blocked_ahead := false
+			for other in vehicles:
+				if other["node"] == node or float(other["dir"]) != direction:
+					continue
+				var other_node := other["node"] as Node3D
+				if not is_instance_valid(other_node) or absf(other_node.global_position.x-node.global_position.x) > 1.8:
+					continue
+				var gap_to_other := (other_node.global_position.z-recovery_z)*direction
+				if gap_to_other > -2.0 and gap_to_other < 16.0:
+					blocked_ahead = true
+					break
+			if absf(player_pos.x-node.global_position.x) < 2.0 and absf(player_pos.z-recovery_z) < 6.0:
+				blocked_ahead = true
+			if not blocked_ahead:
+				node.global_position.z = recovery_z
+				vehicle["speed"] = maxf(float(vehicle["speed"]),4.0)
+				stuck_timer = 0.0
+			else:
+				stuck_timer = 12.0
+		vehicle["stuck_timer"] = stuck_timer
 
 		var relative_distance := (node.global_position.z-player_pos.z)*direction
 		if relative_distance < -DESPAWN_RANGE_BEHIND:
