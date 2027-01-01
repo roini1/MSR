@@ -234,7 +234,7 @@ func _add_roadside_settlement(parent: Node3D, rng: RandomNumberGenerator) -> voi
 			var width := rng.randf_range(6.0,8.5)
 			var depth := rng.randf_range(5.0,7.0)
 			var height := rng.randf_range(3.2,4.2)
-			var x := side*rng.randf_range(22.0,48.0)
+			var x: float = float(side) * rng.randf_range(22.0,48.0)
 			var z := rng.randf_range(-CHUNK_LENGTH*0.42,CHUNK_LENGTH*0.42)
 			var building := Node3D.new()
 			building.name = "RoadsideWarung" if i==0 else "RoadsideHouse"
