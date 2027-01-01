@@ -443,22 +443,33 @@ func _add_road_strip(center: Vector3, sz: Vector2, asphalt: Material, line_mat: 
 	add_child(road_body)
 
 	var length: float = sz.y if along_z else sz.x
-	var steps: int = int(length / 18.0)
-	var dash_mesh: BoxMesh = BoxMesh.new()
-	dash_mesh.size = Vector3(0.28, 0.08, 6.5) if along_z else Vector3(6.5, 0.08, 0.28)
-	for i in range(steps):
-		var offset: float = -length * 0.5 + float(i) * 18.0 + 9.0
-		var dash: MeshInstance3D = MeshInstance3D.new()
-		dash.mesh = dash_mesh
-		dash.material_override = line_mat
-		dash.position = center + (Vector3(0.0, 0.01, offset) if along_z else Vector3(offset, 0.01, 0.0))
-		add_child(dash)
+	var yellow_mat := _make_pbr_mat(Color(0.98,0.78,0.12),0.48,0.0,Color(0.98,0.68,0.08),0.12)
+	var white_edge_mat := _make_pbr_mat(Color(0.92,0.93,0.90),0.62)
+	var double_yellow_mesh := BoxMesh.new()
+	double_yellow_mesh.size = Vector3(0.13,0.035,length) if along_z else Vector3(length,0.035,0.13)
+	for offset in [-0.18,0.18]:
+		var center_mark := MeshInstance3D.new()
+		center_mark.mesh = double_yellow_mesh
+		center_mark.material_override = yellow_mat
+		center_mark.position = center + (Vector3(offset,0.048,0.0) if along_z else Vector3(0.0,0.048,offset))
+		add_child(center_mark)
 
-	var half_w: float = (sz.x if along_z else sz.y) * 0.5 + 0.65
+	var edge_mesh := BoxMesh.new()
+	edge_mesh.size = Vector3(0.12,0.032,length) if along_z else Vector3(length,0.032,0.12)
+	var road_half_width: float = (sz.x if along_z else sz.y) * 0.5
+	for side in [-1.0,1.0]:
+		var edge_mark := MeshInstance3D.new()
+		edge_mark.mesh = edge_mesh
+		edge_mark.material_override = white_edge_mat
+		edge_mark.position = center + (Vector3(side*(road_half_width-0.55),0.047,0.0) if along_z else Vector3(0.0,0.047,side*(road_half_width-0.55)))
+		add_child(edge_mark)
+
+	# Continuous road edges also help the driver read the road at night or in rain.
+	var half_w: float = road_half_width + 0.65
 	var curb_mesh: BoxMesh = BoxMesh.new()
-	curb_mesh.size = Vector3(1.1, 0.28, length) if along_z else Vector3(length, 0.28, 1.1)
-	for side in [-1.0, 1.0]:
-		var curb_pos := center + (Vector3(side * half_w, 0.12, 0.0) if along_z else Vector3(0.0, 0.12, side * half_w))
+	curb_mesh.size = Vector3(1.1,0.28,length) if along_z else Vector3(length,0.28,1.1)
+	for side in [-1.0,1.0]:
+		var curb_pos := center + (Vector3(side * half_w,0.12,0.0) if along_z else Vector3(0.0,0.12,side*half_w))
 		var curb: MeshInstance3D = MeshInstance3D.new()
 		curb.mesh = curb_mesh
 		curb.material_override = curb_mat
