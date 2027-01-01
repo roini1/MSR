@@ -349,10 +349,12 @@ func _try_lane_change(vehicle: Dictionary, current_node: Node3D, player_pos: Vec
 			var other_node: Node3D = other["node"]
 			if other_node == current_node or not is_instance_valid(other_node):
 				continue
-			if absf(float(other["lane_x"]) - candidate_x) < 1.55:
-				if absf(other_node.global_position.z - current_node.global_position.z) < 34.0:
-					safe = false
-					break
+			var other_current_x := other_node.global_position.x
+			var other_target_x := float(other.get("target_lane_x",other["lane_x"]))
+			var occupies_candidate := absf(other_current_x-candidate_x) < 1.65 or absf(other_target_x-candidate_x) < 1.65
+			if occupies_candidate and absf(other_node.global_position.z-current_node.global_position.z) < 38.0:
+				safe = false
+				break
 		if safe:
 			vehicle["target_lane_x"] = candidate_x
 			vehicle["lane_change_cooldown"] = rng.randf_range(8.0, 13.0)
@@ -498,12 +500,16 @@ func _physics_process(delta: float) -> void:
 
 		# Basic same-lane car-following: gradual braking, then smooth recovery.
 		for other in vehicles:
-			if other["node"] == node or absf(float(other["lane_x"])-lane_x) > 1.1:
+			if other["node"] == node:
 				continue
 			if float(other["dir"]) != direction:
 				continue
 			var other_node: Node3D = other["node"]
 			if not is_instance_valid(other_node):
+				continue
+			# Follow the actual interpolated lane position during overtaking,
+			# not the last fully reached lane stored in the vehicle dictionary.
+			if absf(other_node.global_position.x-node.global_position.x) > 1.65:
 				continue
 			var forward_gap := (other_node.global_position.z-node.global_position.z)*direction
 			if forward_gap > 0.0 and forward_gap < safe_gap + float(other["length"]) * 1.8:
@@ -521,7 +527,7 @@ func _physics_process(delta: float) -> void:
 
 		# Any vehicle whose lane overlaps the player must react, including
 		# oncoming traffic if the player drifts across the center line.
-		if absf(player_pos.x-lane_x) < 2.0:
+		if absf(player_pos.x-node.global_position.x) < 2.0:
 			var player_gap := (player_pos.z-node.global_position.z)*direction
 			if player_gap > 0.0 and player_gap < safe_gap+5.0:
 				target_speed = 0.0
