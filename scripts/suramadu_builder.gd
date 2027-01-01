@@ -487,7 +487,77 @@ func _build_madura_landmarks() -> void:
 	_build_warung(Vector3(18.0, 0.0, -195.0), PI)
 
 
+func _collect_prop_meshes(node: Node, output: Array[MeshInstance3D]) -> void:
+	if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
+		output.append(node as MeshInstance3D)
+	for child in node.get_children():
+		_collect_prop_meshes(child, output)
+
+
+func _get_prop_bounds(prop: Node3D) -> AABB:
+	var meshes: Array[MeshInstance3D] = []
+	_collect_prop_meshes(prop, meshes)
+	var bounds := AABB()
+	var first := true
+	var inverse := prop.global_transform.affine_inverse()
+	for mi in meshes:
+		var local_box: AABB = (inverse * mi.global_transform) * mi.mesh.get_aabb()
+		bounds = local_box if first else bounds.merge(local_box)
+		first = false
+	return bounds
+
+
+func _fit_prop_to_height(prop: Node3D, target_height: float) -> void:
+	var bounds := _get_prop_bounds(prop)
+	if bounds.size.y <= 0.001:
+		return
+	var factor := target_height / bounds.size.y
+	var centre := bounds.get_center()
+	prop.scale = Vector3.ONE * factor
+	prop.position = Vector3(-centre.x * factor, -bounds.position.y * factor, -centre.z * factor)
+
+
+func _fit_prop_to_width(prop: Node3D, target_width: float) -> void:
+	var bounds := _get_prop_bounds(prop)
+	var horizontal := maxf(bounds.size.x, bounds.size.z)
+	if horizontal <= 0.001:
+		return
+	var factor := target_width / horizontal
+	var centre := bounds.get_center()
+	prop.scale = Vector3.ONE * factor
+	prop.position = Vector3(-centre.x * factor, -bounds.position.y * factor, -centre.z * factor)
+
+
 func _build_madura_house(pos: Vector3, yaw: float, idx: int) -> void:
+	# Prefer the authored Indonesian shop-house / small-house GLB assets.
+	# They retain their original materials and are fitted to plausible real sizes.
+	var house_path := "res://assets/env/house_1.glb" if idx % 2 == 0 else "res://assets/env/house_2.glb"
+	if ResourceLoader.exists(house_path):
+		var packed := load(house_path) as PackedScene
+		if packed != null:
+			var holder := Node3D.new()
+			holder.name = "MaduraHouse_%02d" % idx
+			holder.position = pos
+			holder.rotation.y = yaw
+			add_child(holder)
+			var model := packed.instantiate() as Node3D
+			if model != null:
+				holder.add_child(model)
+				var house_width := 6.8 if idx % 2 == 0 else 8.2
+				_fit_prop_to_width(model, house_width)
+				var collision := StaticBody3D.new()
+				collision.name = "HouseCollision"
+				var shape := CollisionShape3D.new()
+				var box := BoxShape3D.new()
+				box.size = Vector3(house_width * 0.88, 7.8 if idx % 2 == 0 else 7.2, house_width * 0.82)
+				shape.shape = box
+				shape.position.y = box.size.y * 0.5
+				collision.add_child(shape)
+				holder.add_child(collision)
+				return
+			holder.queue_free()
+
+	# Fallback only when the optional imported house asset is missing.
 	var root: Node3D = Node3D.new()
 	root.position = pos
 	root.rotation.y = yaw
@@ -656,7 +726,16 @@ func _build_warung(pos: Vector3, yaw: float) -> void:
 func _build_madura_vegetation() -> void:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 2026
-	for i in range(100):
+	var palm_scene: PackedScene = null
+	if ResourceLoader.exists("res://assets/env/palm_trees.glb"):
+		palm_scene = load("res://assets/env/palm_trees.glb") as PackedScene
+
+	# Real low-poly coconut palms replace the old repeated primitive fronds.
+	# 56 instances × 2 meshes gives a varied silhouette at a mobile-friendly cost.
+	var planted := 0
+	for i in range(180):
+		if planted >= 56:
+			break
 		var tx: float = rng.randf_range(-520.0, 520.0)
 		var tz: float = rng.randf_range(-880.0, 180.0)
 		if absf(tx) < 18.0 or absf(tx - 280.0) < 18.0 or absf(tx + 280.0) < 18.0:
@@ -665,7 +744,20 @@ func _build_madura_vegetation() -> void:
 			continue
 		if absf(tx - 140.0) < 66.0 and absf(tz + 320.0) < 66.0:
 			continue
-		_build_coconut_tree(Vector3(tx, 0.0, tz), rng.randf_range(0.85, 1.35))
+		var tree_root := Node3D.new()
+		tree_root.name = "CoconutPalm_%02d" % planted
+		tree_root.position = Vector3(tx,0.0,tz)
+		tree_root.rotation.y = rng.randf_range(0.0,TAU)
+		add_child(tree_root)
+		if palm_scene != null:
+			var palm := palm_scene.instantiate() as Node3D
+			if palm != null:
+				tree_root.add_child(palm)
+				_fit_prop_to_height(palm, rng.randf_range(8.0,11.0))
+		else:
+			_build_coconut_tree(Vector3(tx,0.0,tz),rng.randf_range(0.85,1.35))
+			 tree_root.queue_free()
+		planted += 1
 
 
 func _build_coconut_tree(pos: Vector3, s: float) -> void:
