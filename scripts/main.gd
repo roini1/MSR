@@ -383,8 +383,11 @@ func _on_enter_car_requested() -> void:
 	# control and camera back to the car. The guard prevents duplicate taps.
 	is_driving = true
 	if player_on_foot != null and player_on_foot.has_method("play_transition_animation"):
+		var transition_duration := 0.34
+		if player_on_foot.has_method("get_transition_duration"):
+			transition_duration = float(player_on_foot.call("get_transition_duration", "enter"))
 		player_on_foot.call("play_transition_animation", "enter")
-		await get_tree().create_timer(0.34).timeout
+		await get_tree().create_timer(transition_duration).timeout
 	if player_on_foot != null:
 		if player_on_foot.has_method("set_active"):
 			player_on_foot.call("set_active", false)
