@@ -6,8 +6,15 @@ const SURAMADU_LENGTH: float = 5438.0
 const SURAMADU_START_Z: float = 300.0
 const SURAMADU_END_Z: float = -5138.0
 const SURAMADU_WIDTH: float = 30.0
-const PYLON_1_Z: float = -2202.0   # Jarak antar pylon = 434m (bentang utama asli)
-const PYLON_2_Z: float = -2636.0
+# Bridge layout from Surabaya toward Madura: causeway 1458m, approach 672m,
+# cable-stayed main bridge 818m (192+434+192), approach 672m, causeway 1818m.
+const SURABAYA_CAUSEWAY_END_Z: float = SURAMADU_START_Z - 1458.0
+const SURABAYA_APPROACH_END_Z: float = SURABAYA_CAUSEWAY_END_Z - 672.0
+const MAIN_BRIDGE_START_Z: float = SURABAYA_APPROACH_END_Z
+const MAIN_BRIDGE_END_Z: float = MAIN_BRIDGE_START_Z - 818.0
+const MADURA_APPROACH_END_Z: float = MAIN_BRIDGE_END_Z - 672.0
+const PYLON_1_Z: float = MAIN_BRIDGE_START_Z - 192.0
+const PYLON_2_Z: float = PYLON_1_Z - 434.0
 const MAIN_DECK_HEIGHT: float = 35.0
 
 var is_sandbox: bool = false
@@ -38,6 +45,7 @@ func _ready() -> void:
 		_build_madura_vegetation()
 	else:
 		_build_suramadu_bridge()
+		_build_suramadu_endpoints()
 		_build_madura_shoreline_horizon()
 
 
@@ -1107,13 +1115,19 @@ func _build_coconut_tree(pos: Vector3, s: float) -> void:
 # 7. MODE JEMBATAN SURAMADU 1:1 (5.438m, 30m LEBAR, PYLON 146m, JALUR MOTOR)
 # ==============================================================================
 func _get_bridge_height(z: float) -> float:
-	var center_z: float = (PYLON_1_Z + PYLON_2_Z) * 0.5
-	var dist_from_center: float = absf(z - center_z)
-	if dist_from_center <= 260.0:
+	# Profile follows the real bridge sections instead of one generic curve.
+	# Causeways sit low; approach bridges rise to the 35m ship-clearance deck.
+	if z >= SURABAYA_CAUSEWAY_END_Z:
+		return 6.0
+	if z >= SURABAYA_APPROACH_END_Z:
+		var t := inverse_lerp(SURABAYA_CAUSEWAY_END_Z, SURABAYA_APPROACH_END_Z, z)
+		return lerpf(6.0, MAIN_DECK_HEIGHT, t)
+	if z >= MAIN_BRIDGE_END_Z:
 		return MAIN_DECK_HEIGHT
-	var t: float = clampf((dist_from_center - 260.0) / 1450.0, 0.0, 1.0)
-	var smooth: float = t * t * (3.0 - 2.0 * t)
-	return lerpf(MAIN_DECK_HEIGHT, 6.0, smooth)
+	if z >= MADURA_APPROACH_END_Z:
+		var t := inverse_lerp(MAIN_BRIDGE_END_Z, MADURA_APPROACH_END_Z, z)
+		return lerpf(MAIN_DECK_HEIGHT, 6.0, t)
+	return 6.0
 
 
 func _build_suramadu_bridge() -> void:
@@ -1208,6 +1222,73 @@ func _build_suramadu_bridge() -> void:
 
 	var fin_z: float = SURAMADU_END_Z + 90.0
 	_build_finish_gate(fin_z, _get_bridge_height(fin_z), concrete, _make_pbr_mat(Color(0.16, 0.94, 0.48), 0.2, 0.0, Color(0.16, 0.94, 0.48), 5.0))
+
+
+
+# Real-world bridgeheads: the Surabaya end is Tambak Wedi/Kenjeran;
+# the Madura end is Sukolilo Barat/Labang, Bangkalan.
+func _build_suramadu_endpoints() -> void:
+	var land_mat := _make_pbr_mat(Color(0.30, 0.34, 0.24), 0.98)
+	var road_mat := _create_asphalt_material()
+	var curb_mat := _create_concrete_material(Color(0.62, 0.64, 0.66))
+	_build_bridgehead_land(Vector3(0.0, -1.0, SURAMADU_START_Z + 210.0), Vector3(760.0, 12.0, 420.0), land_mat)
+	_build_bridgehead_land(Vector3(0.0, 0.0, SURAMADU_END_Z - 230.0), Vector3(900.0, 18.0, 460.0), land_mat)
+	_build_bridgehead_access_road(SURAMADU_START_Z + 110.0, 220.0, road_mat, curb_mat)
+	_build_bridgehead_access_road(SURAMADU_END_Z - 110.0, 220.0, road_mat, curb_mat)
+	_build_bridgehead_sign(Vector3(-24.0, 0.0, SURAMADU_START_Z + 150.0), "SURABAYA", "TAMBAK WEDI • KENJERAN", Color(0.12, 0.34, 0.58))
+	_build_bridgehead_sign(Vector3(24.0, 0.0, SURAMADU_END_Z - 165.0), "MADURA", "BANGKALAN • LABANG", Color(0.12, 0.42, 0.28))
+
+
+func _build_bridgehead_land(center: Vector3, size: Vector3, material: Material) -> void:
+	var ground := _add_box_local(self, size, center, material)
+	ground.name = "SuramaduBridgeheadLand"
+	var body := StaticBody3D.new()
+	body.name = "SuramaduBridgeheadLandCollision"
+	body.position = center
+	var col := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	col.shape = shape
+	body.add_child(col)
+	add_child(body)
+
+
+func _build_bridgehead_access_road(center_z: float, length: float, asphalt: Material, concrete: Material) -> void:
+	var road_y := _get_bridge_height(clampf(center_z, SURAMADU_END_Z, SURAMADU_START_Z))
+	var road := _add_box_local(self, Vector3(SURAMADU_WIDTH, 0.35, length), Vector3(0.0, road_y - 0.12, center_z), asphalt)
+	road.name = "SuramaduAccessRoad"
+	var body := StaticBody3D.new()
+	body.name = "SuramaduAccessRoadCollision"
+	body.position = Vector3(0.0, road_y - 0.12, center_z)
+	var col := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(SURAMADU_WIDTH, 1.0, length)
+	col.shape = shape
+	body.add_child(col)
+	add_child(body)
+	for side in [-1.0, 1.0]:
+		_add_box_local(self, Vector3(0.65, 0.35, length), Vector3(side * 15.1, road_y - 0.08, center_z), concrete)
+
+
+func _build_bridgehead_sign(pos: Vector3, heading: String, subheading: String, board_color: Color) -> void:
+	var root := Node3D.new()
+	root.name = "Bridgehead_" + heading.replace(" ", "")
+	root.position = pos
+	add_child(root)
+	var post_mat := _make_pbr_mat(Color(0.52, 0.55, 0.58), 0.55, 0.65)
+	var board_mat := _make_pbr_mat(board_color, 0.62)
+	for side in [-1.0, 1.0]:
+		_add_box_local(root, Vector3(0.55, 5.0, 0.55), Vector3(side * 5.8, 2.5, 0.0), post_mat)
+	_add_box_local(root, Vector3(13.0, 3.2, 0.45), Vector3(0.0, 5.1, 0.0), board_mat)
+	var label := Label3D.new()
+	label.text = heading + "\n" + subheading
+	label.position = Vector3(0.0, 5.1, 0.25)
+	label.font_size = 64
+	label.outline_size = 12
+	label.modulate = Color.WHITE
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.pixel_size = 0.012
+	root.add_child(label)
 
 
 func _add_box_local(parent: Node3D, sz: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
