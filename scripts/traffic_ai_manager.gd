@@ -461,8 +461,9 @@ func _physics_process(delta: float) -> void:
 				var following_speed := float(other["speed"]) * 0.90
 				target_speed = minf(target_speed, lerpf(following_speed, target_speed, gap_factor))
 
-		# Only let traffic react to the player when travelling in the same direction.
-		if absf(player_pos.x-lane_x) < 2.0 and direction < 0.0:
+		# Any vehicle whose lane overlaps the player must react, including
+		# oncoming traffic if the player drifts across the center line.
+		if absf(player_pos.x-lane_x) < 2.0:
 			var player_gap := (player_pos.z-node.global_position.z)*direction
 			if player_gap > 0.0 and player_gap < safe_gap+5.0:
 				target_speed = 0.0
