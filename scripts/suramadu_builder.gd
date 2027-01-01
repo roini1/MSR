@@ -34,6 +34,7 @@ func _ready() -> void:
 		_build_madura_island_terrain()
 		_build_sandbox_road_network()
 		_build_madura_landmarks()
+		_build_madura_district_signs()
 		_build_madura_vegetation()
 	else:
 		_build_suramadu_bridge()
@@ -644,6 +645,11 @@ func _build_madura_landmarks() -> void:
 		Vector3(-26.0, 0.0, -150.0), Vector3(26.0, 0.0, -320.0),
 		Vector3(-26.0, 0.0, -520.0), Vector3(26.0, 0.0, -590.0),
 		Vector3(-306.0, 0.0, -360.0), Vector3(306.0, 0.0, -520.0),
+		# Additional roadside homes distribute settlements along all four regencies.
+		Vector3(-34.0,0.0,820.0), Vector3(34.0,0.0,850.0),
+		Vector3(-34.0,0.0,260.0), Vector3(34.0,0.0,290.0),
+		Vector3(-34.0,0.0,-760.0), Vector3(34.0,0.0,-790.0),
+		Vector3(-34.0,0.0,-1450.0), Vector3(34.0,0.0,-1480.0),
 	]
 	for i in range(house_positions.size()):
 		var hp: Vector3 = house_positions[i]
@@ -651,6 +657,52 @@ func _build_madura_landmarks() -> void:
 
 	_build_warung(Vector3(-18.0, 0.0, -35.0), 0.0)
 	_build_warung(Vector3(18.0, 0.0, -195.0), PI)
+	_build_warung(Vector3(-18.0,0.0,820.0),0.0)
+	_build_warung(Vector3(18.0,0.0,-700.0),PI)
+	_build_warung(Vector3(-18.0,0.0,-1450.0),0.0)
+
+
+func _build_madura_district_signs() -> void:
+	var districts: Array[Dictionary] = [
+		{"name":"KABUPATEN BANGKALAN","z":820.0},
+		{"name":"KABUPATEN SAMPANG","z":260.0},
+		{"name":"KABUPATEN PAMEKASAN","z":-700.0},
+		{"name":"KABUPATEN SUMENEP","z":-1450.0}
+	]
+	var pole_mat := _make_pbr_mat(Color(0.18,0.20,0.22),0.58,0.72)
+	var board_mat := _make_pbr_mat(Color(0.025,0.22,0.16),0.72)
+	for district in districts:
+		for side in [-1.0,1.0]:
+			var sign_root := Node3D.new()
+			sign_root.name = "DistrictSign_" + str(district["name"]).replace(" ","_")
+			var sign_x := side * 19.0
+			sign_root.position = Vector3(sign_x,_sandbox_ground_height(sign_x,float(district["z"])),float(district["z"]))
+			sign_root.rotation.y = 0.0 if side < 0.0 else PI
+			add_child(sign_root)
+			for post_x in [-2.55,2.55]:
+				var post := MeshInstance3D.new()
+				var post_mesh := CylinderMesh.new()
+				post_mesh.top_radius = 0.055
+				post_mesh.bottom_radius = 0.075
+				post_mesh.height = 3.2
+				post.mesh = post_mesh
+				post.position = Vector3(post_x,1.6,0.0)
+				post.material_override = pole_mat
+				sign_root.add_child(post)
+			var board := MeshInstance3D.new()
+			var board_mesh := BoxMesh.new()
+			board_mesh.size = Vector3(5.6,1.25,0.16)
+			board.mesh = board_mesh
+			board.position = Vector3(0.0,2.65,0.0)
+			board.material_override = board_mat
+			sign_root.add_child(board)
+			var label := Label3D.new()
+			label.text = str(district["name"])
+			label.font_size = 30
+			label.pixel_size = 0.012
+			label.position = Vector3(0.0,2.65,0.095)
+			label.modulate = Color(0.98,0.95,0.78)
+			sign_root.add_child(label)
 
 
 func _collect_prop_meshes(node: Node, output: Array[MeshInstance3D]) -> void:
