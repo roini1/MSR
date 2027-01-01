@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420">
+<defs>
+ <linearGradient id="silver" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".48" stop-color="#cbd4df"/><stop offset="1" stop-color="#7c8999"/></linearGradient>
+ <linearGradient id="red" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ff5157"/><stop offset="1" stop-color="#b90016"/></linearGradient>
+ <filter id="shadow" x="-20%" y="-30%" width="140%" height="170%"><feGaussianBlur in="SourceAlpha" stdDeviation="8"/><feOffset dy="9"/><feComponentTransfer><feFuncA type="linear" slope=".65"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<g filter="url(#shadow)">
+ <path d="M55 100 L160 42 L260 42 L215 100 L1045 100 L1145 160 L1080 220 L105 220 L28 170 Z" fill="#080d16" stroke="#e9eef5" stroke-width="7"/>
+ <path d="M65 105 L175 52 L238 52 L195 105 Z" fill="url(#red)"/>
+ <path d="M80 160 L130 112 L164 112 L114 160 Z M132 160 L182 112 L216 112 L166 160 Z" fill="#f4f6fa"/>
+ <text x="270" y="178" font-family="DejaVu Sans, Arial, sans-serif" font-size="112" font-weight="900" font-style="italic" letter-spacing="-5" fill="url(#silver)" stroke="#101722" stroke-width="5" paint-order="stroke">MADURA</text>
+ <path d="M100 238 L1090 238 L1040 320 L65 320 Z" fill="#080d16" stroke="#e9eef5" stroke-width="5"/>
+ <text x="145" y="303" font-family="DejaVu Sans, Arial, sans-serif" font-size="76" font-weight="900" font-style="italic" letter-spacing="-2" fill="url(#red)" stroke="#111722" stroke-width="4" paint-order="stroke">STREET</text>
+ <text x="540" y="303" font-family="DejaVu Sans, Arial, sans-serif" font-size="76" font-weight="900" font-style="italic" letter-spacing="-2" fill="#f4f6fa" stroke="#111722" stroke-width="4" paint-order="stroke">RACING</text>
+ <path d="M290 70 L360 20 L485 20 L430 70 Z" fill="url(#red)" stroke="#0a0f18" stroke-width="6"/>
+ <path d="M820 355 L1100 355" stroke="#d90b24" stroke-width="9"/>
+ <text x="600" y="385" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="27" font-weight="700" letter-spacing="5" fill="#dce3ed">DRIVE • EXPLORE • FEEL MADURA</text>
+</g></svg>
