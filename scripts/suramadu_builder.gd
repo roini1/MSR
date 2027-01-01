@@ -756,7 +756,7 @@ func _build_madura_vegetation() -> void:
 				_fit_prop_to_height(palm, rng.randf_range(8.0,11.0))
 		else:
 			_build_coconut_tree(Vector3(tx,0.0,tz),rng.randf_range(0.85,1.35))
-			 tree_root.queue_free()
+			tree_root.queue_free()
 		planted += 1
 
 
