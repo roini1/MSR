@@ -37,6 +37,8 @@ var drag_touch_idx: int = -1
 
 func _ready() -> void:
 	name = "PlayerCharacter"
+	if not is_in_group("player_character"):
+		add_to_group("player_character")
 	visible = false
 	if not has_node("CollisionShape3D"):
 		var col := CollisionShape3D.new()
