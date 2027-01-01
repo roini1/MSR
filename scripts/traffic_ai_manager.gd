@@ -263,6 +263,9 @@ func _spawn_vehicle(idx: int) -> Dictionary:
 		"min_speed":float(preset["min_spd"]),"max_speed":float(preset["max_spd"]),
 		"wheels":wheels,"wheel_radius":float(preset["wheel_radius"]),
 		"wheel_angle":0.0,
+		"speed_phase":rng.randf_range(0.0,TAU),
+		"speed_variation":rng.randf_range(0.025,0.065),
+		"ride_phase":rng.randf_range(0.0,TAU),
 		"target_lane_x":float(lane["x"]),
 		"lane_change_cooldown":rng.randf_range(4.0,10.0)
 	}
