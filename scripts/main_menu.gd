@@ -609,6 +609,7 @@ func _refresh_ui() -> void:
 	if is_instance_valid(garage_car_label):
 		garage_car_label.text = car_name
 		cash_balance_label.text = "SALDO RP  •  Rp%s" % _format_currency(int(GameState.cash_rp))
+		cash_balance_label.add_theme_color_override("font_color", Color(0.32, 0.96, 0.58))
 		garage_index_label.text = "CAR %d / %d" % [
 			int(GameState.selected_car_index) + 1,
 			maxi(GameState.car_catalog.size(), 1)
