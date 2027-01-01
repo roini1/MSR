@@ -7,6 +7,7 @@ var selected_mode := "suramadu" # "suramadu" atau "sandbox"
 var engine_level := 0
 var handling_level := 0
 var nitro_level := 0
+var cash_rp := 100000
 var car_tint := Color(0.85, 0.85, 0.88)
 
 var car_catalog: Array[Dictionary] = [
@@ -49,6 +50,7 @@ func _load_progress() -> void:
 	engine_level = clampi(int(config.get_value("garage", "engine", 0)), 0, 5)
 	handling_level = clampi(int(config.get_value("garage", "handling", 0)), 0, 5)
 	nitro_level = clampi(int(config.get_value("garage", "nitro", 0)), 0, 5)
+	cash_rp = maxi(0, int(config.get_value("economy", "cash_rp", 100000)))
 	selected_mode = str(config.get_value("game", "mode", selected_mode))
 
 
@@ -58,10 +60,16 @@ func save_progress() -> void:
 	config.set_value("garage", "engine", engine_level)
 	config.set_value("garage", "handling", handling_level)
 	config.set_value("garage", "nitro", nitro_level)
+	config.set_value("economy", "cash_rp", cash_rp)
 	config.set_value("game", "mode", selected_mode)
 	var err := config.save(PROGRESS_PATH)
 	if err != OK:
 		push_warning("MSR: Gagal menyimpan progres: %s" % error_string(err))
+
+
+func add_cash(amount: int) -> void:
+	cash_rp = maxi(0, cash_rp + amount)
+	save_progress()
 
 
 func upgrade_engine() -> void:
