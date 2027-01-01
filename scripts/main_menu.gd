@@ -20,6 +20,7 @@ var settings_panel: PanelContainer
 var garage_car_label: Label
 var garage_index_label: Label
 var cash_balance_label: Label
+var upgrade_notice_label: Label
 var engine_bar: ProgressBar
 var handling_bar: ProgressBar
 var nitro_bar: ProgressBar
@@ -266,6 +267,10 @@ func _build_garage_panel() -> void:
 	cash_balance_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(cash_balance_label)
 
+	upgrade_notice_label = _make_label("MISI UNTUK MENDAPATKAN RP", 10, Color(0.68,0.78,0.90))
+	upgrade_notice_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(upgrade_notice_label)
+
 	garage_index_label = _make_label("CAR 1 / 1", 10, Color(0.65, 0.74, 0.86))
 	garage_index_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(garage_index_label)
@@ -293,7 +298,8 @@ func _build_garage_panel() -> void:
 	engine_btn = Button.new()
 	engine_btn.pressed.connect(func():
 		if get_node_or_null("/root/GameState") != null:
-			GameState.upgrade_engine()
+			var purchased: bool = GameState.upgrade_engine()
+			upgrade_notice_label.text = "UPGRADE MESIN BERHASIL" if purchased else "RP TIDAK CUKUP ATAU LEVEL MAKSIMUM"
 			_refresh_ui()
 	)
 	column.add_child(engine_btn)
@@ -301,7 +307,8 @@ func _build_garage_panel() -> void:
 	handling_btn = Button.new()
 	handling_btn.pressed.connect(func():
 		if get_node_or_null("/root/GameState") != null:
-			GameState.upgrade_handling()
+			var purchased: bool = GameState.upgrade_handling()
+			upgrade_notice_label.text = "UPGRADE HANDLING BERHASIL" if purchased else "RP TIDAK CUKUP ATAU LEVEL MAKSIMUM"
 			_refresh_ui()
 	)
 	column.add_child(handling_btn)
@@ -309,7 +316,8 @@ func _build_garage_panel() -> void:
 	nitro_btn = Button.new()
 	nitro_btn.pressed.connect(func():
 		if get_node_or_null("/root/GameState") != null:
-			GameState.upgrade_nitro()
+			var purchased: bool = GameState.upgrade_nitro()
+			upgrade_notice_label.text = "UPGRADE NITRO BERHASIL" if purchased else "RP TIDAK CUKUP ATAU LEVEL MAKSIMUM"
 			_refresh_ui()
 	)
 	column.add_child(nitro_btn)
@@ -591,6 +599,12 @@ func _refresh_ui() -> void:
 		engine_bar.value = GameState.get_engine_force()
 		handling_bar.value = GameState.get_steer_angle()
 		nitro_bar.value = GameState.get_nitro_boost()
-		engine_btn.text = "UPGRADE ENGINE   •   LV %d / 5" % int(GameState.engine_level)
-		handling_btn.text = "UPGRADE HANDLING   •   LV %d / 5" % int(GameState.handling_level)
-		nitro_btn.text = "UPGRADE NITRO   •   LV %d / 5" % int(GameState.nitro_level)
+		var engine_cost := GameState.get_upgrade_cost("engine")
+		var handling_cost := GameState.get_upgrade_cost("handling")
+		var nitro_cost := GameState.get_upgrade_cost("nitro")
+		engine_btn.text = "UPGRADE ENGINE   •   LV %d / 5   •   Rp%s" % [int(GameState.engine_level),_format_currency(engine_cost)]
+		handling_btn.text = "UPGRADE HANDLING   •   LV %d / 5   •   Rp%s" % [int(GameState.handling_level),_format_currency(handling_cost)]
+		nitro_btn.text = "UPGRADE NITRO   •   LV %d / 5   •   Rp%s" % [int(GameState.nitro_level),_format_currency(nitro_cost)]
+		engine_btn.disabled = int(GameState.engine_level) >= 5
+		handling_btn.disabled = int(GameState.handling_level) >= 5
+		nitro_btn.disabled = int(GameState.nitro_level) >= 5
