@@ -137,7 +137,7 @@ func _auto_update_speedometer(delta: float) -> void:
 	# Baca NOS dari mobil, atau simulasi halus
 	var nos_pct: float = _sim_nos
 	var got_nos: bool = false
-	for np in ["nos_amount", "nos_pct", "nitro_amount", "nos"]:
+	for np in ["nos_amount", "nos_pct", "nitro_amount", "nitro", "nos"]:
 		if np in _car_ref:
 			var val: float = float(_car_ref.get(np))
 			nos_pct = val * 100.0 if val <= 1.05 else val
@@ -503,7 +503,7 @@ func _recompute_driving_state() -> void:
 	if nos_active != new_states["nos"]:
 		nos_active = new_states["nos"]
 		nos_changed.emit(nos_active)
-		_send_car_input(["nos_input", "is_nos"], ["set_nos", "set_nitro"], ["nos", "nitro"], nos_active)
+		_send_car_input(["nos_input", "nitro_input", "is_nos"], ["set_nos", "set_nitro"], ["nos", "nitro"], nos_active)
 
 	if drift_active != new_states["drift"]:
 		drift_active = new_states["drift"]
