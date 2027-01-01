@@ -27,6 +27,16 @@ var using_glb: bool = false
 var walk_cycle: float = 0.0
 var imported_anim_player: AnimationPlayer = null
 var imported_anim_name: String = ""
+var imported_idle_name: String = ""
+var imported_walk_name: String = ""
+var imported_run_name: String = ""
+var imported_jump_name: String = ""
+var imported_enter_name: String = ""
+var imported_exit_name: String = ""
+var current_anim_state: String = ""
+var animation_blend: float = 0.0
+var visual_transition_tween: Tween = null
+var visual_home_position: Vector3 = Vector3.ZERO
 
 var cam_pivot: Node3D
 var camera: Camera3D
@@ -116,11 +126,22 @@ func _build_character_visual() -> void:
 						if not animation_nodes.is_empty():
 							imported_anim_player = animation_nodes[0] as AnimationPlayer
 					if imported_anim_player != null:
-						for animation_name in imported_anim_player.get_animation_list():
-							if str(animation_name).to_lower() != "reset":
-								imported_anim_name = str(animation_name)
-								break
-					return
+						_cache_imported_animations()
+					# Never leave an unsupported rig frozen in its bind/T-pose.
+					# Use the animated procedural racer if the GLB has no locomotion clips.
+					if imported_idle_name != "" and imported_walk_name != "":
+						return
+					glb.queue_free()
+					using_glb = false
+					imported_anim_player = null
+					imported_anim_name = ""
+					imported_idle_name = ""
+					imported_walk_name = ""
+					imported_run_name = ""
+					imported_jump_name = ""
+					imported_enter_name = ""
+					imported_exit_name = ""
+					break
 
 	# 2. Fallback humanoid proporsional (kapsul halus, bukan kotak kaku)
 	var jacket_mat := _make_mat(Color(0.11, 0.12, 0.15), 0.65, 0.08)
@@ -200,6 +221,32 @@ func _build_character_visual() -> void:
 
 
 
+func _cache_imported_animations() -> void:
+	if imported_anim_player == null:
+		return
+	for animation_name in imported_anim_player.get_animation_list():
+		var clip := str(animation_name)
+		var low := clip.to_lower()
+		if low == "reset":
+			continue
+		if imported_anim_name == "":
+			imported_anim_name = clip
+		if imported_idle_name == "" and (low.contains("idle") or low.contains("stand")):
+			imported_idle_name = clip
+		elif imported_walk_name == "" and (low.contains("walk") or low.contains("jog")):
+			imported_walk_name = clip
+		elif imported_run_name == "" and (low.contains("run") or low.contains("sprint")):
+			imported_run_name = clip
+		elif imported_jump_name == "" and (low.contains("jump") or low.contains("fall")):
+			imported_jump_name = clip
+		elif imported_enter_name == "" and (low.contains("enter") or low.contains("getin") or low.contains("get_in")):
+			imported_enter_name = clip
+		elif imported_exit_name == "" and (low.contains("exit") or low.contains("getout") or low.contains("get_out")):
+			imported_exit_name = clip
+	if imported_idle_name == "" and imported_anim_name != "":
+		imported_idle_name = imported_anim_name
+
+
 func set_active(active: bool) -> void:
 	is_active = active
 	visible = active
@@ -208,12 +255,40 @@ func set_active(active: bool) -> void:
 		velocity = Vector3.ZERO
 		move_input = Vector2.ZERO
 		is_running = false
+		current_anim_state = ""
 		if imported_anim_player != null and is_instance_valid(imported_anim_player):
 			imported_anim_player.stop()
 	else:
 		if camera != null and is_instance_valid(camera):
 			camera.make_current()
 		_update_imported_animation(0.0)
+
+
+func play_transition_animation(kind: String) -> void:
+	if visual_root == null or not is_instance_valid(visual_root):
+		return
+	if visual_transition_tween != null and visual_transition_tween.is_running():
+		visual_transition_tween.kill()
+	visual_home_position = visual_root.position
+	var clip := imported_exit_name if kind == "exit" else imported_enter_name
+	if imported_anim_player != null and clip != "":
+		imported_anim_player.play(clip, 0.16)
+		current_anim_state = kind
+		return
+	# Lightweight fallback transition for rigs without dedicated enter/exit clips.
+	# It is intentionally short and never moves the physics capsule.
+	visual_transition_tween = create_tween()
+	visual_transition_tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	if kind == "exit":
+		visual_transition_tween.tween_property(visual_root, "position:y", visual_home_position.y - 0.10, 0.12)
+		visual_transition_tween.parallel().tween_property(visual_root, "rotation:x", deg_to_rad(-7.0), 0.12)
+		visual_transition_tween.tween_property(visual_root, "position:y", visual_home_position.y, 0.20)
+		visual_transition_tween.parallel().tween_property(visual_root, "rotation:x", 0.0, 0.20)
+	else:
+		visual_transition_tween.tween_property(visual_root, "position:y", visual_home_position.y - 0.08, 0.12)
+		visual_transition_tween.parallel().tween_property(visual_root, "rotation:x", deg_to_rad(5.0), 0.12)
+		visual_transition_tween.tween_property(visual_root, "position:y", visual_home_position.y, 0.18)
+		visual_transition_tween.parallel().tween_property(visual_root, "rotation:x", 0.0, 0.18)
 
 
 func set_heading_yaw(yaw_radians: float) -> void:
@@ -303,13 +378,29 @@ func _input(event: InputEvent) -> void:
 
 
 func _update_imported_animation(move_strength: float) -> void:
-	if imported_anim_player == null or not is_instance_valid(imported_anim_player) or imported_anim_name == "":
+	if imported_anim_player == null or not is_instance_valid(imported_anim_player):
 		return
-	if not imported_anim_player.is_playing() or imported_anim_player.current_animation != imported_anim_name:
-		imported_anim_player.play(imported_anim_name)
-	# The bundled Mixamo clip is an idle body animation. A small speed increase
-	# while walking gives more energy without pretending it is a full walk cycle.
-	imported_anim_player.speed_scale = 1.18 if move_strength > 0.1 else 0.82
+	var next_state := "idle"
+	var clip := imported_idle_name
+	if not is_on_floor():
+		if imported_jump_name != "":
+			next_state = "jump"
+			clip = imported_jump_name
+	elif move_strength > 0.12:
+		if is_running and imported_run_name != "":
+			next_state = "run"
+			clip = imported_run_name
+		elif imported_walk_name != "":
+			next_state = "walk"
+			clip = imported_walk_name
+	if clip == "":
+		clip = imported_anim_name
+	if clip == "":
+		return
+	if current_anim_state != next_state or imported_anim_player.current_animation != clip:
+		imported_anim_player.play(clip, 0.18)
+		current_anim_state = next_state
+	imported_anim_player.speed_scale = 1.0 if next_state == "idle" else (1.22 if next_state == "run" else 1.0)
 
 
 func _physics_process(delta: float) -> void:
