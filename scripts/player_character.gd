@@ -259,6 +259,8 @@ func set_active(active: bool) -> void:
 		velocity = Vector3.ZERO
 		move_input = Vector2.ZERO
 		is_running = false
+		jump_buffer_time = 0.0
+		coyote_time = 0.0
 		current_anim_state = ""
 		if imported_anim_player != null and is_instance_valid(imported_anim_player):
 			imported_anim_player.stop()
