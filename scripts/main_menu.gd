@@ -389,6 +389,9 @@ func _apply_graphics_preset(preset: String) -> void:
 			viewport.scaling_3d_scale = 0.9
 			viewport.msaa_3d = Viewport.MSAA_2X
 	settings_config.set_value("graphics", "quality", preset)
+	var traffic_manager := get_node_or_null("/root/TrafficAI")
+	if traffic_manager != null and traffic_manager.has_method("set_quality_preset"):
+		traffic_manager.call("set_quality_preset", preset)
 	_save_settings()
 
 
