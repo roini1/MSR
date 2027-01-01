@@ -1,20 +1,32 @@
 extends Node3D
-## Small, low-poly roadside crowd. Four animated pedestrians are streamed around the player.
+## Low-cost roadside crowd. Pedestrians follow the nearest Sandbox road or Suramadu deck.
+## Character meshes are shared by material and kept intentionally lightweight for Android.
 
-const CROWD_SIZE := 4
-const RECYCLE_DISTANCE := 95.0
+const CROWD_SIZE := 8
+const RECYCLE_DISTANCE := 105.0
+const SANDBOX_ROAD_HALF_WIDTH := 9.0
+const SANDBOX_ROADS_Z: Array[float] = [100.0, -180.0, -460.0, -740.0]
+const SANDBOX_ROADS_X: Array[float] = [-280.0, 0.0, 280.0]
 
 var rng := RandomNumberGenerator.new()
 var player: Node3D
 var pedestrians: Array[Dictionary] = []
+var sandbox_mode := false
 
 
 func _ready() -> void:
 	rng.randomize()
+	if has_node("/root/GameState"):
+		var mode := str(get_node("/root/GameState").get("selected_mode")).to_lower()
+		sandbox_mode = "sandbox" in mode or "madura" in mode
 	call_deferred("_spawn_crowd")
 
 
 func _find_player() -> Node3D:
+	# Follow the on-foot character when active; otherwise follow the car.
+	for candidate in get_tree().get_nodes_in_group("player_character"):
+		if candidate is Node3D and bool(candidate.get("is_active")):
+			return candidate as Node3D
 	var vehicle := get_tree().get_first_node_in_group("player_vehicle") as Node3D
 	if vehicle != null:
 		return vehicle
@@ -43,7 +55,12 @@ func _create_person(index: int) -> Dictionary:
 	var root := Node3D.new()
 	root.name = "AmbientPedestrian_%02d" % index
 	root.add_to_group("ambient_pedestrians")
-	var palette := [Color(0.12,0.24,0.52),Color(0.68,0.18,0.12),Color(0.16,0.38,0.22),Color(0.68,0.48,0.18)]
+	var palette := [
+		Color(0.12,0.24,0.52), Color(0.68,0.18,0.12),
+		Color(0.16,0.38,0.22), Color(0.68,0.48,0.18),
+		Color(0.16,0.42,0.48), Color(0.42,0.20,0.48),
+		Color(0.72,0.70,0.62), Color(0.12,0.14,0.18)
+	]
 	var shirt := _make_material(palette[index % palette.size()])
 	var pants := _make_material(Color(0.10,0.12,0.16))
 	var skin := _make_material(Color(0.62,0.43,0.31))
@@ -114,14 +131,49 @@ func _create_person(index: int) -> Dictionary:
 		leg.add_child(leg_mesh)
 		legs.append(leg)
 
-	return {"root":root,"arms":arms,"legs":legs,"phase":rng.randf_range(0.0,TAU),
-		"speed":rng.randf_range(0.65,1.25),"direction":-1.0 if rng.randf()<0.5 else 1.0,
-		"side":-1.0 if index%2==0 else 1.0}
+	var idle := rng.randf() < 0.25
+	return {
+		"root":root,"arms":arms,"legs":legs,
+		"phase":rng.randf_range(0.0,TAU),
+		"speed":0.0 if idle else rng.randf_range(0.65,1.25),
+		"direction":-1.0 if rng.randf()<0.5 else 1.0,
+		"side":-1.0 if index%2==0 else 1.0,
+		"axis":"z","idle":idle
+	}
+
+
+func _nearest_sandbox_road(pos: Vector3) -> Dictionary:
+	var nearest_x := 0.0
+	var vertical_distance := INF
+	for road_x in SANDBOX_ROADS_X:
+		var d := absf(pos.x - road_x)
+		if d < vertical_distance:
+			vertical_distance = d
+			nearest_x = road_x
+
+	var nearest_z := SANDBOX_ROADS_Z[0]
+	var horizontal_distance := INF
+	for road_z in SANDBOX_ROADS_Z:
+		var d := absf(pos.z - road_z)
+		if d < horizontal_distance:
+			horizontal_distance = d
+			nearest_z = road_z
+
+	# Ignore roads that are outside their actual intersection/corridor extents.
+	if pos.z < -820.0 or pos.z > 160.0:
+		vertical_distance = INF
+	if absf(pos.x) > 330.0:
+		horizontal_distance = INF
+
+	if horizontal_distance < vertical_distance:
+		return {"axis":"x","center":nearest_z}
+	return {"axis":"z","center":nearest_x}
 
 
 func _ground_height(x: float, z: float) -> float:
-	var origin := Vector3(x,player.global_position.y+20.0,z)
-	var query := PhysicsRayQueryParameters3D.create(origin,origin+Vector3.DOWN*100.0)
+	var top_y := maxf(player.global_position.y + 45.0, 90.0)
+	var origin := Vector3(x, top_y, z)
+	var query := PhysicsRayQueryParameters3D.create(origin, origin + Vector3.DOWN * 150.0)
 	query.collide_with_areas = false
 	query.collide_with_bodies = true
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
@@ -133,15 +185,31 @@ func _ground_height(x: float, z: float) -> float:
 func _place_person(person: Dictionary, initial: bool) -> void:
 	var root: Node3D = person["root"]
 	var side := float(person["side"])
-	var road_edge := 8.3
-	if has_node("/root/GameState"):
-		var mode := str(get_node("/root/GameState").get("selected_mode")).to_lower()
-		if not ("sandbox" in mode or "madura" in mode):
-			road_edge = 12.8
-	var x := side*(road_edge+rng.randf_range(0.0,0.65))
-	var z := player.global_position.z+rng.randf_range(-72.0,72.0) if initial else player.global_position.z+float(person["direction"])*rng.randf_range(48.0,82.0)
-	root.global_position = Vector3(x,_ground_height(x,z)+0.02,z)
-	root.rotation.y = 0.0 if float(person["direction"]) < 0.0 else PI
+	var direction := float(person["direction"])
+	var axis := "z"
+	var x := 0.0
+	var z := 0.0
+
+	if sandbox_mode:
+		var road := _nearest_sandbox_road(player.global_position)
+		axis = str(road["axis"])
+		if axis == "z":
+			x = float(road["center"]) + side * (SANDBOX_ROAD_HALF_WIDTH + rng.randf_range(1.2, 2.0))
+			z = player.global_position.z + (rng.randf_range(-82.0,82.0) if initial else direction*rng.randf_range(50.0,88.0))
+		else:
+			z = float(road["center"]) + side * (SANDBOX_ROAD_HALF_WIDTH + rng.randf_range(1.2, 2.0))
+			x = player.global_position.x + (rng.randf_range(-82.0,82.0) if initial else direction*rng.randf_range(50.0,88.0))
+	else:
+		axis = "z"
+		x = side * (12.8 + rng.randf_range(0.0,0.5))
+		z = player.global_position.z + (rng.randf_range(-82.0,82.0) if initial else direction*rng.randf_range(50.0,88.0))
+
+	person["axis"] = axis
+	root.global_position = Vector3(x, _ground_height(x,z) + 0.02, z)
+	if axis == "z":
+		root.rotation.y = 0.0 if direction < 0.0 else PI
+	else:
+		root.rotation.y = PI * 0.5 if direction < 0.0 else -PI * 0.5
 
 
 func _process(delta: float) -> void:
@@ -149,17 +217,34 @@ func _process(delta: float) -> void:
 		player = _find_player()
 		if player == null:
 			return
+	else:
+		var current_player := _find_player()
+		if current_player != null and current_player != player:
+			player = current_player
+
 	for person in pedestrians:
 		var root: Node3D = person["root"]
 		if not is_instance_valid(root):
 			continue
 		var direction := float(person["direction"])
-		root.position.z += direction*float(person["speed"])*delta
-		var relative := root.global_position.z-player.global_position.z
-		if absf(relative)>RECYCLE_DISTANCE:
-			_place_person(person,false)
-		person["phase"] = float(person["phase"])+delta*float(person["speed"])*5.0
-		var swing := sin(float(person["phase"]))*0.38
+		var axis := str(person["axis"])
+		if not bool(person["idle"]):
+			if axis == "x":
+				root.position.x += direction * float(person["speed"]) * delta
+			else:
+				root.position.z += direction * float(person["speed"]) * delta
+			var relative := (root.global_position.x - player.global_position.x) if axis == "x" else (root.global_position.z - player.global_position.z)
+			if absf(relative) > RECYCLE_DISTANCE:
+				_place_person(person, false)
+
+		person["phase"] = float(person["phase"]) + delta * (2.0 if bool(person["idle"]) else float(person["speed"])*5.0)
+		var swing := sin(float(person["phase"])) * (0.12 if bool(person["idle"]) else 0.38)
 		for i in range(2):
-			(person["legs"][i] as Node3D).rotation.x = swing if i==0 else -swing
-			(person["arms"][i] as Node3D).rotation.x = -swing*0.72 if i==0 else swing*0.72
+			var arm := person["arms"][i] as Node3D
+			var leg := person["legs"][i] as Node3D
+			if bool(person["idle"]):
+				arm.rotation.z = swing * (1.0 if i == 0 else -1.0)
+				leg.rotation.x = move_toward(leg.rotation.x, 0.0, delta * 4.0)
+			else:
+				leg.rotation.x = swing if i == 0 else -swing
+				arm.rotation.x = -swing*0.72 if i == 0 else swing*0.72
