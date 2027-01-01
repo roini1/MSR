@@ -352,13 +352,47 @@ func _create_dynamic_front_lights() -> void:
 		light_root.add_child(headlight)
 
 
+func _has_authored_rear_lamps(node: Node) -> bool:
+	for child in node.get_children():
+		var low := str(child.name).to_lower()
+		if child is MeshInstance3D and (
+			"brake" in low or "tail" in low or "stoplamp" in low or
+			"rear_light" in low or "rearlight" in low or "lampu_belakang" in low
+		):
+			return true
+		if _has_authored_rear_lamps(child):
+			return true
+	return false
+
+
 func _create_dynamic_rear_lights() -> void:
-	if find_child("MSRDynamicRearLights",true,false) != null:
+	if car_model == null or not is_instance_valid(car_model):
 		return
+	if car_model.find_child("MSRDynamicRearLights",true,false) != null:
+		return
+	# Many imported GLBs already contain their own brake/tail-light meshes.
+	# Adding a second fixed-position pair made lamps double and float outside
+	# cars with different scales. Only create a pair when the model has none.
+	if _has_authored_rear_lamps(car_model):
+		return
+
+	var meshes: Array[MeshInstance3D] = []
+	_collect_all_meshes(car_model,meshes)
+	var bounds := AABB()
+	var first := true
+	var inverse := car_model.global_transform.affine_inverse()
+	for mi in meshes:
+		if mi.mesh == null:
+			continue
+		var local_bounds: AABB = (inverse * mi.global_transform) * mi.mesh.get_aabb()
+		bounds = local_bounds if first else bounds.merge(local_bounds)
+		first = false
+	if first or bounds.size.x < 0.5 or bounds.size.z < 1.0:
+		return
+
 	var light_root := Node3D.new()
 	light_root.name = "MSRDynamicRearLights"
-	add_child(light_root)
-
+	car_model.add_child(light_root)
 	brake_light_material = StandardMaterial3D.new()
 	brake_light_material.albedo_color = Color(0.72,0.025,0.018)
 	brake_light_material.emission_enabled = true
@@ -366,31 +400,24 @@ func _create_dynamic_rear_lights() -> void:
 	brake_light_material.emission_energy_multiplier = 0.42
 	brake_light_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 
-	reverse_light_material = StandardMaterial3D.new()
-	reverse_light_material.albedo_color = Color(0.78,0.86,0.92)
-	reverse_light_material.emission_enabled = true
-	reverse_light_material.emission = Color(0.72,0.86,1.0)
-	reverse_light_material.emission_energy_multiplier = 0.05
-	reverse_light_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-
+	# Car forward is local -Z; the rear fascia is therefore at the +Z bound.
+	var rear_z := bounds.position.z + bounds.size.z * 0.485
+	var lamp_y := bounds.position.y + bounds.size.y * 0.56
+	var lamp_x := bounds.size.x * 0.32
+	var lamp_size := Vector3(
+		clampf(bounds.size.x * 0.22,0.24,0.58),
+		clampf(bounds.size.y * 0.075,0.055,0.13),
+		0.035
+	)
 	for side in [-1.0,1.0]:
 		var brake_lamp := MeshInstance3D.new()
 		brake_lamp.name = "BrakeLamp_%s" % ("L" if side < 0.0 else "R")
 		var brake_mesh := BoxMesh.new()
-		brake_mesh.size = Vector3(0.40,0.085,0.035)
+		brake_mesh.size = lamp_size
 		brake_lamp.mesh = brake_mesh
-		brake_lamp.position = Vector3(side*0.61,0.80,2.12)
+		brake_lamp.position = Vector3(side * lamp_x,lamp_y,rear_z)
 		brake_lamp.material_override = brake_light_material
 		light_root.add_child(brake_lamp)
-
-		var reverse_lamp := MeshInstance3D.new()
-		reverse_lamp.name = "ReverseLamp_%s" % ("L" if side < 0.0 else "R")
-		var reverse_mesh := BoxMesh.new()
-		reverse_mesh.size = Vector3(0.105,0.048,0.038)
-		reverse_lamp.mesh = reverse_mesh
-		reverse_lamp.position = Vector3(side*0.38,0.80,2.13)
-		reverse_lamp.material_override = reverse_light_material
-		light_root.add_child(reverse_lamp)
 
 
 func _update_dynamic_rear_lights(brake_strength: float) -> void:
@@ -428,15 +455,6 @@ func _upgrade_car_visuals() -> void:
 			head.spot_attenuation = 1.1
 			head.shadow_enabled = false
 			add_child(head)
-
-	if find_child("TailLightBounce", true, false) == null:
-		var tail_glow: OmniLight3D = OmniLight3D.new()
-		tail_glow.name = "TailLightBounce"
-		tail_glow.position = Vector3(0.0, 0.58, 2.45)
-		tail_glow.light_color = Color(1.0, 0.08, 0.06)
-		tail_glow.light_energy = 5.0
-		tail_glow.omni_range = 10.0
-		add_child(tail_glow)
 
 	_create_dynamic_rear_lights()
 	_create_dynamic_front_lights()
