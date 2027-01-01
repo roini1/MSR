@@ -70,7 +70,21 @@ func _ready() -> void:
 func _post_model_setup() -> void:
 	if car_model == null:
 		return
-	_setup_wheels_from_model(car_model)
+	# Use the model-agnostic rig: it measures the source GLB, normalises it to
+	# real-world 4.6 m length, recentres the chassis on its tyres and only rigs
+	# wheel clusters it can identify confidently.
+	var rig_data: Dictionary = MSRCarRig.rig(car_model, {"target_length": 4.60})
+	front_steer_pivots.clear()
+	front_spin_pivots.clear()
+	rear_spin_pivots.clear()
+	for pivot in rig_data.get("steer_pivots", []):
+		if pivot is Node3D:
+			front_steer_pivots.append(pivot as Node3D)
+	for pivot in rig_data.get("spin_pivots", []):
+		if pivot is Node3D:
+			# This list contains all verified wheel spin pivots (front + rear).
+			front_spin_pivots.append(pivot as Node3D)
+	wheel_radius = float(rig_data.get("wheel_radius", wheel_radius))
 	_fit_collision_to_model()
 	_upgrade_car_visuals()
 
@@ -263,122 +277,6 @@ func _collect_all_meshes(node: Node, out: Array[MeshInstance3D]) -> void:
 			out.append(mi)
 	for child in node.get_children():
 		_collect_all_meshes(child, out)
-
-
-func _has_wheel_keyword(mi: MeshInstance3D, root: Node) -> bool:
-	var cur: Node = mi
-	for _depth in range(4):
-		if cur == null or cur == root:
-			break
-		var k: String = cur.name.to_lower()
-		if (
-			"wheel" in k or "tire" in k or "tyre" in k or "rim" in k or
-			"ban" in k or "roda" in k or "velg" in k or "hub" in k
-		):
-			if not ("steer" in k and "wheel" in k):
-				return true
-		cur = cur.get_parent()
-	return false
-
-
-func _setup_wheels_from_model(model_root: Node3D) -> void:
-	front_steer_pivots.clear()
-	front_spin_pivots.clear()
-	rear_spin_pivots.clear()
-
-	var all_meshes: Array[MeshInstance3D] = []
-	_collect_all_meshes(model_root, all_meshes)
-	if all_meshes.is_empty():
-		return
-
-	var min_p: Vector3 = Vector3(1e9, 1e9, 1e9)
-	var max_p: Vector3 = Vector3(-1e9, -1e9, -1e9)
-	for mi in all_meshes:
-		var aabb_world: AABB = (global_transform.affine_inverse() * mi.global_transform) * mi.mesh.get_aabb()
-		min_p = min_p.min(aabb_world.position)
-		max_p = max_p.max(aabb_world.position + aabb_world.size)
-
-	var car_size: Vector3 = max_p - min_p
-	var car_center: Vector3 = (min_p + max_p) * 0.5
-
-	var wheel_meshes: Array[MeshInstance3D] = []
-	for mi in all_meshes:
-		if _has_wheel_keyword(mi, model_root):
-			wheel_meshes.append(mi)
-
-	if wheel_meshes.size() < 4:
-		wheel_meshes.clear()
-		for mi in all_meshes:
-			var local_box: AABB = (global_transform.affine_inverse() * mi.global_transform) * mi.mesh.get_aabb()
-			var c: Vector3 = local_box.get_center()
-			var s: Vector3 = local_box.size
-			var near_bottom: bool = c.y < min_p.y + car_size.y * 0.45
-			var near_side: bool = absf(c.x - car_center.x) > car_size.x * 0.24
-			var near_ends: bool = absf(c.z - car_center.z) > car_size.z * 0.18
-			var wheel_like_size: bool = s.y > 0.25 and s.y < 1.05 and s.z > 0.25 and s.z < 1.05 and s.x < 0.65
-			if near_bottom and near_side and near_ends and wheel_like_size:
-				wheel_meshes.append(mi)
-
-	if wheel_meshes.is_empty():
-		print("MSR: Tidak ada mesh ban terdeteksi; wheel rig dilewati agar model tetap stabil.")
-		return
-
-	var buckets: Dictionary = {
-		"FL": [], "FR": [], "RL": [], "RR": []
-	}
-	for mi in wheel_meshes:
-		var local_box: AABB = (global_transform.affine_inverse() * mi.global_transform) * mi.mesh.get_aabb()
-		var c: Vector3 = local_box.get_center()
-		var is_front: bool = c.z < car_center.z
-		var is_left: bool = c.x < car_center.x
-		var key: String = ("F" if is_front else "R") + ("L" if is_left else "R")
-		(buckets[key] as Array).append(mi)
-
-	# Do not build partial pivots: a missing/misclassified wheel can pull
-	# the model around its origin and make the car look unstable.
-	for key in ["FL", "FR", "RL", "RR"]:
-		if (buckets[key] as Array).is_empty():
-			print("MSR: Wheel rig dilewati; posisi ", key, " tidak terdeteksi dengan aman.")
-			return
-
-	for key in ["FL", "FR", "RL", "RR"]:
-		var group: Array = buckets[key]
-		if group.is_empty():
-			continue
-
-		var avg_world: Vector3 = Vector3.ZERO
-		for m_obj in group:
-			var mi: MeshInstance3D = m_obj as MeshInstance3D
-			avg_world += mi.global_transform * mi.mesh.get_aabb().get_center()
-		avg_world /= float(group.size())
-
-		var is_front: bool = key.begins_with("F")
-		var steer_pivot: Node3D = Node3D.new()
-		steer_pivot.name = "WheelPivot_Steer_" + key
-		add_child(steer_pivot)
-		steer_pivot.global_position = avg_world
-		steer_pivot.global_basis = global_basis
-
-		var spin_pivot: Node3D = Node3D.new()
-		spin_pivot.name = "WheelPivot_Spin_" + key
-		steer_pivot.add_child(spin_pivot)
-
-		for m_obj in group:
-			var mi: MeshInstance3D = m_obj as MeshInstance3D
-			var orig_global: Transform3D = mi.global_transform
-			var orig_parent: Node = mi.get_parent()
-			if orig_parent != null:
-				orig_parent.remove_child(mi)
-			spin_pivot.add_child(mi)
-			mi.global_transform = orig_global
-
-		if is_front:
-			front_steer_pivots.append(steer_pivot)
-			front_spin_pivots.append(spin_pivot)
-		else:
-			rear_spin_pivots.append(spin_pivot)
-
-	print("MSR: Wheel pivots siap -> depan: ", front_spin_pivots.size(), ", belakang: ", rear_spin_pivots.size())
 
 
 func _upgrade_car_visuals() -> void:
