@@ -101,6 +101,23 @@ func _find_named_node(parent: Node, wanted_name: String) -> Node:
 	return null
 
 
+func _prune_to_named_parts(node: Node, keep_names: Array) -> bool:
+	# Imported GLB hierarchies frequently add one or more wrapper nodes above
+	# the named meshes. Preserve those ancestors and remove only branches that
+	# contain none of the requested vehicle parts.
+	if keep_names.has(str(node.name)):
+		return true
+
+	var contains_requested_part := false
+	for child in node.get_children():
+		if _prune_to_named_parts(child, keep_names):
+			contains_requested_part = true
+		else:
+			node.remove_child(child)
+			child.queue_free()
+	return contains_requested_part
+
+
 func _collect_vehicle_meshes(node: Node, output: Array[MeshInstance3D]) -> void:
 	if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
 		output.append(node as MeshInstance3D)
@@ -166,19 +183,13 @@ func _load_preset_model(vehicle_root: Node3D, preset: Dictionary) -> Array[Node3
 		var model_root := _find_named_node(instance, "RootNode")
 		if model_root == null:
 			model_root = _find_named_node(instance, "GLTF_SceneRootNode")
+		# Some Godot GLTF imports expose a different wrapper name. Searching
+		# from the instantiated root still lets the recursive part filter work.
 		if model_root == null:
-			instance.queue_free()
-			return []
+			model_root = instance
 
 		var keep_names: Array = preset.get("models", [])
-		var retained := 0
-		for child in model_root.get_children():
-			if keep_names.has(str(child.name)):
-				retained += 1
-			else:
-				model_root.remove_child(child)
-				child.queue_free()
-		if retained == 0:
+		if not _prune_to_named_parts(model_root, keep_names):
 			instance.queue_free()
 			return []
 
