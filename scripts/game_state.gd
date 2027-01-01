@@ -72,19 +72,51 @@ func add_cash(amount: int) -> void:
 	save_progress()
 
 
-func upgrade_engine() -> void:
-	engine_level = mini(engine_level + 1, 5)
+func get_upgrade_cost(upgrade_type: String) -> int:
+	match upgrade_type:
+		"engine":
+			return 60000 + engine_level * 40000
+		"handling":
+			return 50000 + handling_level * 30000
+		"nitro":
+			return 40000 + nitro_level * 25000
+	return 0
+
+
+func upgrade_engine() -> bool:
+	if engine_level >= 5:
+		return false
+	var cost := get_upgrade_cost("engine")
+	if cash_rp < cost:
+		return false
+	cash_rp -= cost
+	engine_level += 1
 	save_progress()
+	return true
 
 
-func upgrade_handling() -> void:
-	handling_level = mini(handling_level + 1, 5)
+func upgrade_handling() -> bool:
+	if handling_level >= 5:
+		return false
+	var cost := get_upgrade_cost("handling")
+	if cash_rp < cost:
+		return false
+	cash_rp -= cost
+	handling_level += 1
 	save_progress()
+	return true
 
 
-func upgrade_nitro() -> void:
-	nitro_level = mini(nitro_level + 1, 5)
+func upgrade_nitro() -> bool:
+	if nitro_level >= 5:
+		return false
+	var cost := get_upgrade_cost("nitro")
+	if cash_rp < cost:
+		return false
+	cash_rp -= cost
+	nitro_level += 1
 	save_progress()
+	return true
 
 func get_selected_car() -> Dictionary:
 	return car_catalog[clampi(selected_car_index, 0, car_catalog.size() - 1)]
