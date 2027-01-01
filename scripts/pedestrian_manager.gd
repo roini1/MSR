@@ -188,6 +188,10 @@ func _ground_height(x: float, z: float) -> float:
 	var query := PhysicsRayQueryParameters3D.create(origin, origin + Vector3.DOWN * 150.0)
 	query.collide_with_areas = false
 	query.collide_with_bodies = true
+	# Do not let the ray hit the player capsule/car and use its roof as the
+	# pedestrian's ground height (that produces floating roadside NPCs).
+	if player is CollisionObject3D:
+		query.exclude = [(player as CollisionObject3D).get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty():
 		return float(hit.position.y)
