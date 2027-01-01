@@ -25,9 +25,14 @@ const LANES: Array[Dictionary] = [
 	{"x":  7.35, "dir":  1.0, "type": "mixed"}
 ]
 
+# Four traffic lanes on the 18 m sandbox arterial: two per direction.
+# Vehicles can overtake or route around a slow/stalled vehicle without
+# crossing into opposing traffic.
 const SANDBOX_LANES: Array[Dictionary] = [
-	{"x": -4.6, "dir": -1.0, "type": "mixed"},
-	{"x":  4.6, "dir":  1.0, "type": "mixed"}
+	{"x": -6.3, "dir": -1.0, "type": "mixed"},
+	{"x": -2.1, "dir": -1.0, "type": "mixed"},
+	{"x":  2.1, "dir":  1.0, "type": "mixed"},
+	{"x":  6.3, "dir":  1.0, "type": "mixed"}
 ]
 
 const PRESETS: Array[Dictionary] = [

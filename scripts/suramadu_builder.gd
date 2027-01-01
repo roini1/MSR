@@ -467,6 +467,18 @@ func _add_road_strip(center: Vector3, sz: Vector2, asphalt: Material, line_mat: 
 	var edge_mesh := BoxMesh.new()
 	edge_mesh.size = Vector3(0.12,0.032,length) if along_z else Vector3(length,0.032,0.12)
 	var road_half_width: float = (sz.x if along_z else sz.y) * 0.5
+	# Dashed white dividers for the two same-direction lanes on each side
+	# of the centre marking. Keep them segmented so intersections remain clear.
+	if along_z and road_half_width >= 8.5:
+		var divider_mesh := BoxMesh.new()
+		divider_mesh.size = Vector3(0.11,0.035,7.0)
+		for side in [-1.0,1.0]:
+			for mark_z in range(-int(length * 0.5) + 12, int(length * 0.5) - 6, 24):
+				var divider := MeshInstance3D.new()
+				divider.mesh = divider_mesh
+				divider.material_override = white_edge_mat
+				divider.position = center + Vector3(side * 4.5,0.052,float(mark_z))
+				add_child(divider)
 	for side in [-1.0,1.0]:
 		var edge_mark := MeshInstance3D.new()
 		edge_mark.mesh = edge_mesh
