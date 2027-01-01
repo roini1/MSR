@@ -44,7 +44,15 @@ var _auto_collision: CollisionShape3D = null
 
 var _cam_yaw: float = 0.0
 var _cam_pitch: float = -10.0
+var _target_cam_yaw: float = 0.0
+var _target_cam_pitch: float = -10.0
 var _cam_touch_id: int = -1
+var _smoothed_throttle: float = 0.0
+var _smoothed_brake: float = 0.0
+var _smoothed_steer: float = 0.0
+var _visual_roll: float = 0.0
+var _visual_pitch: float = 0.0
+var _base_camera_fov: float = 66.0
 
 var throttle_input: float = 0.0
 var brake_input: float = 0.0
@@ -239,6 +247,9 @@ func _ensure_camera() -> void:
 		follow_cam.far = 6500.0
 		follow_cam_pivot.add_child(follow_cam)
 
+	_target_cam_yaw = _cam_yaw
+	_target_cam_pitch = _cam_pitch
+	_base_camera_fov = follow_cam.fov
 	follow_cam_pivot.rotation_degrees = Vector3(_cam_pitch, _cam_yaw, 0.0)
 	if vehicle_active:
 		follow_cam.make_current()
@@ -262,9 +273,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventScreenDrag:
 		var drag: InputEventScreenDrag = event as InputEventScreenDrag
 		if drag.index == _cam_touch_id:
-			_cam_yaw -= drag.relative.x * cam_sensitivity
-			_cam_pitch = clampf(_cam_pitch - drag.relative.y * cam_sensitivity, cam_min_pitch_deg, cam_max_pitch_deg)
-			follow_cam_pivot.rotation_degrees = Vector3(_cam_pitch, _cam_yaw, 0.0)
+			_target_cam_yaw -= drag.relative.x * cam_sensitivity
+			_target_cam_pitch = clampf(_target_cam_pitch - drag.relative.y * cam_sensitivity, cam_min_pitch_deg, cam_max_pitch_deg)
 
 
 # ==============================================================================
@@ -350,11 +360,20 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector3.ZERO
 		return
 
-	var throttle: float = maxf(throttle_input, 1.0 if Input.is_action_pressed("ui_up") else 0.0)
-	var brake: float = maxf(brake_input, 1.0 if Input.is_action_pressed("ui_down") else 0.0)
-	var steer_in: float = clampf(steer_input + Input.get_axis("ui_right", "ui_left"), -1.0, 1.0)
+	var raw_throttle: float = maxf(throttle_input, 1.0 if Input.is_action_pressed("ui_up") else 0.0)
+	var raw_brake: float = maxf(brake_input, 1.0 if Input.is_action_pressed("ui_down") else 0.0)
+	var raw_steer: float = clampf(steer_input + Input.get_axis("ui_right", "ui_left"), -1.0, 1.0)
 	var drift: bool = drift_input or Input.is_key_pressed(KEY_SPACE)
 	var nos: bool = (nitro_input or Input.is_key_pressed(KEY_SHIFT)) and nitro > 1.0
+
+	# Filter touch input so steering and pedals ease in naturally instead of
+	# snapping between 0 and 100 percent on mobile.
+	_smoothed_throttle = lerpf(_smoothed_throttle, raw_throttle, 1.0 - exp(-delta * 13.0))
+	_smoothed_brake = lerpf(_smoothed_brake, raw_brake, 1.0 - exp(-delta * 19.0))
+	_smoothed_steer = lerpf(_smoothed_steer, raw_steer, 1.0 - exp(-delta * 10.5))
+	var throttle := _smoothed_throttle
+	var brake := _smoothed_brake
+	var steer_in := _smoothed_steer
 
 	if nos:
 		nitro = maxf(0.0, nitro - 32.0 * delta)
@@ -363,7 +382,6 @@ func _physics_process(delta: float) -> void:
 
 	var target_max: float = max_speed * (1.28 if nos else 1.0)
 	var boost_mul: float = 1.45 if nos else 1.0
-
 	if throttle > 0.01:
 		_current_speed += accel_rate * throttle * boost_mul * delta
 	elif brake > 0.01:
@@ -373,20 +391,19 @@ func _physics_process(delta: float) -> void:
 			_current_speed -= accel_rate * 0.65 * brake * delta
 	else:
 		_current_speed = move_toward(_current_speed, 0.0, coast_drag * delta)
-
 	_current_speed = clampf(_current_speed, -reverse_speed, target_max)
 
-	var speed_factor: float = clampf(absf(_current_speed) / 8.0, 0.0, 1.0)
-	var dir_sign: float = 1.0 if _current_speed >= -0.05 else -1.0
-	var drift_mul: float = 1.38 if drift else 1.0
-	rotate_y(steer_in * turn_rate * drift_mul * speed_factor * dir_sign * delta)
+	var speed_factor := clampf(absf(_current_speed) / 8.0, 0.0, 1.0)
+	var dir_sign := 1.0 if _current_speed >= -0.05 else -1.0
+	var drift_mul := 1.32 if drift else 1.0
+	# Reduce steering authority at high speed to keep the car planted and readable.
+	var high_speed_factor := lerpf(1.0, 0.68, clampf(absf(_current_speed) / maxf(max_speed, 1.0), 0.0, 1.0))
+	rotate_y(steer_in * turn_rate * drift_mul * high_speed_factor * speed_factor * dir_sign * delta)
 
 	var forward_dir: Vector3 = -global_transform.basis.z
 	velocity.x = forward_dir.x * _current_speed
 	velocity.z = forward_dir.z * _current_speed
-
 	if is_on_floor():
-		# Remove residual vertical velocity while resting on the road.
 		if velocity.y < 0.0:
 			velocity.y = 0.0
 	else:
@@ -398,6 +415,26 @@ func _physics_process(delta: float) -> void:
 
 	var target_steer_rad: float = deg_to_rad(max_steer_deg) * steer_in
 	_update_wheel_visuals(delta, _current_speed, target_steer_rad)
+
+
+func _process(delta: float) -> void:
+	# Smooth chase-camera orbit and subtle speed-linked FOV create a more
+	# connected sense of acceleration without expensive post-processing.
+	if follow_cam_pivot != null:
+		_cam_yaw = lerp_angle(_cam_yaw, _target_cam_yaw, 1.0 - exp(-delta * 12.0))
+		_cam_pitch = lerpf(_cam_pitch, _target_cam_pitch, 1.0 - exp(-delta * 12.0))
+		follow_cam_pivot.rotation_degrees = Vector3(_cam_pitch, _cam_yaw, 0.0)
+	if follow_cam != null:
+		var speed_ratio := clampf(absf(_current_speed) / maxf(max_speed, 1.0), 0.0, 1.0)
+		var target_fov := _base_camera_fov + speed_ratio * 5.0
+		follow_cam.fov = lerpf(follow_cam.fov, target_fov, 1.0 - exp(-delta * 3.5))
+	if car_model != null:
+		var speed_ratio := clampf(absf(_current_speed) / maxf(max_speed, 1.0), 0.0, 1.0)
+		var target_roll := -_smoothed_steer * speed_ratio * (0.045 if not drift_input else 0.075)
+		_visual_roll = lerpf(_visual_roll, target_roll, 1.0 - exp(-delta * 5.5))
+		_visual_pitch = lerpf(_visual_pitch, -_smoothed_throttle * speed_ratio * 0.012 + _smoothed_brake * speed_ratio * 0.018, 1.0 - exp(-delta * 4.0))
+		car_model.rotation.z = _visual_roll
+		car_model.rotation.x = _visual_pitch
 
 
 func _update_wheel_visuals(delta: float, forward_speed: float, target_steer_rad: float) -> void:
@@ -429,6 +466,9 @@ func stop_for_exit() -> void:
 	drift_input = false
 	nitro_input = false
 	_cam_touch_id = -1
+	_smoothed_throttle = 0.0
+	_smoothed_brake = 0.0
+	_smoothed_steer = 0.0
 
 
 func set_vehicle_active(active: bool) -> void:
