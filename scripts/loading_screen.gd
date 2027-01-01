@@ -4,7 +4,7 @@ extends Control
 static var target_scene_path: String = "res://scenes/main_menu.tscn"
 static var target_label: String = "MENYIAPKAN MADURA STREET RACING..."
 
-const LOGO_PATH := "res://assets/ui/msr_icon_128.png"
+const LOGO_PATH := "res://assets/ui/icon.png"
 const TIPS: Array[String] = [
 	"TIP: NOS paling efektif digunakan di jalur lurus.",
 	"TIP: Keluar dari mobil untuk menjelajahi area dan berbicara dengan NPC.",
