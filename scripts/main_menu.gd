@@ -476,7 +476,7 @@ func _build_settings_panel() -> void:
 	var current_fps := int(settings_config.get_value("graphics", "fps", 60))
 	fps.select([30, 60, 90, 120].find(current_fps) if [30, 60, 90, 120].has(current_fps) else 1)
 	fps.item_selected.connect(func(index: int):
-		var cap := [30, 60, 90, 120][index]
+		var cap: int = [30, 60, 90, 120][index]
 		Engine.max_fps = cap
 		settings_config.set_value("graphics", "fps", cap)
 		_save_settings()
