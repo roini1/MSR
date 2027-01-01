@@ -43,7 +43,9 @@ const PRESETS: Array[Dictionary] = [
 	{"name":"Wuling EV Blue","pack":1,"models":["Wuling EV Bue"],"kind":"car","length":4.00,"min_spd":13.0,"max_spd":20.0,"gap":9.0,"weight":1.2,"wheel_radius":0.29},
 	{"name":"Pickup","pack":1,"models":["Pickup"],"kind":"truck","length":5.20,"min_spd":11.0,"max_spd":18.0,"gap":13.0,"weight":1.0,"wheel_radius":0.37},
 
-	{"name":"Tronton Kontainer","pack":2,"models":["Tronton","Container"],"kind":"truck","length":12.0,"min_spd":9.0,"max_spd":15.0,"gap":19.0,"weight":0.75,"wheel_radius":0.48},
+	{"name":"Tronton Kontainer","pack":2,"models":["Tronton","Container","banFL","banBR","banFR","banBL"],"kind":"truck","length":12.0,"min_spd":9.0,"max_spd":15.0,"gap":19.0,"weight":0.75,"wheel_radius":0.48},
+	{"name":"Mitsubishi Colt Diesel Modif","pack":2,"models":["FR.002","FL.002","RR.001","RL.001","body","headLight.001","brake.001","seinL.001","seinR.001"],"kind":"truck","length":6.8,"min_spd":10.0,"max_spd":17.0,"gap":14.0,"weight":1.1,"wheel_radius":0.42},
+	{"name":"Mitsubishi Colt Diesel Box","pack":2,"models":["FL.003","FR.003","RR.002","RL.002","headLight.002","brake.002","seinL.002","seinR.002","body.001"],"kind":"truck","length":6.8,"min_spd":10.0,"max_spd":17.0,"gap":14.0,"weight":1.0,"wheel_radius":0.42},
 	{"name":"TransJakarta","pack":2,"models":["TransJakarta_Body","TransJakarta_Wheel","TransJakarta_Wheel (1)","TransJakarta_Wheel (2)","TransJakarta_Wheel (3)","TransJakarta_Headlight","TransJakarta_TurnL","TransJakarta_TurnR","TransJakarta_Break","TransJakarta_Reverse"],"kind":"bus","length":11.5,"min_spd":10.0,"max_spd":17.0,"gap":18.0,"weight":0.75,"wheel_radius":0.45},
 	{"name":"Jetbus SHD","pack":2,"models":["Body.012","banFL.008","banBR.007","banFR.008","banBL.007","HDTurnL.004","HDTurnL.005","HDTurnL.006"],"kind":"bus","length":12.0,"min_spd":11.0,"max_spd":18.0,"gap":19.0,"weight":0.75,"wheel_radius":0.47},
 	{"name":"Jetbus HD","pack":2,"models":["Body.014","banFL.009","banBR.008","banFR.009","banBL.008"],"kind":"bus","length":12.0,"min_spd":11.0,"max_spd":18.0,"gap":19.0,"weight":0.6,"wheel_radius":0.47},
