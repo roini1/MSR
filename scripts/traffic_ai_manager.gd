@@ -59,15 +59,31 @@ var _packed_models: Dictionary = {}
 var _traffic_clock: float = 0.0
 
 
+var _traffic_initializing: bool = false
+
+
 func _ready() -> void:
+	# Traffic is lazy-loaded when the gameplay car exists, not on the main menu.
 	rng.randomize()
-	call_deferred("_init_traffic")
 
 
 func _init_traffic() -> void:
 	player_car = get_tree().get_first_node_in_group("player_vehicle") as Node3D
+	if player_car == null:
+		_traffic_initializing = false
+		return
 	for i in range(MAX_VEHICLES):
 		vehicles.append(_spawn_vehicle(i))
+	_traffic_initializing = false
+
+
+func _clear_traffic() -> void:
+	for vehicle in vehicles:
+		var node: Node3D = vehicle["node"]
+		if is_instance_valid(node):
+			node.queue_free()
+	vehicles.clear()
+	_traffic_initializing = false
 
 
 func _get_pack_path(pack_id: int) -> String:
@@ -348,7 +364,16 @@ func _physics_process(delta: float) -> void:
 	if player_car == null or not is_instance_valid(player_car):
 		player_car = get_tree().get_first_node_in_group("player_vehicle") as Node3D
 		if player_car == null:
+			if not vehicles.is_empty():
+				_clear_traffic()
 			return
+		if vehicles.is_empty():
+			if not _traffic_initializing:
+				_traffic_initializing = true
+				call_deferred("_init_traffic")
+			return
+	if vehicles.is_empty():
+		return
 
 	_traffic_clock += delta
 	var player_pos := player_car.global_position
