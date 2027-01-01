@@ -21,6 +21,9 @@ var garage_car_label: Label
 var garage_index_label: Label
 var dealer_action_btn: Button
 var dealer_browse_index: int = 0
+var dealer_preview_index: int = -1
+var dealer_preview_spin: Node3D
+var dealer_preview_viewport: SubViewport
 var cash_balance_label: Label
 var upgrade_notice_label: Label
 var engine_bar: ProgressBar
@@ -261,6 +264,7 @@ func _build_garage_panel() -> void:
 	close.pressed.connect(func(): garage_panel.hide())
 	heading.add_child(close)
 
+	_build_dealer_preview(column)
 	garage_car_label = _make_label("PORSCHE 911 (930)", 18)
 	garage_car_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(garage_car_label)
@@ -593,6 +597,134 @@ func _change_car(direction: int) -> void:
 	_refresh_ui()
 
 
+func _build_dealer_preview(parent: VBoxContainer) -> void:
+	var preview_container := SubViewportContainer.new()
+	preview_container.name = "DealerCarPreview"
+	preview_container.custom_minimum_size = Vector2(0.0, 88.0)
+	preview_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	preview_container.stretch = true
+	parent.add_child(preview_container)
+
+	dealer_preview_viewport = SubViewport.new()
+	dealer_preview_viewport.size = Vector2i(640, 220)
+	dealer_preview_viewport.own_world_3d = true
+	dealer_preview_viewport.transparent_bg = false
+	dealer_preview_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	preview_container.add_child(dealer_preview_viewport)
+
+	var world_root := Node3D.new()
+	world_root.name = "DealerPreviewWorld"
+	dealer_preview_viewport.add_child(world_root)
+
+	var environment_node := WorldEnvironment.new()
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_COLOR
+	environment.background_color = Color(0.025, 0.045, 0.075)
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color(0.60, 0.66, 0.78)
+	environment.ambient_light_energy = 0.75
+	environment_node.environment = environment
+	world_root.add_child(environment_node)
+
+	dealer_preview_spin = Node3D.new()
+	dealer_preview_spin.name = "DealerPreviewSpin"
+	world_root.add_child(dealer_preview_spin)
+
+	var camera := Camera3D.new()
+	camera.position = Vector3(0.0, 1.65, 7.0)
+	camera.look_at(Vector3(0.0, 0.60, 0.0), Vector3.UP)
+	camera.fov = 42.0
+	dealer_preview_spin.add_child(camera)
+	camera.current = true
+
+	var key_light := DirectionalLight3D.new()
+	key_light.rotation_degrees = Vector3(-35.0, -25.0, 0.0)
+	key_light.light_energy = 1.5
+	key_light.shadow_enabled = false
+	world_root.add_child(key_light)
+
+	var fill_light := OmniLight3D.new()
+	fill_light.position = Vector3(-3.0, 2.5, 3.0)
+	fill_light.light_energy = 1.0
+	fill_light.omni_range = 8.0
+	fill_light.shadow_enabled = false
+	world_root.add_child(fill_light)
+
+
+func _refresh_dealer_preview() -> void:
+	if dealer_preview_spin == null or dealer_preview_index == dealer_browse_index:
+		return
+	for child in dealer_preview_spin.get_children():
+		child.queue_free()
+	var car: Dictionary = GameState.car_catalog[dealer_browse_index]
+	var paths: Array = car.get("paths", [])
+	var packed: PackedScene = null
+	for path_variant in paths:
+		var path := str(path_variant)
+		if ResourceLoader.exists(path):
+			packed = load(path) as PackedScene
+			if packed != null:
+				break
+	if packed != null:
+		var model := packed.instantiate() as Node3D
+		if model != null:
+			model.name = "DealerPreviewModel"
+			model.rotation_degrees.y = 180.0
+			dealer_preview_spin.add_child(model)
+			call_deferred("_fit_dealer_preview_model", model)
+	else:
+		var fallback := MeshInstance3D.new()
+		var body := BoxMesh.new()
+		body.size = Vector3(1.9, 0.75, 4.0)
+		fallback.mesh = body
+		var paint := StandardMaterial3D.new()
+		paint.albedo_color = Color(0.75, 0.12, 0.10)
+		paint.metallic = 0.65
+		paint.roughness = 0.25
+		fallback.material_override = paint
+		fallback.position.y = 0.38
+		dealer_preview_spin.add_child(fallback)
+	dealer_preview_index = dealer_browse_index
+
+
+func _fit_dealer_preview_model(model: Node3D) -> void:
+	if not is_instance_valid(model):
+		return
+	var meshes: Array[MeshInstance3D] = []
+	_collect_dealer_preview_meshes(model, meshes)
+	if meshes.is_empty():
+		return
+	var min_bound := Vector3(INF, INF, INF)
+	var max_bound := Vector3(-INF, -INF, -INF)
+	for mesh_instance in meshes:
+		if mesh_instance.mesh == null:
+			continue
+		var relative := model.global_transform.affine_inverse() * mesh_instance.global_transform
+		var bounds: AABB = relative * mesh_instance.mesh.get_aabb()
+		min_bound = min_bound.min(bounds.position)
+		max_bound = max_bound.max(bounds.position + bounds.size)
+	var dimensions := max_bound - min_bound
+	var longest := maxf(dimensions.x, dimensions.z)
+	if longest <= 0.01:
+		return
+	var fit_scale := 4.0 / longest
+	model.scale = Vector3.ONE * fit_scale
+	var center := (min_bound + max_bound) * 0.5
+	model.position = Vector3(-center.x, -min_bound.y, -center.z) * fit_scale
+
+
+func _collect_dealer_preview_meshes(node: Node, output: Array[MeshInstance3D]) -> void:
+	if node is MeshInstance3D:
+		output.append(node as MeshInstance3D)
+	for child in node.get_children():
+		_collect_dealer_preview_meshes(child, output)
+
+
+func _process(delta: float) -> void:
+	if is_instance_valid(dealer_preview_spin):
+		dealer_preview_spin.rotate_y(delta * 0.22)
+
+
 func _on_dealer_action_pressed() -> void:
 	if get_node_or_null("/root/GameState") == null:
 		return
@@ -631,6 +763,7 @@ func _refresh_ui() -> void:
 	var car_name := str(car.get("name", "UNKNOWN CAR"))
 	var is_owned: bool = GameState.is_car_owned(dealer_browse_index)
 	var is_selected: bool = dealer_browse_index == GameState.selected_car_index
+	_refresh_dealer_preview()
 
 	if is_instance_valid(garage_car_label):
 		garage_car_label.text = car_name
