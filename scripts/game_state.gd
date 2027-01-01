@@ -65,17 +65,17 @@ func save_progress() -> void:
 
 
 func upgrade_engine() -> void:
-	engine_level = posmod(engine_level + 1, 6)
+	engine_level = mini(engine_level + 1, 5)
 	save_progress()
 
 
 func upgrade_handling() -> void:
-	handling_level = posmod(handling_level + 1, 6)
+	handling_level = mini(handling_level + 1, 5)
 	save_progress()
 
 
 func upgrade_nitro() -> void:
-	nitro_level = posmod(nitro_level + 1, 6)
+	nitro_level = mini(nitro_level + 1, 5)
 	save_progress()
 
 func get_selected_car() -> Dictionary:
