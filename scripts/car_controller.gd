@@ -394,6 +394,9 @@ func _physics_process(delta: float) -> void:
 	elif brake > 0.01:
 		if _current_speed > 0.6:
 			_current_speed -= brake_rate * brake * delta
+		elif _current_speed < -0.6:
+			# Brake must reduce reverse speed toward zero, not accelerate backward.
+			_current_speed += brake_rate * brake * delta
 		else:
 			_current_speed -= accel_rate * 0.65 * brake * delta
 	else:
