@@ -273,10 +273,10 @@ func _build_madura_island_terrain() -> void:
 
 			var on_road: bool = false
 			for xr in [-280.0, 0.0, 280.0]:
-				if absf(wx - xr) < 22.0 and wz <= 140.0 and wz >= -780.0:
+				if absf(wx - xr) < 11.0 and wz <= 140.0 and wz >= -780.0:
 					on_road = true
 			for zr in [100.0, -180.0, -460.0, -740.0]:
-				if absf(wz - zr) < 22.0 and absf(wx) < 320.0:
+				if absf(wz - zr) < 11.0 and absf(wx) < 320.0:
 					on_road = true
 			if absf(wx - 140.0) < 72.0 and absf(wz + 320.0) < 72.0:
 				on_road = true
@@ -354,10 +354,10 @@ func _sandbox_ground_height(wx: float, wz: float) -> float:
 	# visible Madura terrain rather than floating at a hard-coded Y=0.
 	var on_road := false
 	for xr in [-280.0, 0.0, 280.0]:
-		if absf(wx - xr) < 22.0 and wz <= 140.0 and wz >= -780.0:
+		if absf(wx - xr) < 11.0 and wz <= 140.0 and wz >= -780.0:
 			on_road = true
 	for zr in [100.0, -180.0, -460.0, -740.0]:
-		if absf(wz - zr) < 22.0 and absf(wx) < 320.0:
+		if absf(wz - zr) < 11.0 and absf(wx) < 320.0:
 			on_road = true
 	if absf(wx - 140.0) < 72.0 and absf(wz + 320.0) < 72.0:
 		on_road = true
