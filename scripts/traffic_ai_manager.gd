@@ -315,7 +315,7 @@ func _spawn_vehicle(idx: int) -> Dictionary:
 	}
 
 
-func _try_lane_change(vehicle: Dictionary, current_node: Node3D) -> bool:
+func _try_lane_change(vehicle: Dictionary, current_node: Node3D, player_pos: Vector3) -> bool:
 	var direction := float(vehicle["dir"])
 	var current_lane_x := float(vehicle["lane_x"])
 	var candidate_lanes: Array = SANDBOX_LANES if _is_sandbox_mode() else LANES
@@ -326,6 +326,8 @@ func _try_lane_change(vehicle: Dictionary, current_node: Node3D) -> bool:
 		if absf(candidate_x - current_lane_x) < 2.0:
 			continue
 		var safe := true
+		if absf(player_pos.x-candidate_x) < 1.8 and absf(player_pos.z-current_node.global_position.z) < 34.0:
+			safe = false
 		for other in vehicles:
 			var other_node: Node3D = other["node"]
 			if other_node == current_node or not is_instance_valid(other_node):
@@ -472,7 +474,7 @@ func _physics_process(delta: float) -> void:
 		# direction. A clear longitudinal gap is required before moving sideways.
 		vehicle["lane_change_cooldown"] = maxf(0.0,float(vehicle["lane_change_cooldown"])-delta)
 		if target_speed < float(vehicle["cruise_speed"])*0.72 and float(vehicle["lane_change_cooldown"]) <= 0.0:
-			_try_lane_change(vehicle,node)
+			_try_lane_change(vehicle,node,player_pos)
 
 		var target_lane_x := float(vehicle["target_lane_x"])
 		if absf(target_lane_x-lane_x) > 0.1:
