@@ -218,6 +218,7 @@ func _place_person(person: Dictionary, initial: bool) -> void:
 		root.rotation.y = 0.0 if direction < 0.0 else PI
 	else:
 		root.rotation.y = PI * 0.5 if direction < 0.0 else -PI * 0.5
+	person["base_yaw"] = root.rotation.y
 
 
 func _process(delta: float) -> void:
@@ -284,7 +285,7 @@ func _process(delta: float) -> void:
 			torso.rotation.z = sin(sway_phase) * 0.018
 			head.rotation.x = 0.0
 			head.rotation.y = sin(look_phase) * 0.09
-			root.rotation.y += sin(sway_phase * 0.5) * delta * 0.012
+			root.rotation.y = float(person["base_yaw"]) + sin(sway_phase * 0.5) * 0.012
 			for i in range(2):
 				var arm := person["arms"][i] as Node3D
 				var leg := person["legs"][i] as Node3D
