@@ -5,7 +5,7 @@ extends Node3D
 const CROWD_SIZE := 8
 const RECYCLE_DISTANCE := 105.0
 const SANDBOX_ROAD_HALF_WIDTH := 9.0
-const SANDBOX_ROADS_Z: Array[float] = [100.0, -180.0, -460.0, -740.0]
+const SANDBOX_ROADS_Z: Array[float] = [800.0, 350.0, -180.0, -700.0, -1250.0, -1600.0]
 const SANDBOX_ROADS_X: Array[float] = [-280.0, 0.0, 280.0]
 
 var rng := RandomNumberGenerator.new()
@@ -172,7 +172,7 @@ func _nearest_sandbox_road(pos: Vector3) -> Dictionary:
 			nearest_z = road_z
 
 	# Ignore roads that are outside their actual intersection/corridor extents.
-	if pos.z < -820.0 or pos.z > 160.0:
+	if pos.z < -1740.0 or pos.z > 1080.0:
 		vertical_distance = INF
 	if absf(pos.x) > 330.0:
 		horizontal_distance = INF
