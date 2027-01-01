@@ -99,10 +99,10 @@ func _on_draw_map() -> void:
 	if _is_sandbox_mode():
 		# Draw the actual three north-south roads and four cross streets.
 		for road_x in [-280.0, 0.0, 280.0]:
-			var screen_x := c.x + (road_x - p.x) * scale_f
+			var screen_x: float = c.x + (float(road_x) - p.x) * scale_f
 			canvas.draw_rect(Rect2(screen_x - 7.0, 0.0, 14.0, canvas.size.y), Color(0.28, 0.30, 0.34, 0.92))
 		for road_z in [100.0, -180.0, -460.0, -740.0]:
-			var screen_y := c.y + (road_z - p.z) * scale_f
+			var screen_y: float = c.y + (float(road_z) - p.z) * scale_f
 			canvas.draw_rect(Rect2(0.0, screen_y - 7.0, canvas.size.x, 14.0), Color(0.28, 0.30, 0.34, 0.92))
 	else:
 		var road_x := c.x - p.x * scale_f
