@@ -439,6 +439,7 @@ func _upgrade_car_visuals() -> void:
 		add_child(tail_glow)
 
 	_create_dynamic_rear_lights()
+	_create_dynamic_front_lights()
 
 
 func _apply_clearcoat_recursive(node: Node) -> void:
