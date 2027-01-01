@@ -291,6 +291,15 @@ func play_transition_animation(kind: String) -> void:
 		visual_transition_tween.parallel().tween_property(visual_root, "rotation:x", 0.0, 0.18)
 
 
+func get_transition_duration(kind: String) -> float:
+	var clip := imported_exit_name if kind == "exit" else imported_enter_name
+	if imported_anim_player != null and clip != "":
+		var animation := imported_anim_player.get_animation(clip)
+		if animation != null:
+			return clampf(animation.length, 0.30, 1.35)
+	return 0.34
+
+
 func set_heading_yaw(yaw_radians: float) -> void:
 	# Keep the CharacterBody world-aligned; camera and visual heading share one yaw.
 	rotation.y = 0.0
