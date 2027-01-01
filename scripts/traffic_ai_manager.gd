@@ -52,10 +52,11 @@ const PRESETS: Array[Dictionary] = [
 	{"name":"Motor Bebek","pack":3,"models":[],"keep_all":true,"kind":"motor","length":2.10,"min_spd":11.0,"max_spd":19.0,"gap":6.0,"weight":3.2,"wheel_radius":0.28}
 ]
 
-var rng := RandomNumberGenerator.new()
+var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var vehicles: Array[Dictionary] = []
 var player_car: Node3D = null
 var _packed_models: Dictionary = {}
+# Explicit class-scope caches used by lazy traffic model loading.
 var _vehicle_templates: Dictionary = {}
 var _model_cache_root: Node3D = null
 var _traffic_clock: float = 0.0
