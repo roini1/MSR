@@ -80,6 +80,10 @@ jobs:
         run: |
           godot --headless --path . --import
 
+      - name: Run headless world smoke tests (Suramadu + Sandbox)
+        run: |
+          godot --headless --path . --script res://tests/world_smoke_test.gd
+
       - name: Export Android APK
         run: |
           mkdir -p build

@@ -333,10 +333,29 @@ func _collect_all_meshes(node: Node, out: Array[MeshInstance3D]) -> void:
 		_collect_all_meshes(child, out)
 
 
+func _has_authored_front_lamps(node: Node) -> bool:
+	# Imported GLBs use many naming conventions (headLight.001, Head_L,
+	# lampu_depan, front_lamp, etc.). Detect the authored lamp meshes/lights
+	# before adding the procedural pair, otherwise the same vehicle shows
+	# two sets of lenses and overlapping beams.
+	for child in node.get_children():
+		var low := str(child.name).to_lower().replace(" ", "_").replace("-", "_")
+		var is_front_lamp := (
+			"headlight" in low or "head_light" in low or "headlamp" in low or
+			"head_lamp" in low or "front_light" in low or "front_lamp" in low or
+			"lampu_depan" in low or low.begins_with("head")
+		)
+		if is_front_lamp and (child is MeshInstance3D or child is Light3D):
+			return true
+		if _has_authored_front_lamps(child):
+			return true
+	return false
+
+
 func _create_dynamic_front_lights() -> void:
-	# _upgrade_car_visuals() already creates the canonical Headlight_L/R pair.
-	# Do not create a second pair under a separate root (the old cause of
-	# visibly doubled headlights and overlapping beams on every vehicle).
+	# Keep one lighting source: use the GLB's authored front lamps when present.
+	if _has_authored_front_lamps(car_model):
+		return
 	if find_child("Headlight_L",true,false) != null or find_child("Headlight_R",true,false) != null:
 		return
 	if find_child("MSRDynamicFrontLights",true,false) != null:
@@ -360,9 +379,10 @@ func _create_dynamic_front_lights() -> void:
 func _has_authored_rear_lamps(node: Node) -> bool:
 	for child in node.get_children():
 		var low := str(child.name).to_lower()
-		if child is MeshInstance3D and (
-			"brake" in low or "tail" in low or "stoplamp" in low or
-			"rear_light" in low or "rearlight" in low or "lampu_belakang" in low
+		if (child is MeshInstance3D or child is Light3D) and (
+			"brake" in low or "break" in low or "tail" in low or "stop" in low or
+			"rear" in low or "back_light" in low or "backlight" in low or
+			"lampu_belakang" in low or "lamp_belakang" in low
 		):
 			return true
 		if _has_authored_rear_lamps(child):
