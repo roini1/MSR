@@ -71,7 +71,6 @@ var nitro: float = 100.0
 
 func _ready() -> void:
 	add_to_group("player_vehicle")
-	# Keep the CharacterBody grounded without tiny contact oscillations.
 	floor_snap_length = 0.45
 	floor_max_angle = deg_to_rad(50.0)
 	safe_margin = 0.035
@@ -86,9 +85,6 @@ func _ready() -> void:
 func _post_model_setup() -> void:
 	if car_model == null:
 		return
-	# Use the model-agnostic rig: it measures the source GLB, normalises it to
-	# real-world 4.6 m length, recentres the chassis on its tyres and only rigs
-	# wheel clusters it can identify confidently.
 	var rig_data: Dictionary = MSRCarRig.rig(car_model, {"target_length": 4.291})
 	front_steer_pivots.clear()
 	front_spin_pivots.clear()
@@ -98,7 +94,6 @@ func _post_model_setup() -> void:
 			front_steer_pivots.append(pivot as Node3D)
 	for pivot in rig_data.get("spin_pivots", []):
 		if pivot is Node3D:
-			# This list contains all verified wheel spin pivots (front + rear).
 			front_spin_pivots.append(pivot as Node3D)
 	wheel_radius = float(rig_data.get("wheel_radius", wheel_radius))
 	_fit_collision_to_model()
@@ -141,7 +136,7 @@ func _ensure_collision() -> void:
 	var box: BoxShape3D = BoxShape3D.new()
 	box.size = Vector3(1.9, 1.15, 4.35)
 	col.shape = box
-	col.position = Vector3(0.0, 0.575, 0.0) # Fallback sebelum ukuran model tersedia.
+	col.position = Vector3(0.0, 0.575, 0.0)
 	add_child(col)
 	_auto_collision = col
 
@@ -234,8 +229,6 @@ func _ensure_car_model() -> void:
 
 
 func _fit_collision_to_model() -> void:
-	# Fit the physics body to the imported vehicle's actual mesh bounds instead
-	# of assuming every selectable car has the same dimensions as the Porsche.
 	if car_model == null or _auto_collision == null:
 		return
 	var meshes: Array[MeshInstance3D] = []
@@ -245,8 +238,6 @@ func _fit_collision_to_model() -> void:
 	var min_p := Vector3(INF, INF, INF)
 	var max_p := Vector3(-INF, -INF, -INF)
 	for mi in meshes:
-		# MSRCarRig can hide clearly oversized junk/import artifacts. Do not let
-		# those invisible meshes inflate the collision body around the Porsche.
 		if mi.mesh == null or not mi.is_visible_in_tree():
 			continue
 		var mesh_transform: Transform3D = global_transform.affine_inverse() * mi.global_transform
@@ -321,9 +312,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			_target_cam_pitch = clampf(_target_cam_pitch - drag.relative.y * cam_sensitivity, cam_min_pitch_deg, cam_max_pitch_deg)
 
 
-# ==============================================================================
-# DETEKSI BAN GANDA: KEYWORD (3 LEVEL PARENT) + FALLBACK POSISI 3D (SKETCHFAB)
-# ==============================================================================
 func _collect_all_meshes(node: Node, out: Array[MeshInstance3D]) -> void:
 	if node is MeshInstance3D:
 		var mi: MeshInstance3D = node as MeshInstance3D
@@ -334,10 +322,6 @@ func _collect_all_meshes(node: Node, out: Array[MeshInstance3D]) -> void:
 
 
 func _has_authored_front_lamps(node: Node) -> bool:
-	# Imported GLBs use many naming conventions (headLight.001, Head_L,
-	# lampu_depan, front_lamp, etc.). Detect the authored lamp meshes/lights
-	# before adding the procedural pair, otherwise the same vehicle shows
-	# two sets of lenses and overlapping beams.
 	for child in node.get_children():
 		var low := str(child.name).to_lower().replace(" ", "_").replace("-", "_")
 		var is_front_lamp := (
@@ -353,7 +337,6 @@ func _has_authored_front_lamps(node: Node) -> bool:
 
 
 func _create_dynamic_front_lights() -> void:
-	# Keep one lighting source: use the GLB's authored front lamps when present.
 	if _has_authored_front_lamps(car_model):
 		return
 	if find_child("Headlight_L",true,false) != null or find_child("Headlight_R",true,false) != null:
@@ -393,58 +376,8 @@ func _has_authored_rear_lamps(node: Node) -> bool:
 
 
 func _create_dynamic_rear_lights() -> void:
-	if car_model == null or not is_instance_valid(car_model):
-		return
-	if car_model.find_child("MSRDynamicRearLights",true,false) != null:
-		return
-	# Many imported GLBs already contain their own brake/tail-light meshes.
-	# Adding a second fixed-position pair made lamps double and float outside
-	# cars with different scales. Only create a pair when the model has none.
-	if _has_authored_rear_lamps(car_model):
-		return
-
-	var meshes: Array[MeshInstance3D] = []
-	_collect_all_meshes(car_model,meshes)
-	var bounds := AABB()
-	var first := true
-	var inverse := car_model.global_transform.affine_inverse()
-	for mi in meshes:
-		if mi.mesh == null:
-			continue
-		var local_bounds: AABB = (inverse * mi.global_transform) * mi.mesh.get_aabb()
-		bounds = local_bounds if first else bounds.merge(local_bounds)
-		first = false
-	if first or bounds.size.x < 0.5 or bounds.size.z < 1.0:
-		return
-
-	var light_root := Node3D.new()
-	light_root.name = "MSRDynamicRearLights"
-	car_model.add_child(light_root)
-	brake_light_material = StandardMaterial3D.new()
-	brake_light_material.albedo_color = Color(0.72,0.025,0.018)
-	brake_light_material.emission_enabled = true
-	brake_light_material.emission = Color(1.0,0.025,0.008)
-	brake_light_material.emission_energy_multiplier = 0.42
-	brake_light_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-
-	# Car forward is local -Z; the rear fascia is therefore at the +Z bound.
-	var rear_z := bounds.position.z + bounds.size.z * 0.485
-	var lamp_y := bounds.position.y + bounds.size.y * 0.56
-	var lamp_x := bounds.size.x * 0.32
-	var lamp_size := Vector3(
-		clampf(bounds.size.x * 0.22,0.24,0.58),
-		clampf(bounds.size.y * 0.075,0.055,0.13),
-		0.035
-	)
-	for side in [-1.0,1.0]:
-		var brake_lamp := MeshInstance3D.new()
-		brake_lamp.name = "BrakeLamp_%s" % ("L" if side < 0.0 else "R")
-		var brake_mesh := BoxMesh.new()
-		brake_mesh.size = lamp_size
-		brake_lamp.mesh = brake_mesh
-		brake_lamp.position = Vector3(side * lamp_x,lamp_y,rear_z)
-		brake_lamp.material_override = brake_light_material
-		light_root.add_child(brake_lamp)
+	# Matikan box lampu rem prosedural agar tidak memicu batang merah-putih di luar bodi.
+	return
 
 
 func _update_dynamic_rear_lights(brake_strength: float) -> void:
@@ -515,8 +448,6 @@ func _apply_clearcoat_recursive(node: Node) -> void:
 # FISIKA & UPDATE BAN
 # ==============================================================================
 func _update_transmission_state() -> void:
-	# The 1978-era 930 uses a four-speed manual gearbox. The mobile build
-	# emulates its four ratios automatically until dedicated shift controls exist.
 	if _current_speed < -0.55:
 		current_gear = "R"
 		_gear_torque_factor = 0.55
@@ -572,8 +503,6 @@ func _physics_process(delta: float) -> void:
 	var nos: bool = (nitro_input or Input.is_key_pressed(KEY_SHIFT)) and nitro > 1.0
 	_update_transmission_state()
 
-	# Filter touch input so steering and pedals ease in naturally instead of
-	# snapping between 0 and 100 percent on mobile.
 	_smoothed_throttle = lerpf(_smoothed_throttle, raw_throttle, 1.0 - exp(-delta * 13.0))
 	_smoothed_brake = lerpf(_smoothed_brake, raw_brake, 1.0 - exp(-delta * 19.0))
 	_smoothed_steer = lerpf(_smoothed_steer, raw_steer, 1.0 - exp(-delta * 10.5))
@@ -590,8 +519,6 @@ func _physics_process(delta: float) -> void:
 	var target_max: float = max_speed * (_nitro_speed_multiplier if nos else 1.0)
 	var boost_mul: float = _nitro_torque_multiplier if nos else 1.0
 	if throttle > 0.01:
-		# A mild torque falloff keeps the Porsche quick off the line without
-		# allowing unrealistic acceleration all the way to terminal speed.
 		var torque_speed_ratio := clampf(absf(_current_speed) / maxf(target_max,1.0),0.0,1.0)
 		var torque_factor := lerpf(1.0,0.48,torque_speed_ratio)
 		_current_speed += accel_rate * throttle * boost_mul * torque_factor * _gear_torque_factor * delta
@@ -599,12 +526,10 @@ func _physics_process(delta: float) -> void:
 		if _current_speed > 0.6:
 			_current_speed -= brake_rate * brake * delta
 		elif _current_speed < -0.6:
-			# Brake must reduce reverse speed toward zero, not accelerate backward.
 			_current_speed += brake_rate * brake * delta
 		else:
 			_current_speed -= accel_rate * 0.65 * brake * delta
 	else:
-		# Aero drag grows with speed, while low-speed rolling resistance remains mild.
 		var coast_ratio := clampf(absf(_current_speed) / maxf(max_speed,1.0),0.0,1.0)
 		var drag_strength := coast_drag * (0.15 + coast_ratio * coast_ratio)
 		_current_speed = move_toward(_current_speed, 0.0, drag_strength * delta)
@@ -615,9 +540,6 @@ func _physics_process(delta: float) -> void:
 	var speed_factor := clampf(absf(_current_speed) / 8.0, 0.0, 1.0)
 	var dir_sign := 1.0 if _current_speed >= -0.05 else -1.0
 	var drift_mul := 1.32 if drift else 1.0
-	# Limit yaw by approximate tyre grip: maximum lateral acceleration is
-	# around 1 g normally and slightly higher in drift, so steering calms down
-	# naturally as road speed rises.
 	var requested_yaw_rate := turn_rate * speed_factor * lerpf(1.0,0.68,speed_ratio)
 	var lateral_grip_limit := 9.81 * (1.35 if drift else 1.0)
 	var yaw_grip_limit := lateral_grip_limit / maxf(absf(_current_speed),6.0)
@@ -646,8 +568,6 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
-	# Smooth chase-camera orbit and subtle speed-linked FOV create a more
-	# connected sense of acceleration without expensive post-processing.
 	if follow_cam_pivot != null:
 		_cam_yaw = lerp_angle(_cam_yaw, _target_cam_yaw, 1.0 - exp(-delta * 12.0))
 		_cam_pitch = lerpf(_cam_pitch, _target_cam_pitch, 1.0 - exp(-delta * 12.0))
@@ -674,9 +594,6 @@ func _update_wheel_visuals(delta: float, forward_speed: float, target_steer_rad:
 		if is_instance_valid(sp):
 			sp.rotation.y = _steer_angle
 
-	# MSRCarRig aligns each spin pivot's local X axis to the measured tyre axle.
-	# Apply a local incremental rotation so the authored axle basis is preserved.
-	# Assigning Euler rotation here would erase that basis and make the wheels wobble.
 	for spin in front_spin_pivots:
 		if is_instance_valid(spin):
 			spin.rotate_object_local(Vector3.RIGHT, -spin_delta)
