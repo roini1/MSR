@@ -357,6 +357,8 @@ func _on_exit_car_requested() -> void:
 	else:
 		player_on_foot.visible = true
 		player_on_foot.set_physics_process(true)
+	if player_on_foot.has_method("play_transition_animation"):
+		player_on_foot.call("play_transition_animation", "exit")
 
 	var p_cam: Camera3D = player_on_foot.find_child("PlayerCamera", true, false) as Camera3D
 	if p_cam == null:
@@ -377,7 +379,12 @@ func _on_enter_car_requested() -> void:
 	if car == null or is_driving:
 		return
 
+	# Play the enter animation while the character is still visible, then hand
+	# control and camera back to the car. The guard prevents duplicate taps.
 	is_driving = true
+	if player_on_foot != null and player_on_foot.has_method("play_transition_animation"):
+		player_on_foot.call("play_transition_animation", "enter")
+		await get_tree().create_timer(0.28).timeout
 	if player_on_foot != null:
 		if player_on_foot.has_method("set_active"):
 			player_on_foot.call("set_active", false)
