@@ -65,6 +65,9 @@ var _traffic_initializing: bool = false
 
 
 func _ready() -> void:
+	# Traffic is a world service: keep it ticking even when a menu/UI pauses the scene tree.
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	set_physics_process(true)
 	rng.randomize()
 	_model_cache_root = Node3D.new()
 	_model_cache_root.name = "TrafficModelCache"
@@ -103,9 +106,13 @@ func _init_traffic() -> void:
 	if player_car == null:
 		_traffic_initializing = false
 		return
+	vehicles.clear()
 	for i in range(max_vehicles):
-		vehicles.append(_spawn_vehicle(i))
+		var vehicle := _spawn_vehicle(i)
+		vehicles.append(vehicle)
 	_traffic_initializing = false
+	set_physics_process(true)
+	print("[MSR Traffic] initialized ", vehicles.size(), " vehicles; player=", player_car.name)
 
 
 func _clear_traffic() -> void:
