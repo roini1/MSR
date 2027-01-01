@@ -25,6 +25,8 @@ var left_leg: Node3D
 var right_leg: Node3D
 var using_glb: bool = false
 var walk_cycle: float = 0.0
+var imported_anim_player: AnimationPlayer = null
+var imported_anim_name: String = ""
 
 var cam_pivot: Node3D
 var camera: Camera3D
@@ -106,6 +108,18 @@ func _build_character_visual() -> void:
 				if glb != null:
 					visual_root.add_child(glb)
 					using_glb = true
+					# The authored player GLB includes a Mixamo animation clip.
+					# Previously it was never played, leaving the real model frozen.
+					imported_anim_player = glb.find_child("AnimationPlayer",true,false) as AnimationPlayer
+					if imported_anim_player == null:
+						var animation_nodes := glb.find_children("*","AnimationPlayer",true,false)
+						if not animation_nodes.is_empty():
+							imported_anim_player = animation_nodes[0] as AnimationPlayer
+					if imported_anim_player != null:
+						for animation_name in imported_anim_player.get_animation_list():
+							if str(animation_name).to_lower() != "reset":
+								imported_anim_name = str(animation_name)
+								break
 					return
 
 	# 2. Fallback humanoid proporsional (kapsul halus, bukan kotak kaku)
@@ -194,8 +208,12 @@ func set_active(active: bool) -> void:
 		velocity = Vector3.ZERO
 		move_input = Vector2.ZERO
 		is_running = false
-	elif camera != null and is_instance_valid(camera):
-		camera.make_current()
+		if imported_anim_player != null and is_instance_valid(imported_anim_player):
+			imported_anim_player.stop()
+	else:
+		if camera != null and is_instance_valid(camera):
+			camera.make_current()
+		_update_imported_animation(0.0)
 
 
 func set_heading_yaw(yaw_radians: float) -> void:
@@ -284,6 +302,16 @@ func _input(event: InputEvent) -> void:
 			cam_pitch = clampf(cam_pitch - d.relative.y * 0.22, -42.0, 12.0)
 
 
+func _update_imported_animation(move_strength: float) -> void:
+	if imported_anim_player == null or not is_instance_valid(imported_anim_player) or imported_anim_name == "":
+		return
+	if not imported_anim_player.is_playing() or imported_anim_player.current_animation != imported_anim_name:
+		imported_anim_player.play(imported_anim_name)
+	# The bundled Mixamo clip is an idle body animation. A small speed increase
+	# while walking gives more energy without pretending it is a full walk cycle.
+	imported_anim_player.speed_scale = 1.18 if move_strength > 0.1 else 0.82
+
+
 func _physics_process(delta: float) -> void:
 	if not is_active:
 		return
@@ -312,6 +340,7 @@ func _physics_process(delta: float) -> void:
 		dir = Vector3.ZERO
 		move_strength = 0.0
 
+	_update_imported_animation(move_strength)
 	var spd: float = run_speed if is_running else walk_speed
 	var target_x: float = dir.x * spd
 	var target_z: float = dir.z * spd
