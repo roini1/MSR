@@ -19,6 +19,8 @@ var settings_panel: PanelContainer
 
 var garage_car_label: Label
 var garage_index_label: Label
+var dealer_action_btn: Button
+var dealer_browse_index: int = 0
 var cash_balance_label: Label
 var upgrade_notice_label: Label
 var engine_bar: ProgressBar
@@ -250,7 +252,7 @@ func _build_garage_panel() -> void:
 	var heading := HBoxContainer.new()
 	column.add_child(heading)
 
-	var title := _make_label("GARAGE  /  PERFORMANCE", 18, Color(1.0, 0.77, 0.28))
+	var title := _make_label("MSR AUTO DEALER", 18, Color(1.0, 0.77, 0.28))
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.add_child(title)
 
@@ -290,6 +292,11 @@ func _build_garage_panel() -> void:
 	next.custom_minimum_size = Vector2(54, 38)
 	next.pressed.connect(func(): _change_car(1))
 	selector.add_child(next)
+
+	dealer_action_btn = Button.new()
+	dealer_action_btn.custom_minimum_size.y = 38
+	dealer_action_btn.pressed.connect(_on_dealer_action_pressed)
+	column.add_child(dealer_action_btn)
 
 	engine_bar = _create_stat_bar(column, "ENGINE", 6200.0, Color(0.95, 0.30, 0.24))
 	handling_bar = _create_stat_bar(column, "HANDLING", 0.70, Color(0.20, 0.65, 0.96))
@@ -561,6 +568,8 @@ func _on_garage_pressed() -> void:
 	garage_panel.visible = not garage_panel.visible
 	if garage_panel.visible:
 		settings_panel.hide()
+		dealer_browse_index = int(GameState.selected_car_index)
+		upgrade_notice_label.text = "PILIH KENDARAAN DI SHOWROOM"
 	_refresh_ui()
 
 
@@ -580,8 +589,21 @@ func _change_car(direction: int) -> void:
 	var count: int = GameState.car_catalog.size()
 	if count <= 0:
 		return
-	GameState.selected_car_index = posmod(GameState.selected_car_index + direction, count)
-	GameState.save_progress()
+	dealer_browse_index = posmod(dealer_browse_index + direction, count)
+	_refresh_ui()
+
+
+func _on_dealer_action_pressed() -> void:
+	if get_node_or_null("/root/GameState") == null:
+		return
+	if GameState.is_car_owned(dealer_browse_index):
+		if GameState.select_car(dealer_browse_index):
+			upgrade_notice_label.text = "MOBIL BERHASIL DIPILIH"
+	else:
+		if GameState.buy_car(dealer_browse_index):
+			upgrade_notice_label.text = "PEMBELIAN BERHASIL! MOBIL MASUK GARASI"
+		else:
+			upgrade_notice_label.text = "RP BELUM CUKUP UNTUK MEMBELI MOBIL"
 	_refresh_ui()
 
 
@@ -603,17 +625,28 @@ func _refresh_ui() -> void:
 		_style_mode_button(mode_suramadu_btn, selected_mode == "suramadu")
 		_style_mode_button(mode_sandbox_btn, selected_mode == "sandbox")
 
-	var car: Dictionary = GameState.get_selected_car()
+	if dealer_browse_index < 0 or dealer_browse_index >= GameState.car_catalog.size():
+		dealer_browse_index = clampi(GameState.selected_car_index, 0, GameState.car_catalog.size() - 1)
+	var car: Dictionary = GameState.car_catalog[dealer_browse_index]
 	var car_name := str(car.get("name", "UNKNOWN CAR"))
+	var is_owned: bool = GameState.is_car_owned(dealer_browse_index)
+	var is_selected: bool = dealer_browse_index == GameState.selected_car_index
 
 	if is_instance_valid(garage_car_label):
 		garage_car_label.text = car_name
 		cash_balance_label.text = "SALDO RP  •  Rp%s" % _format_currency(int(GameState.cash_rp))
 		cash_balance_label.add_theme_color_override("font_color", Color(0.32, 0.96, 0.58))
-		garage_index_label.text = "CAR %d / %d" % [
-			int(GameState.selected_car_index) + 1,
-			maxi(GameState.car_catalog.size(), 1)
-		]
+		garage_index_label.text = ("MOBIL DIMILIKI" if is_owned else "BELUM DIMILIKI") + "  •  %d / %d" % [dealer_browse_index + 1, GameState.car_catalog.size()]
+		if is_owned:
+			dealer_action_btn.text = "MOBIL SEDANG DIPAKAI" if is_selected else "PILIH MOBIL INI"
+			dealer_action_btn.disabled = is_selected
+			upgrade_notice_label.text = "TINGKATKAN PERFORMA MOBIL" if upgrade_notice_label.text == "" else upgrade_notice_label.text
+		else:
+			dealer_action_btn.text = "BELI MOBIL  •  Rp%s" % _format_currency(int(car.get("price", 0)))
+			dealer_action_btn.disabled = int(GameState.cash_rp) < int(car.get("price", 0))
+			upgrade_notice_label.text = "MOBIL SHOWROOM  •  BELUM DIMILIKI"
+		for control in [engine_bar.get_parent(), handling_bar.get_parent(), nitro_bar.get_parent(), engine_btn, handling_btn, nitro_btn]:
+			control.visible = is_owned
 		engine_bar.value = GameState.get_engine_force()
 		handling_bar.value = GameState.get_steer_angle()
 		nitro_bar.value = GameState.get_nitro_boost()
