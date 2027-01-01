@@ -8,6 +8,7 @@ var engine_level := 0
 var handling_level := 0
 var nitro_level := 0
 var cash_rp := 100000
+var owned_cars: Array[int] = [0]
 var car_tint := Color(0.85, 0.85, 0.88)
 
 var car_catalog: Array[Dictionary] = [
@@ -16,21 +17,24 @@ var car_catalog: Array[Dictionary] = [
 		"paths": ["res://assets/cars/player_car.glb", "res://assets/env/player_car.glb"],
 		"base_force": 3200.0,
 		"base_steer": 0.44,
-		"base_nitro": 1.75
+		"base_nitro": 1.75,
+		"price": 0
 	},
 	{
 		"name": "JDM Tuner (Slot 2)",
 		"paths": ["res://assets/cars/car_2.glb"],
 		"base_force": 3500.0,
 		"base_steer": 0.48,
-		"base_nitro": 1.85
+		"base_nitro": 1.85,
+		"price": 350000
 	},
 	{
 		"name": "Muscle GT (Slot 3)",
 		"paths": ["res://assets/cars/car_3.glb"],
 		"base_force": 3800.0,
 		"base_steer": 0.40,
-		"base_nitro": 1.90
+		"base_nitro": 1.90,
+		"price": 600000
 	}
 ]
 
@@ -47,6 +51,16 @@ func _load_progress() -> void:
 	if config.load(PROGRESS_PATH) != OK:
 		return
 	selected_car_index = clampi(int(config.get_value("garage", "selected_car", 0)), 0, car_catalog.size() - 1)
+	owned_cars.clear()
+	var saved_owned: Array = config.get_value("garage", "owned_cars", [0])
+	for raw_index in saved_owned:
+		var car_index := int(raw_index)
+		if car_index >= 0 and car_index < car_catalog.size() and not owned_cars.has(car_index):
+			owned_cars.append(car_index)
+	if not owned_cars.has(0):
+		owned_cars.push_front(0)
+	if not owned_cars.has(selected_car_index):
+		selected_car_index = 0
 	engine_level = clampi(int(config.get_value("garage", "engine", 0)), 0, 5)
 	handling_level = clampi(int(config.get_value("garage", "handling", 0)), 0, 5)
 	nitro_level = clampi(int(config.get_value("garage", "nitro", 0)), 0, 5)
@@ -57,6 +71,7 @@ func _load_progress() -> void:
 func save_progress() -> void:
 	var config := ConfigFile.new()
 	config.set_value("garage", "selected_car", selected_car_index)
+	config.set_value("garage", "owned_cars", owned_cars)
 	config.set_value("garage", "engine", engine_level)
 	config.set_value("garage", "handling", handling_level)
 	config.set_value("garage", "nitro", nitro_level)
@@ -117,6 +132,33 @@ func upgrade_nitro() -> bool:
 	nitro_level += 1
 	save_progress()
 	return true
+
+func is_car_owned(car_index: int) -> bool:
+	return owned_cars.has(car_index)
+
+
+func buy_car(car_index: int) -> bool:
+	if car_index < 0 or car_index >= car_catalog.size() or is_car_owned(car_index):
+		return false
+	var price := int(car_catalog[car_index].get("price", 0))
+	if cash_rp < price:
+		return false
+	cash_rp -= price
+	owned_cars.append(car_index)
+	save_progress()
+	return true
+
+
+func select_car(car_index: int) -> bool:
+	if car_index < 0 or car_index >= car_catalog.size() or not is_car_owned(car_index):
+		return false
+	selected_car_index = car_index
+	engine_level = 0
+	handling_level = 0
+	nitro_level = 0
+	save_progress()
+	return true
+
 
 func get_selected_car() -> Dictionary:
 	return car_catalog[clampi(selected_car_index, 0, car_catalog.size() - 1)]
