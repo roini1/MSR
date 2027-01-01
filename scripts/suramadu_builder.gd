@@ -802,6 +802,16 @@ func _build_mosque(pos: Vector3) -> void:
 	hall.material_override = white_mat
 	root.add_child(hall)
 
+	var mosque_body := StaticBody3D.new()
+	mosque_body.name = "MosqueHallCollision"
+	var mosque_shape := CollisionShape3D.new()
+	var mosque_box := BoxShape3D.new()
+	mosque_box.size = Vector3(22.0,9.0,22.0)
+	mosque_shape.shape = mosque_box
+	mosque_shape.position = Vector3(0.0,4.5,0.0)
+	mosque_body.add_child(mosque_shape)
+	root.add_child(mosque_body)
+
 	var dome: MeshInstance3D = MeshInstance3D.new()
 	var dm: SphereMesh = SphereMesh.new()
 	dm.radius = 7.2
@@ -854,6 +864,9 @@ func _build_spbu(pos: Vector3) -> void:
 	canopy.material_override = red_mat
 	root.add_child(canopy)
 
+	var spbu_collision := StaticBody3D.new()
+	spbu_collision.name = "SPBUCollision"
+	root.add_child(spbu_collision)
 	for px in [-7.0, 7.0]:
 		for pz in [-8.0, 8.0]:
 			var pillar: MeshInstance3D = MeshInstance3D.new()
@@ -863,6 +876,21 @@ func _build_spbu(pos: Vector3) -> void:
 			pillar.position = Vector3(px, 3.0, pz)
 			pillar.material_override = white_mat
 			root.add_child(pillar)
+
+			var pillar_collision := CollisionShape3D.new()
+			var pillar_shape := BoxShape3D.new()
+			pillar_shape.size = pm.size
+			pillar_collision.shape = pillar_shape
+			pillar_collision.position = pillar.position
+			spbu_collision.add_child(pillar_collision)
+
+	# Roof clearance is high enough for cars and remains a real collision surface.
+	var canopy_collision := CollisionShape3D.new()
+	var canopy_shape := BoxShape3D.new()
+	canopy_shape.size = cm.size
+	canopy_collision.shape = canopy_shape
+	canopy_collision.position = canopy.position
+	spbu_collision.add_child(canopy_collision)
 
 	var light: OmniLight3D = OmniLight3D.new()
 	light.position = Vector3(0.0, 5.2, 0.0)
@@ -887,6 +915,16 @@ func _build_warung(pos: Vector3, yaw: float) -> void:
 	body.position = Vector3(0.0, 1.6, 0.0)
 	body.material_override = _make_pbr_mat(Color(0.26, 0.20, 0.16), 0.85)
 	root.add_child(body)
+
+	var shop_collision := StaticBody3D.new()
+	shop_collision.name = "WarungCollision"
+	var shop_shape := CollisionShape3D.new()
+	var shop_box := BoxShape3D.new()
+	shop_box.size = bm.size
+	shop_shape.shape = shop_box
+	shop_shape.position = body.position
+	shop_collision.add_child(shop_shape)
+	root.add_child(shop_collision)
 
 	var counter := MeshInstance3D.new()
 	var counter_mesh := BoxMesh.new()
