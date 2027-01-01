@@ -281,13 +281,15 @@ func _build_madura_island_terrain() -> void:
 			var p01: Vector3 = Vector3(x0, h01, z1)
 			var p11: Vector3 = Vector3(x1, h11, z1)
 
+			# Winding must face upward. The old order generated downward normals,
+			# so mobile back-face culling could hide the entire Madura terrain.
 			st.set_color(_terrain_vertex_color(h00, x0, z0)); st.add_vertex(p00)
-			st.set_color(_terrain_vertex_color(h10, x1, z0)); st.add_vertex(p10)
 			st.set_color(_terrain_vertex_color(h11, x1, z1)); st.add_vertex(p11)
+			st.set_color(_terrain_vertex_color(h10, x1, z0)); st.add_vertex(p10)
 
 			st.set_color(_terrain_vertex_color(h00, x0, z0)); st.add_vertex(p00)
-			st.set_color(_terrain_vertex_color(h11, x1, z1)); st.add_vertex(p11)
 			st.set_color(_terrain_vertex_color(h01, x0, z1)); st.add_vertex(p01)
+			st.set_color(_terrain_vertex_color(h11, x1, z1)); st.add_vertex(p11)
 
 	st.generate_normals()
 	var mi: MeshInstance3D = MeshInstance3D.new()
