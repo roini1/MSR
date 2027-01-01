@@ -266,10 +266,8 @@ func _process(delta: float) -> void:
 				(person["arms"][1] as Node3D).rotation.z = -sin(phase)*0.10
 			torso.position.y = 1.12 + sin(phase*1.4)*0.012
 			for i in range(2):
-				var arm := person["arms"][i] as Node3D
 				var leg := person["legs"][i] as Node3D
 				leg.rotation.x = move_toward(leg.rotation.x,0.0,delta*4.0)
-				arm.rotation.x = move_toward(arm.rotation.x,0.0,delta*1.5)
 		else:
 			torso.position.y = 1.12 + absf(sin(phase))*0.025
 			head.rotation.x = 0.0
