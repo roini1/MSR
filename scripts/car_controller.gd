@@ -14,10 +14,10 @@ const CAR_MODEL_CANDIDATES: Array[String] = [
 
 @export var model_yaw_offset_deg: float = 180.0
 @export var max_speed: float = 72.0
-@export var reverse_speed: float = 18.0
-@export var accel_rate: float = 15.5
-@export var brake_rate: float = 28.0
-@export var coast_drag: float = 3.0
+@export var reverse_speed: float = 8.0
+@export var accel_rate: float = 7.5
+@export var brake_rate: float = 14.5
+@export var coast_drag: float = 2.5
 @export var max_steer_deg: float = 28.0
 @export var steer_speed: float = 9.0
 @export var turn_rate: float = 2.15
@@ -397,7 +397,10 @@ func _physics_process(delta: float) -> void:
 		else:
 			_current_speed -= accel_rate * 0.65 * brake * delta
 	else:
-		_current_speed = move_toward(_current_speed, 0.0, coast_drag * delta)
+		# Aero drag grows with speed, while low-speed rolling resistance remains mild.
+		var coast_ratio := clampf(absf(_current_speed) / maxf(max_speed,1.0),0.0,1.0)
+		var drag_strength := coast_drag * (0.15 + coast_ratio * coast_ratio)
+		_current_speed = move_toward(_current_speed, 0.0, drag_strength * delta)
 	_current_speed = clampf(_current_speed, -reverse_speed, target_max)
 
 	var speed_ratio := clampf(absf(_current_speed) / maxf(max_speed,1.0),0.0,1.0)
