@@ -4,6 +4,7 @@ extends Node3D
 ## then normalises its measured bounds to a road-realistic length.
 
 var max_vehicles: int = 16
+var pedestrian_count: int = 8
 const SPAWN_RANGE_AHEAD: float = 295.0
 const DESPAWN_RANGE_BEHIND: float = 105.0
 const SAFE_SPAWN_DIST: float = 52.0
@@ -79,12 +80,16 @@ func set_quality_preset(preset: String) -> void:
 	match preset:
 		"potato":
 			desired_count = 6
+			pedestrian_count = 3
 		"low":
 			desired_count = 9
+			pedestrian_count = 5
 		"high":
 			desired_count = 16
+			pedestrian_count = 8
 		_:
 			desired_count = 13
+			pedestrian_count = 7
 	if desired_count == max_vehicles:
 		return
 	max_vehicles = desired_count
