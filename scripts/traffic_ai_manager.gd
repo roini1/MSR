@@ -109,7 +109,6 @@ func _spawn_vehicle(idx: int) -> Dictionary:
 			var imported_vehicle := packed.instantiate()
 			root.add_child(imported_vehicle)
 			_prepare_traffic_visual(imported_vehicle)
-			root.add_to_group("traffic_vehicle")
 		else:
 			push_warning("MSR traffic: gagal memuat model " + glb_path + ", memakai model fallback.")
 			_build_fallback(root, preset, size, wheel_nodes)
@@ -117,6 +116,7 @@ func _spawn_vehicle(idx: int) -> Dictionary:
 		push_warning("MSR traffic: aset tidak ditemukan " + glb_path + ", memakai model fallback.")
 		_build_fallback(root, preset, size, wheel_nodes)
 
+	root.add_to_group("traffic_vehicle")
 	var direction := float(lane["dir"])
 	var player_z := player_car.global_position.z if player_car != null and is_instance_valid(player_car) else 0.0
 	root.position = Vector3(float(lane["x"]), 0.0, _spawn_z_for_player(player_z, direction, rng.randf_range(58.0, SPAWN_RANGE_AHEAD)))
