@@ -122,6 +122,9 @@ func _on_draw_map() -> void:
 				canvas.draw_circle(pt, 2.8, col)
 
 	var yaw := player_car.global_rotation.y
+	var visual := player_car.find_child("RacerVisual", true, false) as Node3D
+	if visual != null:
+		yaw += visual.rotation.y
 	var fwd := Vector2(-sin(yaw), -cos(yaw))
 	var right := Vector2(-fwd.y, fwd.x)
 	var tri := PackedVector2Array([
