@@ -152,10 +152,10 @@ func _apply_to_mesh(mi: MeshInstance3D) -> void:
 		mi.material_override = mat_metal
 	elif ("sidewalk" in n or "walk" in n or "trotoar" in n or "paving" in n) and mat_paving != null:
 		mi.material_override = mat_paving
-	elif ("pylon" in n or "pillar" in n or "tower" in n or "barrier" in n or "concrete" in n or "beton" in n or "bridge" in n) and mat_concrete != null:
-		mi.material_override = mat_concrete
 	elif ("water" in n or "sea" in n or "ocean" in n or "laut" in n) and mat_water != null:
 		mi.material_override = mat_water
+	elif ("pylon" in n or "pillar" in n or "tower" in n or "barrier" in n or "concrete" in n or "beton" in n or "bridge" in n) and mat_concrete != null:
+		mi.material_override = mat_concrete
 
 
 func _apply_sky(we: WorldEnvironment) -> void:
