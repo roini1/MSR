@@ -46,7 +46,14 @@ func _spawn_checkpoint(qid: String, pos: Vector3) -> void:
 	mat.emission_energy_multiplier = 2.0
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	beam.material_override = mat
-	beam.position = pos + Vector3(0.0, 9.0, 0.0)
+	var marker_ground := pos.y
+	var query := PhysicsRayQueryParameters3D.create(pos + Vector3.UP * 90.0, pos + Vector3.DOWN * 180.0)
+	query.collide_with_areas = false
+	query.collide_with_bodies = true
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty():
+		marker_ground = float(hit.position.y)
+	beam.position = Vector3(pos.x, marker_ground + 9.0, pos.z)
 	add_child(beam)
 	checkpoint_markers[qid] = beam
 
