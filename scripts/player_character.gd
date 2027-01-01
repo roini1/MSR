@@ -6,10 +6,10 @@ const PLAYER_GLB_PATHS: Array[String] = [
 	"res://assets/characters/racer.glb"
 ]
 
-@export var walk_speed: float = 6.8
-@export var run_speed: float = 10.5
-@export var gravity: float = 22.0
-@export var jump_velocity: float = 6.8
+@export var walk_speed: float = 1.65
+@export var run_speed: float = 4.5
+@export var gravity: float = 20.0
+@export var jump_velocity: float = 5.3
 
 var move_input: Vector2 = Vector2.ZERO
 var is_active: bool = false
@@ -471,8 +471,9 @@ func _physics_process(delta: float) -> void:
 	var spd: float = run_speed if is_running else walk_speed
 	var target_x: float = dir.x * spd
 	var target_z: float = dir.z * spd
-	velocity.x = move_toward(velocity.x, target_x, spd * 12.0 * delta)
-	velocity.z = move_toward(velocity.z, target_z, spd * 12.0 * delta)
+	var move_acceleration := 10.0 if not is_running else 16.0
+	velocity.x = move_toward(velocity.x, target_x, move_acceleration * delta)
+	velocity.z = move_toward(velocity.z, target_z, move_acceleration * delta)
 	move_and_slide()
 
 	# Cegah karakter jatuh ke ruang gelap di luar map
@@ -495,7 +496,7 @@ func _physics_process(delta: float) -> void:
 		var target_blend := move_strength if not airborne else 0.0
 		animation_blend = lerpf(animation_blend, target_blend, 1.0 - exp(-delta * 9.0))
 		if animation_blend > 0.025:
-			var gait_speed := 8.5 if not is_running else 12.0
+			var gait_speed := 6.2 if not is_running else 9.5
 			walk_cycle += delta * gait_speed * maxf(animation_blend, 0.2)
 			var swing: float = sin(walk_cycle) * (0.48 if not is_running else 0.68) * animation_blend
 			left_leg.rotation.x = swing
