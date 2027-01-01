@@ -75,11 +75,17 @@ func _auto_update_speedometer(delta: float) -> void:
 
 	var kmh: float = -1.0
 
+	# Use the controller's actual longitudinal speed before falling back to
+	# CharacterBody3D.velocity (which can include vertical landing velocity).
+	if _car_ref.has_method("get_speed_kmh"):
+		kmh = absf(float(_car_ref.call("get_speed_kmh")))
+
 	# 1. Coba baca properti kecepatan langsung dari script car_controller
-	for p in ["speed_kmh", "current_speed_kmh", "kmh"]:
-		if p in _car_ref:
-			kmh = absf(float(_car_ref.get(p)))
-			break
+	if kmh < 0.0:
+		for p in ["speed_kmh", "current_speed_kmh", "kmh"]:
+			if p in _car_ref:
+				kmh = absf(float(_car_ref.get(p)))
+				break
 
 	# 2. Jika belum ketemu, hitung dari RigidBody3D / VehicleBody3D linear_velocity
 	if kmh < 0.0 and "linear_velocity" in _car_ref:
