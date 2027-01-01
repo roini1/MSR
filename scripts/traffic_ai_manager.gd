@@ -14,13 +14,13 @@ const BIKE_MODEL := "res://assets/traffic/low_poly_male_biker.glb"
 
 # Direction -1 travels toward -Z (the player's starting direction).
 # The left-hand side of the road is X < 0, matching Indonesian traffic.
+# Four usable lanes stay between the painted edge markings and safety barriers.
+# Keep traffic off the bridge footway / guardrail area (|X| > 10.0).
 const LANES: Array[Dictionary] = [
-	{"x": -11.5, "dir": -1.0, "type": "motor"},
-	{"x": -5.7, "dir": -1.0, "type": "heavy"},
-	{"x": -2.2, "dir": -1.0, "type": "mixed"},
-	{"x":  2.2, "dir":  1.0, "type": "mixed"},
-	{"x":  5.7, "dir":  1.0, "type": "heavy"},
-	{"x":  11.5, "dir":  1.0, "type": "motor"}
+	{"x": -7.35, "dir": -1.0, "type": "mixed"},
+	{"x": -3.25, "dir": -1.0, "type": "mixed"},
+	{"x":  3.25, "dir":  1.0, "type": "mixed"},
+	{"x":  7.35, "dir":  1.0, "type": "mixed"}
 ]
 
 const SANDBOX_LANES: Array[Dictionary] = [
@@ -341,9 +341,10 @@ func _physics_process(delta: float) -> void:
 		elif relative_distance > SPAWN_RANGE_AHEAD+45.0:
 			node.global_position.z = player_pos.z-direction*rng.randf_range(62.0,DESPAWN_RANGE_BEHIND)
 
-		var wheel_angle := float(vehicle["wheel_angle"])+current_speed/maxf(float(vehicle["wheel_radius"]),0.1)*delta
-		vehicle["wheel_angle"] = wheel_angle
+		var wheel_delta := current_speed/maxf(float(vehicle["wheel_radius"]),0.1)*delta
+		vehicle["wheel_angle"] = fposmod(float(vehicle["wheel_angle"])+wheel_delta,TAU)
+		# Rotate around the wheel node's own local axle without replacing its
+		# imported GLB orientation (Euler assignment made some BUSSID wheels tilt).
 		for wheel in vehicle["wheels"]:
 			if is_instance_valid(wheel):
-				var wheel_node := wheel as Node3D
-				wheel_node.rotation.x = -wheel_angle
+				(wheel as Node3D).rotate_object_local(Vector3.RIGHT,-wheel_delta)
