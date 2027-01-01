@@ -408,7 +408,9 @@ func _physics_process(delta: float) -> void:
 		return
 	if not is_on_floor():
 		velocity.y -= gravity * delta
-	else:
+	elif velocity.y < 0.0:
+		# Clear downward landing velocity only. Preserve a freshly queued
+		# positive jump impulse until move_and_slide leaves the floor.
 		velocity.y = 0.0
 
 	var input_vec: Vector2 = move_input
