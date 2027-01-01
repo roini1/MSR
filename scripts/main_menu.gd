@@ -370,6 +370,9 @@ func _apply_audio_setting(bus_name: String, linear_value: float) -> void:
 func _apply_graphics_preset(preset: String) -> void:
 	var viewport := get_viewport()
 	match preset:
+		"potato":
+			viewport.scaling_3d_scale = 0.5
+			viewport.msaa_3d = Viewport.MSAA_DISABLED
 		"low":
 			viewport.scaling_3d_scale = 0.78
 			viewport.msaa_3d = Viewport.MSAA_DISABLED
@@ -454,13 +457,15 @@ func _build_settings_panel() -> void:
 
 	_add_setting_label(column, "GRAFIK")
 	var quality := OptionButton.new()
-	quality.add_item("Rendah • Performa", 0)
-	quality.add_item("Sedang • Seimbang", 1)
-	quality.add_item("Tinggi • Visual", 2)
+	quality.add_item("Potato • 50% (Performa Maksimal)", 0)
+	quality.add_item("Rendah • 78%", 1)
+	quality.add_item("Sedang • 90%", 2)
+	quality.add_item("Tinggi • 100%", 3)
 	var current_quality := str(settings_config.get_value("graphics", "quality", "medium"))
-	quality.select(0 if current_quality == "low" else (2 if current_quality == "high" else 1))
+	var quality_index := ["potato", "low", "medium", "high"].find(current_quality)
+	quality.select(quality_index if quality_index >= 0 else 2)
 	quality.item_selected.connect(func(index: int):
-		_apply_graphics_preset(["low", "medium", "high"][index])
+		_apply_graphics_preset(["potato", "low", "medium", "high"][index])
 	)
 	column.add_child(quality)
 
