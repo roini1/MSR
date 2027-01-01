@@ -381,7 +381,9 @@ func _has_authored_rear_lamps(node: Node) -> bool:
 		var low := str(child.name).to_lower()
 		if (child is MeshInstance3D or child is Light3D) and (
 			"brake" in low or "break" in low or "tail" in low or "stop" in low or
-			"rear" in low or "back_light" in low or "backlight" in low or
+			"rear_light" in low or "rearlight" in low or "rear_lamp" in low or
+			"taillight" in low or "tail_light" in low or "tail_lamp" in low or
+			"back_light" in low or "backlight" in low or
 			"lampu_belakang" in low or "lamp_belakang" in low
 		):
 			return true
