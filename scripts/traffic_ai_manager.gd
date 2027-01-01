@@ -56,9 +56,9 @@ var rng := RandomNumberGenerator.new()
 var vehicles: Array[Dictionary] = []
 var player_car: Node3D = null
 var _packed_models: Dictionary = {}
+var _vehicle_templates: Dictionary = {}
+var _model_cache_root: Node3D = null
 var _traffic_clock: float = 0.0
-
-
 var _traffic_initializing: bool = false
 
 
