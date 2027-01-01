@@ -514,7 +514,10 @@ func _on_quest_completed(completed_id: String) -> void:
 	for candidate in get_tree().get_nodes_in_group("npcs"):
 		if str(candidate.get("quest_id")) == completed_id and candidate.has_method("mark_completed"):
 			candidate.call("mark_completed")
-	_show_quest_message("MISI SELESAI!\nHadiah berhasil ditambahkan ke saldo RP.")
+	var balance := 0
+	if has_node("/root/GameState"):
+		balance = int(GameState.cash_rp)
+	_show_quest_message("MISI SELESAI!\nHadiah berhasil ditambahkan.\nSaldo RP: Rp%d" % balance)
 
 
 func _on_interact_pressed() -> void:
