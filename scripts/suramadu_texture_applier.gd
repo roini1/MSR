@@ -9,6 +9,7 @@ var mat_concrete: StandardMaterial3D
 var mat_paving: StandardMaterial3D
 var mat_metal: StandardMaterial3D
 var mat_water: StandardMaterial3D
+var mat_terrain: StandardMaterial3D
 var sky_tex: Texture2D = null
 
 
@@ -29,6 +30,11 @@ func _scan_and_build_materials() -> void:
 	mat_paving = _build_pbr(files, ["sidewalk", "paving", "brick", "tile", "trotoar"], Vector3(0.5, 0.5, 0.5), 0.82, 0.05)
 	mat_metal = _build_pbr(files, ["metal", "steel", "iron", "kabel"], Vector3(1.0, 1.0, 1.0), 0.35, 0.88)
 	mat_water = _build_pbr(files, ["water", "ocean", "sea", "laut"], Vector3(0.08, 0.08, 0.08), 0.18, 0.12)
+	# Land is always opaque and matte; preserve vertex-painted grass/soil colors.
+	mat_terrain = StandardMaterial3D.new()
+	mat_terrain.vertex_color_use_as_albedo = true
+	mat_terrain.roughness = 0.98
+	mat_terrain.metallic = 0.0
 	if mat_water != null:
 		mat_water.albedo_color = Color(0.10, 0.27, 0.34, 1.0)
 		mat_water.normal_scale = 0.28
@@ -142,6 +148,12 @@ func _walk_tree(n: Node) -> void:
 
 func _apply_to_mesh(mi: MeshInstance3D) -> void:
 	var n := mi.name.to_lower()
+	# Never classify land as water or reflective bridge material. Terrain keeps
+	# its vertex-painted grass/soil palette and uses an opaque matte material.
+	if "terrain" in n or "ground" in n or "grass" in n or "soil" in n or "land" in n:
+		if mat_terrain != null:
+			mi.material_override = mat_terrain
+		return
 	# Jangan timpa mobil pemain atau lalu lintas
 	if "porsche" in n or "car" in n or "wheel" in n or "traffic" in n:
 		return
