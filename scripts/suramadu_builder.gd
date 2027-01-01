@@ -303,15 +303,21 @@ func _build_madura_island_terrain() -> void:
 	mi.material_override = t_mat
 	add_child(mi)
 
-	var sb: StaticBody3D = StaticBody3D.new()
-	sb.name = "IslandGroundCollision"
-	var col: CollisionShape3D = CollisionShape3D.new()
-	var box: BoxShape3D = BoxShape3D.new()
-	box.size = Vector3(1600.0, 1.0, 1600.0)
-	col.shape = box
-	col.position = Vector3(0.0, -0.5, center_z)
-	sb.add_child(col)
-	add_child(sb)
+	# Use the same generated height mesh for physics. The previous flat box
+	# collision made vehicles and pedestrians ignore every visible hill.
+	var ground_body := StaticBody3D.new()
+	ground_body.name = "IslandGroundCollision"
+	var ground_shape := CollisionShape3D.new()
+	var trimesh_shape := mi.mesh.create_trimesh_shape()
+	if trimesh_shape != null:
+		ground_shape.shape = trimesh_shape
+	else:
+		var fallback_box := BoxShape3D.new()
+		fallback_box.size = Vector3(1600.0, 1.0, 1600.0)
+		ground_shape.shape = fallback_box
+		ground_shape.position = Vector3(0.0, -0.5, center_z)
+	ground_body.add_child(ground_shape)
+	add_child(ground_body)
 
 
 func _terrain_vertex_color(h: float, wx: float, wz: float) -> Color:
@@ -354,6 +360,15 @@ func _build_sandbox_road_network() -> void:
 	plaza.position = Vector3(140.0, 0.0, -320.0)
 	plaza.material_override = asphalt
 	add_child(plaza)
+	var plaza_body := StaticBody3D.new()
+	plaza_body.name = "DriftPlazaCollision"
+	plaza_body.position = plaza.position
+	var plaza_col := CollisionShape3D.new()
+	var plaza_shape := BoxShape3D.new()
+	plaza_shape.size = p_mesh.size
+	plaza_col.shape = plaza_shape
+	plaza_body.add_child(plaza_col)
+	add_child(plaza_body)
 
 	for side in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
@@ -368,6 +383,17 @@ func _add_road_strip(center: Vector3, sz: Vector2, asphalt: Material, line_mat: 
 	road.position = center
 	road.material_override = asphalt
 	add_child(road)
+
+	# Every road section is a real drivable surface, not a floating visual plane.
+	var road_body := StaticBody3D.new()
+	road_body.name = "SandboxRoadCollision"
+	road_body.position = center
+	var road_col := CollisionShape3D.new()
+	var road_shape := BoxShape3D.new()
+	road_shape.size = box.size
+	road_col.shape = road_shape
+	road_body.add_child(road_col)
+	add_child(road_body)
 
 	var length: float = sz.y if along_z else sz.x
 	var steps: int = int(length / 18.0)
@@ -385,11 +411,22 @@ func _add_road_strip(center: Vector3, sz: Vector2, asphalt: Material, line_mat: 
 	var curb_mesh: BoxMesh = BoxMesh.new()
 	curb_mesh.size = Vector3(1.1, 0.28, length) if along_z else Vector3(length, 0.28, 1.1)
 	for side in [-1.0, 1.0]:
+		var curb_pos := center + (Vector3(side * half_w, 0.12, 0.0) if along_z else Vector3(0.0, 0.12, side * half_w))
 		var curb: MeshInstance3D = MeshInstance3D.new()
 		curb.mesh = curb_mesh
 		curb.material_override = curb_mat
-		curb.position = center + (Vector3(side * half_w, 0.12, 0.0) if along_z else Vector3(0.0, 0.12, side * half_w))
+		curb.position = curb_pos
 		add_child(curb)
+
+		var curb_body := StaticBody3D.new()
+		curb_body.name = "SandboxCurbCollision"
+		curb_body.position = curb_pos
+		var curb_col := CollisionShape3D.new()
+		var curb_shape := BoxShape3D.new()
+		curb_shape.size = curb_mesh.size
+		curb_col.shape = curb_shape
+		curb_body.add_child(curb_col)
+		add_child(curb_body)
 
 
 func _add_street_lamp(pos: Vector3, yaw: float, add_light: bool) -> void:
