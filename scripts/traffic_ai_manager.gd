@@ -388,6 +388,18 @@ func _get_sandbox_signal_green(direction: float) -> bool:
 	return phase >= 12.0 and phase < 22.0
 
 
+func _is_approaching_red_sandbox_signal(node: Node3D, direction: float) -> bool:
+	if not _is_sandbox_mode() or absf(float(node.position.x)) > 6.0:
+		return false
+	if _get_sandbox_signal_green(direction):
+		return false
+	for crossing_z in SANDBOX_SIGNAL_ZS:
+		var distance_ahead := (crossing_z - node.global_position.z) * direction
+		if distance_ahead > 0.0 and distance_ahead < 18.0:
+			return true
+	return false
+
+
 func _get_sandbox_signal_speed_cap(node: Node3D, direction: float) -> float:
 	# Stop the two center-road traffic lanes at the four zebra crossings.
 	# Brake progressively from 18 m away instead of snapping to zero.
@@ -501,7 +513,9 @@ func _physics_process(delta: float) -> void:
 				target_speed = minf(target_speed, lerpf(following_speed, target_speed, gap_factor))
 
 		# Sandbox traffic obeys the animated lights at zebra crossings.
-		target_speed = minf(target_speed,_get_sandbox_signal_speed_cap(node,direction))
+		var red_signal_ahead := _is_approaching_red_sandbox_signal(node,direction)
+		var signal_speed_cap := _get_sandbox_signal_speed_cap(node,direction)
+		target_speed = minf(target_speed,signal_speed_cap)
 
 		# Any vehicle whose lane overlaps the player must react, including
 		# oncoming traffic if the player drifts across the center line.
@@ -513,7 +527,7 @@ func _physics_process(delta: float) -> void:
 		# Slower vehicles may overtake using the adjacent lane in their own
 		# direction. A clear longitudinal gap is required before moving sideways.
 		vehicle["lane_change_cooldown"] = maxf(0.0,float(vehicle["lane_change_cooldown"])-delta)
-		if target_speed < float(vehicle["cruise_speed"])*0.72 and float(vehicle["lane_change_cooldown"]) <= 0.0:
+		if not red_signal_ahead and target_speed < float(vehicle["cruise_speed"])*0.72 and float(vehicle["lane_change_cooldown"]) <= 0.0:
 			_try_lane_change(vehicle,node,player_pos)
 
 		var target_lane_x := float(vehicle["target_lane_x"])
