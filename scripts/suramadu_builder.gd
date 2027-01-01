@@ -888,6 +888,54 @@ func _build_warung(pos: Vector3, yaw: float) -> void:
 	body.material_override = _make_pbr_mat(Color(0.26, 0.20, 0.16), 0.85)
 	root.add_child(body)
 
+	var counter := MeshInstance3D.new()
+	var counter_mesh := BoxMesh.new()
+	counter_mesh.size = Vector3(0.68,0.78,2.9)
+	counter.mesh = counter_mesh
+	counter.position = Vector3(2.55,0.48,0.0)
+	counter.material_override = _make_pbr_mat(Color(0.30,0.18,0.10),0.72)
+	root.add_child(counter)
+
+	var awning := MeshInstance3D.new()
+	var awning_mesh := BoxMesh.new()
+	awning_mesh.size = Vector3(1.85,0.18,5.7)
+	awning.mesh = awning_mesh
+	awning.position = Vector3(2.55,3.0,0.0)
+	awning.material_override = _make_pbr_mat(Color(0.72,0.09,0.07),0.56,0.0,Color(0.34,0.025,0.018),0.38)
+	root.add_child(awning)
+
+	var shop_label := Label3D.new()
+	shop_label.text = "WARUNG MADURA"
+	shop_label.font_size = 30
+	shop_label.pixel_size = 0.008
+	shop_label.position = Vector3(3.18,2.55,0.0)
+	shop_label.rotation.y = -PI*0.5
+	shop_label.modulate = Color(1.0,0.88,0.58)
+	shop_label.outline_size = 8
+	shop_label.outline_modulate = Color(0.12,0.055,0.025)
+	root.add_child(shop_label)
+
+	var table_mat := _make_pbr_mat(Color(0.30,0.18,0.10),0.76)
+	for table_z in [-1.55,1.55]:
+		var table := MeshInstance3D.new()
+		var table_mesh := CylinderMesh.new()
+		table_mesh.top_radius = 0.48
+		table_mesh.bottom_radius = 0.42
+		table_mesh.height = 0.12
+		table.mesh = table_mesh
+		table.position = Vector3(4.1,0.78,table_z)
+		table.material_override = table_mat
+		root.add_child(table)
+		var table_leg := MeshInstance3D.new()
+		var leg_mesh := CylinderMesh.new()
+		leg_mesh.top_radius = 0.055
+		leg_mesh.bottom_radius = 0.07
+		leg_mesh.height = 0.72
+		table_leg.mesh = leg_mesh
+		table_leg.position = Vector3(4.1,0.36,table_z)
+		table_leg.material_override = table_mat
+		root.add_child(table_leg)
+
 	var banner: MeshInstance3D = MeshInstance3D.new()
 	var bnm: BoxMesh = BoxMesh.new()
 	bnm.size = Vector3(0.2, 1.0, 5.4)
