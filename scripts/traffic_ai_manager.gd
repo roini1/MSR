@@ -81,6 +81,19 @@ func _spawn_z_for_player(player_z: float, direction: float, ahead_distance: floa
 	return player_z + direction * ahead_distance
 
 
+func _prepare_traffic_visual(node: Node) -> void:
+	# Imported BUSSID packs can contain many mesh/material nodes. Keep their
+	# visual detail, but disable per-mesh shadow casting on ambient traffic to
+	# reduce the cost of 18 moving vehicles on Helio G99-class GPUs.
+	if node is GeometryInstance3D:
+		(node as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if node is MeshInstance3D:
+		var mesh_node := node as MeshInstance3D
+		mesh_node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	for child in node.get_children():
+		_prepare_traffic_visual(child)
+
+
 func _spawn_vehicle(idx: int) -> Dictionary:
 	var lane: Dictionary = _get_lane_for_index(idx)
 	var preset: Dictionary = _pick_preset(str(lane["type"]))
@@ -93,10 +106,15 @@ func _spawn_vehicle(idx: int) -> Dictionary:
 	if ResourceLoader.exists(glb_path):
 		var packed := load(glb_path) as PackedScene
 		if packed != null:
-			root.add_child(packed.instantiate())
+			var imported_vehicle := packed.instantiate()
+			root.add_child(imported_vehicle)
+			_prepare_traffic_visual(imported_vehicle)
+			root.add_to_group("traffic_vehicle")
 		else:
+			push_warning("MSR traffic: gagal memuat model " + glb_path + ", memakai model fallback.")
 			_build_fallback(root, preset, size, wheel_nodes)
 	else:
+		push_warning("MSR traffic: aset tidak ditemukan " + glb_path + ", memakai model fallback.")
 		_build_fallback(root, preset, size, wheel_nodes)
 
 	var direction := float(lane["dir"])
