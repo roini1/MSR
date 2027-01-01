@@ -753,7 +753,8 @@ func _build_spbu(pos: Vector3) -> void:
 	light.light_color = Color(0.96, 0.98, 1.0)
 	light.light_energy = 14.0
 	light.omni_range = 38.0
-	light.shadow_enabled = true
+	# The canopy light is decorative; avoid a costly mobile point-light shadow.
+	light.shadow_enabled = false
 	root.add_child(light)
 
 
