@@ -8,7 +8,7 @@ var pedestrian_count: int = 8
 const SPAWN_RANGE_AHEAD: float = 295.0
 const DESPAWN_RANGE_BEHIND: float = 105.0
 const SAFE_SPAWN_DIST: float = 52.0
-const SANDBOX_SIGNAL_ZS: Array[float] = [100.0,-180.0,-460.0,-740.0]
+const SANDBOX_SIGNAL_ZS: Array[float] = [800.0,350.0,-180.0,-700.0,-1250.0,-1600.0]
 
 const PACK_1 := "res://assets/traffic/full_pack_traffic_bussid_part_1.glb"
 const PACK_2 := "res://assets/traffic/pack_traffic_bussid_part_2.glb"
