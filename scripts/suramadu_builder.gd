@@ -12,6 +12,8 @@ const MAIN_DECK_HEIGHT: float = 35.0
 
 var is_sandbox: bool = false
 var noise: FastNoiseLite
+var palm_ambient: Array[Dictionary] = []
+var ambient_clock: float = 0.0
 
 
 func _ready() -> void:
@@ -35,6 +37,21 @@ func _ready() -> void:
 	else:
 		_build_suramadu_bridge()
 		_build_madura_shoreline_horizon()
+
+
+func _process(delta: float) -> void:
+	if palm_ambient.is_empty():
+		return
+	ambient_clock += delta
+	# Very small, phase-offset wind sway makes the coconut palms feel alive
+	# without animating mesh vertices or adding per-tree physics.
+	for item in palm_ambient:
+		var tree := item["node"] as Node3D
+		if not is_instance_valid(tree):
+			continue
+		var phase := float(item["phase"]) + ambient_clock * float(item["wind_speed"])
+		var base_yaw := float(item["yaw"])
+		tree.rotation = Vector3(sin(phase) * 0.018, base_yaw, cos(phase * 0.83) * 0.012)
 
 
 func _detect_sandbox_mode() -> bool:
@@ -814,6 +831,12 @@ func _build_madura_vegetation() -> void:
 		tree_root.position = Vector3(tx,_sandbox_ground_height(tx,tz),tz)
 		tree_root.rotation.y = rng.randf_range(0.0,TAU)
 		add_child(tree_root)
+		palm_ambient.append({
+			"node":tree_root,
+			"phase":rng.randf_range(0.0,TAU),
+			"yaw":tree_root.rotation.y,
+			"wind_speed":rng.randf_range(0.72,1.18)
+		})
 		if palm_scene != null:
 			var palm := palm_scene.instantiate() as Node3D
 			if palm != null:
