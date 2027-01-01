@@ -139,6 +139,10 @@ func _create_person(index: int) -> Dictionary:
 	return {
 		"root":root,"torso":torso,"head":head,"arms":arms,"legs":legs,
 		"phase":rng.randf_range(0.0,TAU),
+		"gait_rate":rng.randf_range(4.2,6.2),
+		"stride":rng.randf_range(0.30,0.43),
+		"sway_phase":rng.randf_range(0.0,TAU),
+		"look_phase":rng.randf_range(0.0,TAU),
 		"speed":0.0 if idle else rng.randf_range(0.65,1.25),
 		"direction":-1.0 if rng.randf()<0.5 else 1.0,
 		"side":-1.0 if index%2==0 else 1.0,
@@ -241,12 +245,18 @@ func _process(delta: float) -> void:
 			if absf(relative) > RECYCLE_DISTANCE:
 				_place_person(person, false)
 
-		person["phase"] = float(person["phase"]) + delta * (1.8 if bool(person["idle"]) else float(person["speed"])*5.0)
+		var idle_person := bool(person["idle"])
+		var gait_rate := 1.8 if idle_person else float(person["gait_rate"]) * clampf(float(person["speed"]), 0.65, 1.25)
+		person["phase"] = float(person["phase"]) + delta * gait_rate
+		person["sway_phase"] = float(person["sway_phase"]) + delta * (0.7 + float(person["speed"]) * 0.35)
+		person["look_phase"] = float(person["look_phase"]) + delta * 0.31
 		var phase := float(person["phase"])
-		var swing := sin(phase) * (0.12 if bool(person["idle"]) else 0.38)
+		var sway_phase := float(person["sway_phase"])
+		var look_phase := float(person["look_phase"])
+		var swing := sin(phase) * (0.12 if idle_person else float(person["stride"]))
 		var torso := person["torso"] as Node3D
 		var head := person["head"] as Node3D
-		if bool(person["idle"]):
+		if idle_person:
 			# Small independent behaviours make the roadside crowd feel less cloned:
 			# looking around, checking a phone, or gesturing during a conversation.
 			if str(person["activity"]) == "phone":
@@ -269,11 +279,15 @@ func _process(delta: float) -> void:
 				var leg := person["legs"][i] as Node3D
 				leg.rotation.x = move_toward(leg.rotation.x,0.0,delta*4.0)
 		else:
+			# Independent weight shift and head glances keep walkers from looking synchronised.
 			torso.position.y = 1.12 + absf(sin(phase))*0.025
+			torso.rotation.z = sin(sway_phase) * 0.018
 			head.rotation.x = 0.0
-			head.rotation.y = 0.0
+			head.rotation.y = sin(look_phase) * 0.09
+			root.rotation.y += sin(sway_phase * 0.5) * delta * 0.012
 			for i in range(2):
 				var arm := person["arms"][i] as Node3D
 				var leg := person["legs"][i] as Node3D
 				leg.rotation.x = swing if i == 0 else -swing
 				arm.rotation.x = -swing*0.72 if i == 0 else swing*0.72
+				arm.rotation.z = sin(phase * 0.5 + float(i) * PI) * 0.025
