@@ -3,7 +3,7 @@ extends Node3D
 ## Each traffic instance keeps only one real vehicle model from the GLB pack,
 ## then normalises its measured bounds to a road-realistic length.
 
-const MAX_VEHICLES: int = 16
+var max_vehicles: int = 16
 const SPAWN_RANGE_AHEAD: float = 295.0
 const DESPAWN_RANGE_BEHIND: float = 105.0
 const SAFE_SPAWN_DIST: float = 52.0
@@ -74,13 +74,35 @@ func _ready() -> void:
 	add_child(_model_cache_root)
 
 
+func set_quality_preset(preset: String) -> void:
+	var desired_count := 13
+	match preset:
+		"potato":
+			desired_count = 6
+		"low":
+			desired_count = 9
+		"high":
+			desired_count = 16
+		_:
+			desired_count = 13
+	if desired_count == max_vehicles:
+		return
+	max_vehicles = desired_count
+	if not vehicles.is_empty():
+		_clear_traffic()
+		player_car = get_tree().get_first_node_in_group("player_vehicle") as Node3D
+		if player_car != null:
+			_traffic_initializing = true
+			call_deferred("_init_traffic")
+
+
 func _init_traffic() -> void:
 	_traffic_clock = 0.0
 	player_car = get_tree().get_first_node_in_group("player_vehicle") as Node3D
 	if player_car == null:
 		_traffic_initializing = false
 		return
-	for i in range(MAX_VEHICLES):
+	for i in range(max_vehicles):
 		vehicles.append(_spawn_vehicle(i))
 	_traffic_initializing = false
 
