@@ -333,6 +333,25 @@ func _collect_all_meshes(node: Node, out: Array[MeshInstance3D]) -> void:
 		_collect_all_meshes(child, out)
 
 
+func _create_dynamic_front_lights() -> void:
+	if find_child("MSRDynamicFrontLights",true,false) != null:
+		return
+	var light_root := Node3D.new()
+	light_root.name = "MSRDynamicFrontLights"
+	add_child(light_root)
+	for side in [-1.0,1.0]:
+		var headlight := SpotLight3D.new()
+		headlight.name = "Headlight_%s" % ("L" if side < 0.0 else "R")
+		headlight.position = Vector3(side * 0.52, 0.78, -1.92)
+		headlight.rotation_degrees.x = -3.0
+		headlight.light_color = Color(1.0, 0.88, 0.68)
+		headlight.light_energy = 1.65
+		headlight.spot_range = 52.0
+		headlight.spot_angle = 32.0
+		headlight.shadow_enabled = false
+		light_root.add_child(headlight)
+
+
 func _create_dynamic_rear_lights() -> void:
 	if find_child("MSRDynamicRearLights",true,false) != null:
 		return
