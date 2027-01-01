@@ -402,14 +402,22 @@ func _physics_process(delta: float) -> void:
 
 func _update_wheel_visuals(delta: float, forward_speed: float, target_steer_rad: float) -> void:
 	_steer_angle = lerpf(_steer_angle, target_steer_rad, clampf(delta * steer_speed, 0.0, 1.0))
-	_wheel_spin_angle += (forward_speed / maxf(wheel_radius, 0.1)) * delta
+	var spin_delta: float = (forward_speed / maxf(wheel_radius, 0.1)) * delta
+	_wheel_spin_angle = fposmod(_wheel_spin_angle + spin_delta, TAU)
 
 	for sp in front_steer_pivots:
-		sp.rotation = Vector3(0.0, _steer_angle, 0.0)
+		if is_instance_valid(sp):
+			sp.rotation.y = _steer_angle
+
+	# MSRCarRig aligns each spin pivot's local X axis to the measured tyre axle.
+	# Apply a local incremental rotation so the authored axle basis is preserved.
+	# Assigning Euler rotation here would erase that basis and make the wheels wobble.
 	for spin in front_spin_pivots:
-		spin.rotation = Vector3(-_wheel_spin_angle, 0.0, 0.0)
+		if is_instance_valid(spin):
+			spin.rotate_object_local(Vector3.RIGHT, -spin_delta)
 	for spin in rear_spin_pivots:
-		spin.rotation = Vector3(-_wheel_spin_angle, 0.0, 0.0)
+		if is_instance_valid(spin):
+			spin.rotate_object_local(Vector3.RIGHT, -spin_delta)
 
 
 func stop_for_exit() -> void:
