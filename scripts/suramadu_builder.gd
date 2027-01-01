@@ -473,26 +473,30 @@ func _add_road_strip(center: Vector3, sz: Vector2, asphalt: Material, line_mat: 
 		edge_mark.position = center + (Vector3(side*(road_half_width-0.55),0.047,0.0) if along_z else Vector3(0.0,0.047,side*(road_half_width-0.55)))
 		add_child(edge_mark)
 
-	var half_w: float = road_half_width + 0.65
-	var curb_mesh: BoxMesh = BoxMesh.new()
-	curb_mesh.size = Vector3(1.1,0.28,length) if along_z else Vector3(length,0.28,1.1)
-	for side in [-1.0,1.0]:
-		var curb_pos := center + (Vector3(side * half_w,0.12,0.0) if along_z else Vector3(0.0,0.12,side*half_w))
-		var curb: MeshInstance3D = MeshInstance3D.new()
-		curb.mesh = curb_mesh
-		curb.material_override = curb_mat
-		curb.position = curb_pos
-		add_child(curb)
+	# Trotoar hanya dipasang di sisi jalan utama yang memanjang.
+	# Jalan silang tidak boleh membuat balok kerb melintang dan menutup
+	# jalur kendaraan pada persimpangan.
+	if along_z:
+		var half_w: float = road_half_width + 0.72
+		var curb_mesh: BoxMesh = BoxMesh.new()
+		curb_mesh.size = Vector3(0.48,0.16,length)
+		for side in [-1.0,1.0]:
+			var curb_pos := center + Vector3(side * half_w,0.08,0.0)
+			var curb: MeshInstance3D = MeshInstance3D.new()
+			curb.mesh = curb_mesh
+			curb.material_override = curb_mat
+			curb.position = curb_pos
+			add_child(curb)
 
-		var curb_body := StaticBody3D.new()
-		curb_body.name = "SandboxCurbCollision"
-		curb_body.position = curb_pos
-		var curb_col := CollisionShape3D.new()
-		var curb_shape := BoxShape3D.new()
-		curb_shape.size = curb_mesh.size
-		curb_col.shape = curb_shape
-		curb_body.add_child(curb_col)
-		add_child(curb_body)
+			var curb_body := StaticBody3D.new()
+			curb_body.name = "SandboxCurbCollision"
+			curb_body.position = curb_pos
+			var curb_col := CollisionShape3D.new()
+			var curb_shape := BoxShape3D.new()
+			curb_shape.size = curb_mesh.size
+			curb_col.shape = curb_shape
+			curb_body.add_child(curb_col)
+			add_child(curb_body)
 
 
 func _add_sandbox_traffic_signal(world_pos: Vector3, direction: float) -> void:
