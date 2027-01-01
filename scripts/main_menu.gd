@@ -235,13 +235,13 @@ func _build_garage_panel() -> void:
 	garage_panel.visible = false
 	garage_panel.z_index = 30
 	garage_panel.anchor_left = 0.5
-	garage_panel.anchor_top = 0.5
+	garage_panel.anchor_top = 0.04
 	garage_panel.anchor_right = 0.5
-	garage_panel.anchor_bottom = 0.5
+	garage_panel.anchor_bottom = 0.96
 	garage_panel.offset_left = -245
-	garage_panel.offset_top = -205
+	garage_panel.offset_top = 0.0
 	garage_panel.offset_right = 245
-	garage_panel.offset_bottom = 205
+	garage_panel.offset_bottom = 0.0
 	garage_panel.add_theme_stylebox_override(
 		"panel",
 		_make_panel_style(Color(0.025, 0.04, 0.065, 0.98), Color(0.90, 0.18, 0.20, 0.90), 18)
@@ -264,26 +264,34 @@ func _build_garage_panel() -> void:
 	close.pressed.connect(func(): garage_panel.hide())
 	heading.add_child(close)
 
-	_build_dealer_preview(column)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	column.add_child(scroll)
+	var content := VBoxContainer.new()
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(content)
+
+	_build_dealer_preview(content)
 	garage_car_label = _make_label("PORSCHE 911 (930)", 18)
 	garage_car_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(garage_car_label)
+	content.add_child(garage_car_label)
 
 	cash_balance_label = _make_label("SALDO RP  •  Rp100.000", 12, Color(0.32, 0.96, 0.58))
 	cash_balance_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(cash_balance_label)
+	content.add_child(cash_balance_label)
 
 	upgrade_notice_label = _make_label("MISI UNTUK MENDAPATKAN RP", 10, Color(0.68,0.78,0.90))
 	upgrade_notice_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(upgrade_notice_label)
+	content.add_child(upgrade_notice_label)
 
 	garage_index_label = _make_label("CAR 1 / 1", 10, Color(0.65, 0.74, 0.86))
 	garage_index_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(garage_index_label)
+	content.add_child(garage_index_label)
 
 	var selector := HBoxContainer.new()
 	selector.alignment = BoxContainer.ALIGNMENT_CENTER
-	column.add_child(selector)
+	content.add_child(selector)
 
 	var previous := Button.new()
 	previous.text = "◀"
@@ -300,11 +308,11 @@ func _build_garage_panel() -> void:
 	dealer_action_btn = Button.new()
 	dealer_action_btn.custom_minimum_size.y = 38
 	dealer_action_btn.pressed.connect(_on_dealer_action_pressed)
-	column.add_child(dealer_action_btn)
+	content.add_child(dealer_action_btn)
 
-	engine_bar = _create_stat_bar(column, "ENGINE", 6200.0, Color(0.95, 0.30, 0.24))
-	handling_bar = _create_stat_bar(column, "HANDLING", 0.70, Color(0.20, 0.65, 0.96))
-	nitro_bar = _create_stat_bar(column, "NITRO", 2.6, Color(1.0, 0.72, 0.22))
+	engine_bar = _create_stat_bar(content, "ENGINE", 6200.0, Color(0.95, 0.30, 0.24))
+	handling_bar = _create_stat_bar(content, "HANDLING", 0.70, Color(0.20, 0.65, 0.96))
+	nitro_bar = _create_stat_bar(content, "NITRO", 2.6, Color(1.0, 0.72, 0.22))
 
 	engine_btn = Button.new()
 	engine_btn.pressed.connect(func():
@@ -313,7 +321,7 @@ func _build_garage_panel() -> void:
 			upgrade_notice_label.text = "UPGRADE MESIN BERHASIL" if purchased else "RP TIDAK CUKUP ATAU LEVEL MAKSIMUM"
 			_refresh_ui()
 	)
-	column.add_child(engine_btn)
+	content.add_child(engine_btn)
 
 	handling_btn = Button.new()
 	handling_btn.pressed.connect(func():
@@ -322,7 +330,7 @@ func _build_garage_panel() -> void:
 			upgrade_notice_label.text = "UPGRADE HANDLING BERHASIL" if purchased else "RP TIDAK CUKUP ATAU LEVEL MAKSIMUM"
 			_refresh_ui()
 	)
-	column.add_child(handling_btn)
+	content.add_child(handling_btn)
 
 	nitro_btn = Button.new()
 	nitro_btn.pressed.connect(func():
@@ -331,7 +339,7 @@ func _build_garage_panel() -> void:
 			upgrade_notice_label.text = "UPGRADE NITRO BERHASIL" if purchased else "RP TIDAK CUKUP ATAU LEVEL MAKSIMUM"
 			_refresh_ui()
 	)
-	column.add_child(nitro_btn)
+	content.add_child(nitro_btn)
 
 
 func _attempt_garage_upgrade(upgrade_type: String) -> void:
@@ -609,7 +617,7 @@ func _build_dealer_preview(parent: VBoxContainer) -> void:
 	dealer_preview_viewport.size = Vector2i(640, 220)
 	dealer_preview_viewport.own_world_3d = true
 	dealer_preview_viewport.transparent_bg = false
-	dealer_preview_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	dealer_preview_viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	preview_container.add_child(dealer_preview_viewport)
 
 	var world_root := Node3D.new()
@@ -634,7 +642,7 @@ func _build_dealer_preview(parent: VBoxContainer) -> void:
 	camera.position = Vector3(0.0, 1.65, 7.0)
 	camera.look_at(Vector3(0.0, 0.60, 0.0), Vector3.UP)
 	camera.fov = 42.0
-	dealer_preview_spin.add_child(camera)
+	world_root.add_child(camera)
 	camera.current = true
 
 	var key_light := DirectionalLight3D.new()
