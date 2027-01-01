@@ -37,7 +37,11 @@ func _spawn_crowd() -> void:
 	player = _find_player()
 	if player == null:
 		return
-	for i in range(CROWD_SIZE):
+	var crowd_count := CROWD_SIZE
+	var traffic_manager := get_node_or_null("/root/TrafficAI")
+	if traffic_manager != null and "pedestrian_count" in traffic_manager:
+		crowd_count = clampi(int(traffic_manager.get("pedestrian_count")), 0, CROWD_SIZE)
+	for i in range(crowd_count):
 		var person := _create_person(i)
 		add_child(person["root"])
 		_place_person(person, true)
