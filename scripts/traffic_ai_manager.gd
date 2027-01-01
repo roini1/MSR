@@ -86,6 +86,15 @@ func _clear_traffic() -> void:
 		if is_instance_valid(node):
 			node.queue_free()
 	vehicles.clear()
+
+	# Release cached imported BUSSID scenes when returning to the main menu.
+	# Keep the empty cache root so the autoload can be reused by the next run.
+	if _model_cache_root != null and is_instance_valid(_model_cache_root):
+		for cached_node in _model_cache_root.get_children():
+			cached_node.queue_free()
+	_vehicle_templates.clear()
+	_packed_models.clear()
+	player_car = null
 	_traffic_initializing = false
 
 
