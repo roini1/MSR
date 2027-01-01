@@ -320,6 +320,30 @@ func _build_madura_island_terrain() -> void:
 	add_child(ground_body)
 
 
+func _sandbox_ground_height(wx: float, wz: float) -> float:
+	# Match the vertex-height formula exactly so authored props rest on the
+	# visible Madura terrain rather than floating at a hard-coded Y=0.
+	var on_road := false
+	for xr in [-280.0, 0.0, 280.0]:
+		if absf(wx - xr) < 22.0 and wz <= 140.0 and wz >= -780.0:
+			on_road = true
+	for zr in [100.0, -180.0, -460.0, -740.0]:
+		if absf(wz - zr) < 22.0 and absf(wx) < 320.0:
+			on_road = true
+	if absf(wx - 140.0) < 72.0 and absf(wz + 320.0) < 72.0:
+		on_road = true
+	if on_road:
+		return -0.15
+	var dist_center := Vector2(wx, wz + 320.0).length()
+	var edge_fade := clampf(1.0 - smoothstep(620.0, 880.0, dist_center), 0.0, 1.0)
+	var raw_noise := noise.get_noise_2d(wx, wz)
+	var road_zone := smoothstep(320.0, 560.0, maxf(absf(wx), absf(wz + 320.0)))
+	var height := -0.12 + maxf(0.0, raw_noise + 0.25) * 42.0 * road_zone * edge_fade
+	if edge_fade < 0.35:
+		height = lerpf(-5.5, height, edge_fade / 0.35)
+	return height
+
+
 func _terrain_vertex_color(h: float, wx: float, wz: float) -> Color:
 	if h < -1.2:
 		return Color(0.42, 0.36, 0.25)
@@ -577,7 +601,7 @@ func _build_madura_house(pos: Vector3, yaw: float, idx: int) -> void:
 		if packed != null:
 			var holder := Node3D.new()
 			holder.name = "MaduraHouse_%02d" % idx
-			holder.position = pos
+			holder.position = Vector3(pos.x, _sandbox_ground_height(pos.x, pos.z), pos.z)
 			holder.rotation.y = yaw
 			add_child(holder)
 			var model := packed.instantiate() as Node3D
@@ -647,7 +671,7 @@ func _build_madura_house(pos: Vector3, yaw: float, idx: int) -> void:
 
 func _build_mosque(pos: Vector3) -> void:
 	var root: Node3D = Node3D.new()
-	root.position = pos
+	root.position = Vector3(pos.x, _sandbox_ground_height(pos.x, pos.z), pos.z)
 	add_child(root)
 
 	var white_mat: StandardMaterial3D = _make_pbr_mat(Color(0.90, 0.91, 0.88), 0.72)
@@ -700,7 +724,7 @@ func _build_mosque(pos: Vector3) -> void:
 
 func _build_spbu(pos: Vector3) -> void:
 	var root: Node3D = Node3D.new()
-	root.position = pos
+	root.position = Vector3(pos.x, _sandbox_ground_height(pos.x, pos.z), pos.z)
 	add_child(root)
 
 	var red_mat: StandardMaterial3D = _make_pbr_mat(Color(0.86, 0.14, 0.14), 0.35, 0.25, Color(0.92, 0.14, 0.14), 1.4)
@@ -735,7 +759,7 @@ func _build_spbu(pos: Vector3) -> void:
 
 func _build_warung(pos: Vector3, yaw: float) -> void:
 	var root: Node3D = Node3D.new()
-	root.position = pos
+	root.position = Vector3(pos.x, _sandbox_ground_height(pos.x, pos.z), pos.z)
 	root.rotation.y = yaw
 	add_child(root)
 
@@ -786,7 +810,7 @@ func _build_madura_vegetation() -> void:
 			continue
 		var tree_root := Node3D.new()
 		tree_root.name = "CoconutPalm_%02d" % planted
-		tree_root.position = Vector3(tx,0.0,tz)
+		tree_root.position = Vector3(tx,_sandbox_ground_height(tx,tz),tz)
 		tree_root.rotation.y = rng.randf_range(0.0,TAU)
 		add_child(tree_root)
 		if palm_scene != null:
@@ -795,7 +819,7 @@ func _build_madura_vegetation() -> void:
 				tree_root.add_child(palm)
 				_fit_prop_to_height(palm, rng.randf_range(8.0,11.0))
 		else:
-			_build_coconut_tree(Vector3(tx,0.0,tz),rng.randf_range(0.85,1.35))
+			_build_coconut_tree(Vector3(tx,_sandbox_ground_height(tx,tz),tz),rng.randf_range(0.85,1.35))
 			tree_root.queue_free()
 		planted += 1
 
