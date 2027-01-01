@@ -338,21 +338,27 @@ func _build_madura_island_terrain() -> void:
 	mi.material_override = t_mat
 	add_child(mi)
 
-	# Build a single static concave collider from exactly the rendered triangles.
+	# Use a HeightMapShape3D built from the exact same sampled heights.
+	# It avoids one-sided triangle edge cases and is lighter than a concave mesh
+	# for a large walkable terrain on Android.
 	var ground_body := StaticBody3D.new()
 	ground_body.name = "IslandGroundCollision"
 	ground_body.collision_layer = 1
 	ground_body.collision_mask = 1
+	var heightmap := HeightMapShape3D.new()
+	heightmap.map_width = grid_w + 1
+	heightmap.map_depth = grid_l + 1
+	var height_data := PackedFloat32Array()
+	for h in heights:
+		height_data.append(float(h))
+	heightmap.map_data = height_data
 	var ground_shape := CollisionShape3D.new()
-	var trimesh_shape := mi.mesh.create_trimesh_shape()
-	if trimesh_shape != null:
-		ground_shape.shape = trimesh_shape
-	else:
-		push_warning("MSR: Terrain trimesh failed; using a broad walkable island base.")
-		var fallback_box := BoxShape3D.new()
-		fallback_box.size = Vector3(650.0,0.35,2700.0)
-		ground_shape.shape = fallback_box
-		ground_shape.position = Vector3(0.0,-0.32,center_z)
+	ground_shape.name = "IslandHeightMap"
+	ground_shape.shape = heightmap
+	# HeightMapShape3D samples are one unit apart around its local origin.
+	# Scale X/Z to the same spacing as the rendered grid and center it below.
+	ground_shape.scale = Vector3(world_w / float(grid_w),1.0,world_l / float(grid_l))
+	ground_shape.position = Vector3(0.0,0.0,center_z)
 	ground_body.add_child(ground_shape)
 	add_child(ground_body)
 
