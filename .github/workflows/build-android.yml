@@ -1,5 +1,9 @@
 name: Build Madura Street Racing APK (Godot 4.3)
 
+concurrency:
+  group: msr-android-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: [ main, master ]
