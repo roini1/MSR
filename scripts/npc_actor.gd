@@ -27,6 +27,17 @@ func _ready() -> void:
 	add_to_group("npcs")
 	anim_phase = randf() * TAU
 
+	var npc_body := StaticBody3D.new()
+	npc_body.name = "NPCPhysicsBody"
+	var npc_collision := CollisionShape3D.new()
+	var npc_capsule := CapsuleShape3D.new()
+	npc_capsule.radius = 0.25
+	npc_capsule.height = 1.72
+	npc_collision.shape = npc_capsule
+	npc_collision.position.y = 0.86
+	npc_body.add_child(npc_collision)
+	add_child(npc_body)
+
 	body_root = Node3D.new()
 	add_child(body_root)
 
