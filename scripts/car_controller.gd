@@ -388,8 +388,8 @@ func _physics_process(delta: float) -> void:
 	if throttle > 0.01:
 		# A mild torque falloff keeps the Porsche quick off the line without
 		# allowing unrealistic acceleration all the way to terminal speed.
-		var speed_ratio := clampf(absf(_current_speed) / maxf(target_max,1.0),0.0,1.0)
-		var torque_factor := lerpf(1.0,0.48,speed_ratio)
+		var torque_speed_ratio := clampf(absf(_current_speed) / maxf(target_max,1.0),0.0,1.0)
+		var torque_factor := lerpf(1.0,0.48,torque_speed_ratio)
 		_current_speed += accel_rate * throttle * boost_mul * torque_factor * delta
 	elif brake > 0.01:
 		if _current_speed > 0.6:
