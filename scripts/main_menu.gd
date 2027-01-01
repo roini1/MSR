@@ -219,6 +219,7 @@ func _select_mode(mode: String) -> void:
 	selected_mode = mode
 	if get_node_or_null("/root/GameState") != null:
 		GameState.selected_mode = mode
+		GameState.save_progress()
 	_refresh_ui()
 
 
@@ -287,7 +288,7 @@ func _build_garage_panel() -> void:
 	engine_btn = Button.new()
 	engine_btn.pressed.connect(func():
 		if get_node_or_null("/root/GameState") != null:
-			GameState.engine_level = (GameState.engine_level + 1) % 6
+			GameState.upgrade_engine()
 			_refresh_ui()
 	)
 	column.add_child(engine_btn)
@@ -295,7 +296,7 @@ func _build_garage_panel() -> void:
 	handling_btn = Button.new()
 	handling_btn.pressed.connect(func():
 		if get_node_or_null("/root/GameState") != null:
-			GameState.handling_level = (GameState.handling_level + 1) % 6
+			GameState.upgrade_handling()
 			_refresh_ui()
 	)
 	column.add_child(handling_btn)
@@ -303,7 +304,7 @@ func _build_garage_panel() -> void:
 	nitro_btn = Button.new()
 	nitro_btn.pressed.connect(func():
 		if get_node_or_null("/root/GameState") != null:
-			GameState.nitro_level = (GameState.nitro_level + 1) % 6
+			GameState.upgrade_nitro()
 			_refresh_ui()
 	)
 	column.add_child(nitro_btn)
@@ -509,6 +510,7 @@ func _build_settings_panel() -> void:
 func _on_play_pressed() -> void:
 	if get_node_or_null("/root/GameState") != null:
 		GameState.selected_mode = selected_mode
+		GameState.save_progress()
 
 	if ResourceLoader.exists(LOADING_SCENE_PATH):
 		var loading_script := load("res://scripts/loading_screen.gd") as GDScript
@@ -546,6 +548,7 @@ func _change_car(direction: int) -> void:
 	if count <= 0:
 		return
 	GameState.selected_car_index = posmod(GameState.selected_car_index + direction, count)
+	GameState.save_progress()
 	_refresh_ui()
 
 
