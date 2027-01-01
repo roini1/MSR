@@ -662,7 +662,16 @@ func _on_interact_pressed() -> void:
 
 
 func _on_menu_requested() -> void:
-	if ResourceLoader.exists(MAIN_MENU_PATH):
+	if not ResourceLoader.exists(MAIN_MENU_PATH):
+		push_error("Main menu tidak ditemukan: " + MAIN_MENU_PATH)
+		return
+	if ResourceLoader.exists("res://scenes/loading_screen.tscn"):
+		var loading_script := load("res://scripts/loading_screen.gd") as GDScript
+		if loading_script != null:
+			loading_script.target_scene_path = MAIN_MENU_PATH
+			loading_script.target_label = "KEMBALI KE MENU UTAMA..."
+		get_tree().change_scene_to_file("res://scenes/loading_screen.tscn")
+	else:
 		get_tree().change_scene_to_file(MAIN_MENU_PATH)
 
 
