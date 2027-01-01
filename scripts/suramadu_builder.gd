@@ -255,8 +255,6 @@ func _make_pbr_mat(col: Color, rough: float = 0.78, metal: float = 0.0, emit: Co
 # 4. TERRAIN PULAU MADURA (SANDBOX)
 # ==============================================================================
 func _sandbox_land_half_width(wz: float) -> float:
-	# Madura is a long, narrow limestone island. In this game the island's
-	# west-east axis follows the sandbox Z axis to match the driving route.
 	var along := clampf(absf(wz + 320.0) / 1400.0,0.0,1.0)
 	var taper := sqrt(maxf(0.0,1.0 - along * along))
 	var coast_variation := noise.get_noise_2d(0.0,wz * 0.018) * 18.0
@@ -289,7 +287,6 @@ func _build_madura_island_terrain() -> void:
 	var st: SurfaceTool = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-	# Elongated 2.8 km x 1.0 km island footprint, not a circular/square arena.
 	var grid_w: int = 80
 	var grid_l: int = 160
 	var world_w: float = 1000.0
@@ -319,13 +316,13 @@ func _build_madura_island_terrain() -> void:
 			var p01 := Vector3(x0,h01,z1)
 			var p11 := Vector3(x1,h11,z1)
 
-			# Upward-facing winding is essential for both rendering and walkable collision.
+			# Urutan clockwise dilihat dari +Y (front face Godot & normal mengarah ke atas)
 			st.set_color(_terrain_vertex_color(h00,x0,z0)); st.add_vertex(p00)
-			st.set_color(_terrain_vertex_color(h11,x1,z1)); st.add_vertex(p11)
 			st.set_color(_terrain_vertex_color(h10,x1,z0)); st.add_vertex(p10)
-			st.set_color(_terrain_vertex_color(h00,x0,z0)); st.add_vertex(p00)
-			st.set_color(_terrain_vertex_color(h01,x0,z1)); st.add_vertex(p01)
 			st.set_color(_terrain_vertex_color(h11,x1,z1)); st.add_vertex(p11)
+			st.set_color(_terrain_vertex_color(h00,x0,z0)); st.add_vertex(p00)
+			st.set_color(_terrain_vertex_color(h11,x1,z1)); st.add_vertex(p11)
+			st.set_color(_terrain_vertex_color(h01,x0,z1)); st.add_vertex(p01)
 
 	st.generate_normals()
 	var mi := MeshInstance3D.new()
@@ -335,12 +332,10 @@ func _build_madura_island_terrain() -> void:
 	t_mat.vertex_color_use_as_albedo = true
 	t_mat.roughness = 0.98
 	t_mat.metallic = 0.0
+	t_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mi.material_override = t_mat
 	add_child(mi)
 
-	# Use a HeightMapShape3D built from the exact same sampled heights.
-	# It avoids one-sided triangle edge cases and is lighter than a concave mesh
-	# for a large walkable terrain on Android.
 	var ground_body := StaticBody3D.new()
 	ground_body.name = "IslandGroundCollision"
 	ground_body.collision_layer = 1
@@ -355,8 +350,6 @@ func _build_madura_island_terrain() -> void:
 	var ground_shape := CollisionShape3D.new()
 	ground_shape.name = "IslandHeightMap"
 	ground_shape.shape = heightmap
-	# HeightMapShape3D samples are one unit apart around its local origin.
-	# Scale X/Z to the same spacing as the rendered grid and center it below.
 	ground_shape.scale = Vector3(world_w / float(grid_w),1.0,world_l / float(grid_l))
 	ground_shape.position = Vector3(0.0,0.0,center_z)
 	ground_body.add_child(ground_shape)
@@ -399,13 +392,10 @@ func _build_sandbox_road_network() -> void:
 	for zr in [800.0, 350.0, -180.0, -700.0, -1250.0, -1600.0]:
 		_add_road_strip(Vector3(0.0, 0.015, zr), Vector2(620.0, 18.0), asphalt, line_mat, curb_mat, false)
 
-	# Low-cost animated traffic signals at central-road intersections.
 	for crossing_z in [800.0,350.0,-180.0,-700.0,-1250.0,-1600.0]:
 		_add_sandbox_traffic_signal(Vector3(-10.8,0.0,crossing_z+7.0),-1.0)
 		_add_sandbox_traffic_signal(Vector3(10.8,0.0,crossing_z-7.0),1.0)
 
-	# Two prominent pedestrian crossings make the main sandbox junctions
-	# read like real town streets, while keeping the extra geometry tiny.
 	for crossing_z in [-180.0, -700.0, -1250.0]:
 		_add_zebra_crossing(Vector3(0.0,0.055,crossing_z-15.0),true,line_mat)
 		_add_zebra_crossing(Vector3(15.0,0.055,crossing_z),false,line_mat)
@@ -441,7 +431,6 @@ func _add_road_strip(center: Vector3, sz: Vector2, asphalt: Material, line_mat: 
 	road.material_override = asphalt
 	add_child(road)
 
-	# Every road section is a real drivable surface, not a floating visual plane.
 	var road_body := StaticBody3D.new()
 	road_body.name = "SandboxRoadCollision"
 	road_body.position = center
@@ -467,8 +456,6 @@ func _add_road_strip(center: Vector3, sz: Vector2, asphalt: Material, line_mat: 
 	var edge_mesh := BoxMesh.new()
 	edge_mesh.size = Vector3(0.12,0.032,length) if along_z else Vector3(length,0.032,0.12)
 	var road_half_width: float = (sz.x if along_z else sz.y) * 0.5
-	# Dashed white dividers for the two same-direction lanes on each side
-	# of the centre marking. Keep them segmented so intersections remain clear.
 	if along_z and road_half_width >= 8.5:
 		var divider_mesh := BoxMesh.new()
 		divider_mesh.size = Vector3(0.11,0.035,7.0)
@@ -486,7 +473,6 @@ func _add_road_strip(center: Vector3, sz: Vector2, asphalt: Material, line_mat: 
 		edge_mark.position = center + (Vector3(side*(road_half_width-0.55),0.047,0.0) if along_z else Vector3(0.0,0.047,side*(road_half_width-0.55)))
 		add_child(edge_mark)
 
-	# Continuous road edges also help the driver read the road at night or in rain.
 	var half_w: float = road_half_width + 0.65
 	var curb_mesh: BoxMesh = BoxMesh.new()
 	curb_mesh.size = Vector3(1.1,0.28,length) if along_z else Vector3(length,0.28,1.1)
@@ -663,7 +649,6 @@ func _build_madura_landmarks() -> void:
 		Vector3(-26.0, 0.0, -150.0), Vector3(26.0, 0.0, -320.0),
 		Vector3(-26.0, 0.0, -520.0), Vector3(26.0, 0.0, -590.0),
 		Vector3(-306.0, 0.0, -360.0), Vector3(306.0, 0.0, -520.0),
-		# Additional roadside homes distribute settlements along all four regencies.
 		Vector3(-34.0,0.0,820.0), Vector3(34.0,0.0,850.0),
 		Vector3(-34.0,0.0,260.0), Vector3(34.0,0.0,290.0),
 		Vector3(-34.0,0.0,-760.0), Vector3(34.0,0.0,-790.0),
@@ -765,8 +750,6 @@ func _fit_prop_to_width(prop: Node3D, target_width: float) -> void:
 
 
 func _build_madura_house(pos: Vector3, yaw: float, idx: int) -> void:
-	# Prefer the authored Indonesian shop-house / small-house GLB assets.
-	# They retain their original materials and are fitted to plausible real sizes.
 	var house_path := "res://assets/env/house_1.glb" if idx % 2 == 0 else "res://assets/env/house_2.glb"
 	if ResourceLoader.exists(house_path):
 		var packed := load(house_path) as PackedScene
@@ -793,7 +776,6 @@ func _build_madura_house(pos: Vector3, yaw: float, idx: int) -> void:
 				return
 			holder.queue_free()
 
-	# Fallback only when the optional imported house asset is missing.
 	var root: Node3D = Node3D.new()
 	root.position = pos
 	root.rotation.y = yaw
@@ -940,7 +922,6 @@ func _build_spbu(pos: Vector3) -> void:
 			pillar_collision.position = pillar.position
 			spbu_collision.add_child(pillar_collision)
 
-	# Roof clearance is high enough for cars and remains a real collision surface.
 	var canopy_collision := CollisionShape3D.new()
 	var canopy_shape := BoxShape3D.new()
 	canopy_shape.size = cm.size
@@ -953,7 +934,6 @@ func _build_spbu(pos: Vector3) -> void:
 	light.light_color = Color(0.96, 0.98, 1.0)
 	light.light_energy = 14.0
 	light.omni_range = 38.0
-	# The canopy light is decorative; avoid a costly mobile point-light shadow.
 	light.shadow_enabled = false
 	root.add_child(light)
 
@@ -1053,15 +1033,12 @@ func _build_madura_vegetation() -> void:
 	if ResourceLoader.exists("res://assets/env/palm_trees.glb"):
 		palm_scene = load("res://assets/env/palm_trees.glb") as PackedScene
 
-	# Real low-poly coconut palms replace the old repeated primitive fronds.
-	# 56 instances × 2 meshes gives a varied silhouette at a mobile-friendly cost.
 	var planted := 0
 	for i in range(520):
 		if planted >= 56:
 			break
 		var tz: float = rng.randf_range(-1660.0, 1020.0)
 		var tx: float = rng.randf_range(-500.0, 500.0)
-		# Keep palms on the island itself and clear of every road junction.
 		if absf(tx) > _sandbox_land_half_width(tz) - 24.0:
 			continue
 		if _is_sandbox_road(tx,tz):
@@ -1182,6 +1159,16 @@ func _build_suramadu_bridge() -> void:
 		col.position = Vector3(0.0, y_mid - 0.5, z_mid)
 		col.rotation.x = slope_rad
 		seg_col_body.add_child(col)
+
+		# Collision pembatas kiri, kanan, dan median tengah (tebal 1.0m agar tidak tembus saat ngebut)
+		for bx in [-14.75, 0.0, 14.75]:
+			var rail_col := CollisionShape3D.new()
+			var rail_shape := BoxShape3D.new()
+			rail_shape.size = Vector3(1.0, 1.8, actual_len + 0.4)
+			rail_col.shape = rail_shape
+			rail_col.position = Vector3(bx, y_mid + 0.9, z_mid)
+			rail_col.rotation.x = slope_rad
+			seg_col_body.add_child(rail_col)
 
 		_add_box_local(seg_root, Vector3(0.85, 0.95, actual_len), Vector3(0.0, 0.47, 0.0), concrete)
 
