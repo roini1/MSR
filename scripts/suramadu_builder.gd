@@ -1038,14 +1038,15 @@ func _build_madura_vegetation() -> void:
 	# Real low-poly coconut palms replace the old repeated primitive fronds.
 	# 56 instances × 2 meshes gives a varied silhouette at a mobile-friendly cost.
 	var planted := 0
-	for i in range(180):
+	for i in range(520):
 		if planted >= 56:
 			break
-		var tx: float = rng.randf_range(-520.0, 520.0)
-		var tz: float = rng.randf_range(-880.0, 180.0)
-		if absf(tx) < 18.0 or absf(tx - 280.0) < 18.0 or absf(tx + 280.0) < 18.0:
+		var tz: float = rng.randf_range(-1660.0, 1020.0)
+		var tx: float = rng.randf_range(-500.0, 500.0)
+		# Keep palms on the island itself and clear of every road junction.
+		if absf(tx) > _sandbox_land_half_width(tz) - 24.0:
 			continue
-		if absf(tz - 100.0) < 18.0 or absf(tz + 180.0) < 18.0 or absf(tz + 460.0) < 18.0 or absf(tz + 740.0) < 18.0:
+		if _is_sandbox_road(tx,tz):
 			continue
 		if absf(tx - 140.0) < 66.0 and absf(tz + 320.0) < 66.0:
 			continue
