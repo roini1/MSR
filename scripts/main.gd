@@ -101,12 +101,12 @@ func _apply_game_quality_preset() -> void:
 		var light := item as DirectionalLight3D
 		if light == null:
 			continue
-			if preset == "potato" or preset == "low":
-				light.shadow_enabled = false
-			else:
-				light.shadow_enabled = true
-				light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-				light.directional_shadow_max_distance = 90.0 if preset == "medium" else 125.0
+		if preset == "potato" or preset == "low":
+			light.shadow_enabled = false
+		else:
+			light.shadow_enabled = true
+			light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+			light.directional_shadow_max_distance = 90.0 if preset == "medium" else 125.0
 
 
 func _apply_rain_quality_budget() -> void:
