@@ -247,9 +247,6 @@ func _cache_imported_animations() -> void:
 			imported_enter_name = clip
 		elif imported_exit_name == "" and (low.contains("exit") or low.contains("getout") or low.contains("get_out")):
 			imported_exit_name = clip
-	if imported_idle_name == "" and imported_anim_name != "":
-		imported_idle_name = imported_anim_name
-
 
 func set_active(active: bool) -> void:
 	is_active = active
