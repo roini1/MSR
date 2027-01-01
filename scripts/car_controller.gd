@@ -40,6 +40,7 @@ var rear_spin_pivots: Array[Node3D] = []
 var _current_speed: float = 0.0
 var _steer_angle: float = 0.0
 var _wheel_spin_angle: float = 0.0
+var _auto_collision: CollisionShape3D = null
 
 var _cam_yaw: float = 0.0
 var _cam_pitch: float = -10.0
@@ -70,6 +71,7 @@ func _post_model_setup() -> void:
 	if car_model == null:
 		return
 	_setup_wheels_from_model(car_model)
+	_fit_collision_to_model()
 	_upgrade_car_visuals()
 
 
@@ -81,8 +83,9 @@ func _ensure_collision() -> void:
 	var box: BoxShape3D = BoxShape3D.new()
 	box.size = Vector3(1.9, 1.15, 4.35)
 	col.shape = box
-	col.position = Vector3(0.0, 0.575, 0.0) # Dasar kotak pas di Y = 0.0
+	col.position = Vector3(0.0, 0.575, 0.0) # Fallback sebelum ukuran model tersedia.
 	add_child(col)
+	_auto_collision = col
 
 
 func _find_car_glb_recursive(folder: String) -> String:
@@ -164,6 +167,41 @@ func _ensure_car_model() -> void:
 	mat.albedo_color = Color(0.88, 0.14, 0.14)
 	body.material_override = mat
 	car_model.add_child(body)
+
+
+func _fit_collision_to_model() -> void:
+	# Fit the physics body to the imported vehicle's actual mesh bounds instead
+	# of assuming every selectable car has the same dimensions as the Porsche.
+	if car_model == null or _auto_collision == null:
+		return
+	var meshes: Array[MeshInstance3D] = []
+	_collect_all_meshes(car_model, meshes)
+	if meshes.is_empty():
+		return
+	var min_p := Vector3(INF, INF, INF)
+	var max_p := Vector3(-INF, -INF, -INF)
+	for mi in meshes:
+		if mi.mesh == null:
+			continue
+		var mesh_transform: Transform3D = global_transform.affine_inverse() * mi.global_transform
+		var bounds: AABB = mesh_transform * mi.mesh.get_aabb()
+		min_p = min_p.min(bounds.position)
+		max_p = max_p.max(bounds.position + bounds.size)
+	if min_p.x >= max_p.x or min_p.y >= max_p.y or min_p.z >= max_p.z:
+		return
+	var dimensions := max_p - min_p
+	var fitted := Vector3(
+		clampf(dimensions.x * 0.94, 1.35, 3.2),
+		clampf(dimensions.y * 0.82, 0.75, 2.8),
+		clampf(dimensions.z * 0.94, 2.8, 8.0)
+	)
+	var box := _auto_collision.shape as BoxShape3D
+	if box == null:
+		box = BoxShape3D.new()
+		_auto_collision.shape = box
+	box.size = fitted
+	_auto_collision.position = (min_p + max_p) * 0.5
+	print("MSR: Collision disesuaikan dengan model kendaraan: ", fitted)
 
 
 func _ensure_camera() -> void:
