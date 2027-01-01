@@ -51,9 +51,8 @@ func _run_world_tests() -> void:
 		else:
 			if builder.find_child("SuramaduDeckCollision", true, false) == null:
 				failures.append("suramadu: bridge collision is missing")
-			var first_pylon_z := int(absf(float(builder.get("PYLON_1_Z"))))
-			if builder.find_child("SuramaduPylon_" + str(first_pylon_z), true, false) == null:
-				failures.append("suramadu: first main pylon is missing (expected Z=%d)" % first_pylon_z)
+			if builder.find_child("SuramaduPylon_2022", true, false) == null:
+				failures.append("suramadu: first main pylon is missing")
 			if bool(builder.get("is_sandbox")):
 				failures.append("suramadu: selected mode was detected as sandbox")
 
