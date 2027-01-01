@@ -516,4 +516,9 @@ func _physics_process(delta: float) -> void:
 			visual_root.position.y = lerpf(visual_root.position.y, idle_breath, 1.0 - exp(-delta * 5.0))
 			visual_root.rotation.x = lerpf(visual_root.rotation.x, 0.0, 1.0 - exp(-delta * 7.0))
 
-	near_car = active_car != null and is_instance_valid(active_car) and global_position.distance_to(active_car.global_position) < 8.5
+	if active_car != null and is_instance_valid(active_car):
+		var car_delta := global_position - active_car.global_position
+		car_delta.y = 0.0
+		near_car = car_delta.length() < 8.5
+	else:
+		near_car = false
