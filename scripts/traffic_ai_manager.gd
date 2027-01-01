@@ -229,14 +229,16 @@ func _spawn_vehicle(idx: int) -> Dictionary:
 	add_child(root)
 
 	var wheels := _load_preset_model(root,preset)
-	if root.get_child_count() == 0:
+	var loaded_meshes: Array[MeshInstance3D] = []
+	_collect_vehicle_meshes(root,loaded_meshes)
+	if loaded_meshes.is_empty():
 		_build_fallback(root,preset)
 
 	var direction := float(lane["dir"])
 	var player_z := player_car.global_position.z if player_car != null and is_instance_valid(player_car) else 0.0
 	# Stagger each vehicle along its lane to avoid starting with overlapping traffic.
 	var lane_order := int(floor(float(idx) / float(SANDBOX_LANES.size() if _is_sandbox_mode() else LANES.size())))
-	var spawn_dist := minf(70.0 + float(lane_order)*34.0 + rng.randf_range(0.0,18.0), SPAWN_RANGE_AHEAD)
+	var spawn_dist := minf(55.0 + float(lane_order)*21.0 + rng.randf_range(0.0,12.0), SPAWN_RANGE_AHEAD)
 	root.position = Vector3(float(lane["x"]),0.0,_spawn_z_for_player(player_z,direction,spawn_dist))
 	root.rotation.y = 0.0 if direction < 0.0 else PI
 
