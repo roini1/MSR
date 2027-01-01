@@ -56,6 +56,7 @@ var rng := RandomNumberGenerator.new()
 var vehicles: Array[Dictionary] = []
 var player_car: Node3D = null
 var _packed_models: Dictionary = {}
+var _traffic_clock: float = 0.0
 
 
 func _ready() -> void:
@@ -326,6 +327,7 @@ func _physics_process(delta: float) -> void:
 		if player_car == null:
 			return
 
+	_traffic_clock += delta
 	var player_pos := player_car.global_position
 	for vehicle in vehicles:
 		var node: Node3D = vehicle["node"]
@@ -333,7 +335,11 @@ func _physics_process(delta: float) -> void:
 			continue
 		var direction := float(vehicle["dir"])
 		var lane_x := float(vehicle["lane_x"])
-		var target_speed := float(vehicle["cruise_speed"])
+		# Small independent cruise variation prevents every vehicle moving at
+		# an identical, robotic constant speed.
+		var phase := float(vehicle["speed_phase"])
+		var variation := float(vehicle["speed_variation"])
+		var target_speed := float(vehicle["cruise_speed"]) * (1.0 + sin(_traffic_clock * 0.42 + phase) * variation)
 		var safe_gap := float(vehicle["gap"])
 
 		# Basic same-lane car-following: gradual braking, then smooth recovery.
@@ -346,10 +352,13 @@ func _physics_process(delta: float) -> void:
 			if not is_instance_valid(other_node):
 				continue
 			var forward_gap := (other_node.global_position.z-node.global_position.z)*direction
-			if forward_gap > 0.0 and forward_gap < safe_gap+float(other["length"]):
-				target_speed = minf(target_speed,float(other["speed"])*0.88)
-				if forward_gap < safe_gap*0.52:
-					target_speed = 0.0
+			if forward_gap > 0.0 and forward_gap < safe_gap + float(other["length"]) * 1.8:
+				# Ease toward the lead vehicle's pace as the gap closes instead of
+				# making traffic snap abruptly between cruising and full braking.
+				var follow_range := safe_gap + float(other["length"]) * 1.8
+				var gap_factor := clampf((forward_gap - safe_gap * 0.42) / maxf(follow_range, 1.0), 0.0, 1.0)
+				var following_speed := float(other["speed"]) * 0.90
+				target_speed = minf(target_speed, lerpf(following_speed, target_speed, gap_factor))
 
 		# Only let traffic react to the player when travelling in the same direction.
 		if absf(player_pos.x-lane_x) < 2.0 and direction < 0.0:
@@ -382,6 +391,11 @@ func _physics_process(delta: float) -> void:
 		elif relative_distance > SPAWN_RANGE_AHEAD+45.0:
 			node.global_position.z = player_pos.z-direction*rng.randf_range(62.0,DESPAWN_RANGE_BEHIND)
 
+		# A restrained suspension response gives large buses and small cars a
+		# little life while keeping the silhouette stable on mobile.
+		var ride_phase := _traffic_clock * (1.8 + current_speed * 0.035) + float(vehicle["ride_phase"])
+		node.position.y = 0.012 + sin(ride_phase) * 0.008
+		node.rotation.z = sin(ride_phase * 0.72) * 0.0018
 		var wheel_delta := current_speed/maxf(float(vehicle["wheel_radius"]),0.1)*delta
 		vehicle["wheel_angle"] = fposmod(float(vehicle["wheel_angle"])+wheel_delta,TAU)
 		# Rotate around the wheel node's own local axle without replacing its
