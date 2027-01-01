@@ -1,11 +1,19 @@
 extends Node3D
-## MSR traffic director: direction-aware spawning, mixed Indonesian traffic and low-cost wheel animation.
+## MSR traffic director using the uploaded BUSSID vehicle packs.
+## Each traffic instance keeps only one real vehicle model from the GLB pack,
+## then normalises its measured bounds to a road-realistic length.
 
-const MAX_VEHICLES: int = 18
-const SPAWN_RANGE_AHEAD: float = 220.0
-const DESPAWN_RANGE_BEHIND: float = 95.0
-const SAFE_SPAWN_DIST: float = 48.0
+const MAX_VEHICLES: int = 16
+const SPAWN_RANGE_AHEAD: float = 230.0
+const DESPAWN_RANGE_BEHIND: float = 105.0
+const SAFE_SPAWN_DIST: float = 52.0
 
+const PACK_1 := "res://assets/traffic/full_pack_traffic_bussid_part_1.glb"
+const PACK_2 := "res://assets/traffic/pack_traffic_bussid_part_2.glb"
+const BIKE_MODEL := "res://assets/traffic/low_poly_male_biker.glb"
+
+# Direction -1 travels toward -Z (the player's starting direction).
+# The left-hand side of the road is X < 0, matching Indonesian traffic.
 const LANES: Array[Dictionary] = [
 	{"x": -11.5, "dir": -1.0, "type": "motor"},
 	{"x": -5.7, "dir": -1.0, "type": "heavy"},
@@ -15,19 +23,39 @@ const LANES: Array[Dictionary] = [
 	{"x":  11.5, "dir":  1.0, "type": "motor"}
 ]
 
+const SANDBOX_LANES: Array[Dictionary] = [
+	{"x": -4.6, "dir": -1.0, "type": "mixed"},
+	{"x":  4.6, "dir":  1.0, "type": "mixed"}
+]
+
 const PRESETS: Array[Dictionary] = [
-	# These are the actual BUSSID traffic assets committed in assets/traffic.
-	# The two pack GLBs are kept as separate imported vehicle variants.
-	{"name":"bussid_traffic_pack_1","kind":"bus","glb":"res://assets/traffic/full_pack_traffic_bussid_part_1.glb","size":Vector3(2.55,3.35,10.8),"body":Color(0.92,0.92,0.94),"stripe":Color(0.82,0.12,0.15),"min_spd":13.0,"max_spd":21.0,"gap":18.0},
-	{"name":"bussid_traffic_pack_2","kind":"truck","glb":"res://assets/traffic/pack_traffic_bussid_part_2.glb","size":Vector3(2.5,3.1,8.4),"body":Color(0.20,0.58,0.30),"stripe":Color(0.90,0.58,0.12),"min_spd":11.0,"max_spd":17.0,"gap":15.0},
-	{"name":"traffic_car_2","kind":"car","glb":"res://assets/cars/car_2.glb","size":Vector3(1.75,1.65,4.4),"body":Color(0.84,0.85,0.88),"stripe":Color(0.22,0.24,0.28),"min_spd":16.0,"max_spd":26.0,"gap":10.0},
-	{"name":"traffic_car_3","kind":"car","glb":"res://assets/cars/car_3.glb","size":Vector3(1.83,1.78,4.7),"body":Color(0.14,0.15,0.18),"stripe":Color(0.30,0.32,0.36),"min_spd":17.0,"max_spd":28.0,"gap":10.5},
-	{"name":"biker_motorcycle","kind":"motor","glb":"res://assets/traffic/low_poly_male_biker.glb","size":Vector3(0.95,1.65,2.15),"body":Color(0.82,0.16,0.16),"stripe":Color(0.15,0.15,0.18),"min_spd":14.0,"max_spd":23.0,"gap":6.5}
+	{"name":"Toyota Alphard","pack":1,"models":["Toyota Alphard"],"kind":"car","length":4.85,"min_spd":14.0,"max_spd":21.0,"gap":10.5,"weight":3.0,"wheel_radius":0.34},
+	{"name":"Isuzu Trooper","pack":1,"models":["Isuzu Trooper"],"kind":"car","length":4.55,"min_spd":12.0,"max_spd":19.0,"gap":11.0,"weight":1.7,"wheel_radius":0.36},
+	{"name":"Daihatsu Xenia","pack":1,"models":["Dihatsu Xenia"],"kind":"car","length":4.40,"min_spd":14.0,"max_spd":22.0,"gap":10.0,"weight":2.7,"wheel_radius":0.32},
+	{"name":"Honda Civic","pack":1,"models":["Honda Civic Civillian"],"kind":"car","length":4.60,"min_spd":16.0,"max_spd":25.0,"gap":10.0,"weight":2.8,"wheel_radius":0.33},
+	{"name":"Suzuki Carry Angkot","pack":1,"models":["Suzuki Carry Ankot"],"kind":"van","length":4.20,"min_spd":10.0,"max_spd":17.0,"gap":10.0,"weight":1.5,"wheel_radius":0.31},
+	{"name":"Honda Civic Polisi","pack":1,"models":["Honda Civic Polisi"],"kind":"car","length":4.60,"min_spd":17.0,"max_spd":27.0,"gap":10.0,"weight":0.7,"wheel_radius":0.33},
+	{"name":"Ambulans","pack":1,"models":["Ambulance"],"kind":"van","length":4.85,"min_spd":16.0,"max_spd":25.0,"gap":12.0,"weight":0.45,"wheel_radius":0.34},
+	{"name":"Toyota Fortuner","pack":1,"models":["Toyota Fortuner"],"kind":"car","length":4.80,"min_spd":15.0,"max_spd":23.0,"gap":11.0,"weight":1.8,"wheel_radius":0.36},
+	{"name":"Toyota Innova","pack":1,"models":["Toyota Innova"],"kind":"car","length":4.70,"min_spd":14.0,"max_spd":22.0,"gap":10.5,"weight":2.0,"wheel_radius":0.34},
+	{"name":"Wuling EV","pack":1,"models":["Wuling EV"],"kind":"car","length":4.00,"min_spd":13.0,"max_spd":20.0,"gap":9.0,"weight":1.4,"wheel_radius":0.29},
+	{"name":"Wuling EV Blue","pack":1,"models":["Wuling EV Bue"],"kind":"car","length":4.00,"min_spd":13.0,"max_spd":20.0,"gap":9.0,"weight":1.2,"wheel_radius":0.29},
+	{"name":"Pickup","pack":1,"models":["Pickup"],"kind":"truck","length":5.20,"min_spd":11.0,"max_spd":18.0,"gap":13.0,"weight":1.0,"wheel_radius":0.37},
+
+	{"name":"Tronton Kontainer","pack":2,"models":["Tronton","Container"],"kind":"truck","length":12.0,"min_spd":9.0,"max_spd":15.0,"gap":19.0,"weight":0.75,"wheel_radius":0.48},
+	{"name":"TransJakarta","pack":2,"models":["TransJakarta_Body","TransJakarta_Wheel","TransJakarta_Wheel (1)","TransJakarta_Wheel (2)","TransJakarta_Wheel (3)","TransJakarta_Headlight","TransJakarta_TurnL","TransJakarta_TurnR","TransJakarta_Break","TransJakarta_Reverse"],"kind":"bus","length":11.5,"min_spd":10.0,"max_spd":17.0,"gap":18.0,"weight":0.75,"wheel_radius":0.45},
+	{"name":"Jetbus SHD","pack":2,"models":["Body.012","banFL.008","banBR.007","banFR.008","banBL.007","HDTurnL.004","HDTurnL.005","HDTurnL.006"],"kind":"bus","length":12.0,"min_spd":11.0,"max_spd":18.0,"gap":19.0,"weight":0.75,"wheel_radius":0.47},
+	{"name":"Jetbus HD","pack":2,"models":["Body.014","banFL.009","banBR.008","banFR.009","banBL.008"],"kind":"bus","length":12.0,"min_spd":11.0,"max_spd":18.0,"gap":19.0,"weight":0.6,"wheel_radius":0.47},
+	{"name":"Jetbus Premium","pack":2,"models":["Body.016","banFL.010","banBR.009","banFR.010","banBL.009"],"kind":"bus","length":12.0,"min_spd":11.0,"max_spd":18.0,"gap":19.0,"weight":0.6,"wheel_radius":0.47},
+	{"name":"Bus SHD Doa Mertua","pack":2,"models":["Body.018","banFL.011","banFR.011","banBL (1).002","banBR (1).002","banBR.010","banBL.010"],"kind":"bus","length":12.0,"min_spd":10.0,"max_spd":17.0,"gap":19.0,"weight":0.55,"wheel_radius":0.47},
+	{"name":"Bus Jetbus 5","pack":2,"models":["Body.020","banFL.012","banFR.012","banBL (1).003","banBR (1).003","banBR.011","banBL.011"],"kind":"bus","length":12.0,"min_spd":10.0,"max_spd":17.0,"gap":19.0,"weight":0.55,"wheel_radius":0.47},
+	{"name":"Motor Bebek","pack":3,"models":[],"keep_all":true,"kind":"motor","length":2.10,"min_spd":11.0,"max_spd":19.0,"gap":6.0,"weight":3.2,"wheel_radius":0.28}
 ]
 
 var rng := RandomNumberGenerator.new()
 var vehicles: Array[Dictionary] = []
 var player_car: Node3D = null
+var _packed_models: Dictionary = {}
 
 
 func _ready() -> void:
@@ -41,185 +69,213 @@ func _init_traffic() -> void:
 		vehicles.append(_spawn_vehicle(i))
 
 
+func _get_pack_path(pack_id: int) -> String:
+	match pack_id:
+		1:
+			return PACK_1
+		2:
+			return PACK_2
+		3:
+			return BIKE_MODEL
+	return ""
+
+
+func _get_pack_resource(path: String) -> PackedScene:
+	if _packed_models.has(path):
+		return _packed_models[path] as PackedScene
+	if not ResourceLoader.exists(path):
+		return null
+	var packed := load(path) as PackedScene
+	if packed != null:
+		_packed_models[path] = packed
+	return packed
+
+
+func _find_named_node(parent: Node, wanted_name: String) -> Node:
+	if parent.name == wanted_name:
+		return parent
+	for child in parent.get_children():
+		var found := _find_named_node(child, wanted_name)
+		if found != null:
+			return found
+	return null
+
+
+func _collect_vehicle_meshes(node: Node, output: Array[MeshInstance3D]) -> void:
+	if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
+		output.append(node as MeshInstance3D)
+	for child in node.get_children():
+		_collect_vehicle_meshes(child, output)
+
+
+func _collect_wheel_nodes(node: Node, output: Array[Node3D]) -> void:
+	for child in node.get_children():
+		if child is Node3D:
+			var low := str(child.name).to_lower()
+			if "ban" in low or "wheel" in low or "tire" in low or "tyre" in low:
+				output.append(child as Node3D)
+			else:
+				_collect_wheel_nodes(child, output)
+
+
+func _normalise_vehicle_model(model_root: Node3D, target_length: float, front_yaw_offset: float = 0.0) -> float:
+	var meshes: Array[MeshInstance3D] = []
+	_collect_vehicle_meshes(model_root, meshes)
+	if meshes.is_empty():
+		return 1.0
+
+	var inverse := model_root.global_transform.affine_inverse()
+	var bounds := AABB()
+	var first := true
+	for mi in meshes:
+		var local_bounds: AABB = (inverse * mi.global_transform) * mi.mesh.get_aabb()
+		bounds = local_bounds if first else bounds.merge(local_bounds)
+		first = false
+	if first:
+		return 1.0
+
+	var horizontal_length := maxf(bounds.size.x, bounds.size.z)
+	if horizontal_length <= 0.001:
+		return 1.0
+	var model_scale := clampf(target_length / horizontal_length, 0.005, 100.0)
+
+	# BUSSID packs can use either X or Z as their long axis. Rotate X-long
+	# vehicles so every traffic model shares Godot's -Z forward convention.
+	var yaw := PI if bounds.size.z >= bounds.size.x else PI * 0.5
+	yaw += front_yaw_offset
+	var centre := bounds.get_center()
+	var rotated_center := Basis(Vector3.UP, yaw) * Vector3(centre.x * model_scale, 0.0, centre.z * model_scale)
+	model_root.rotation = Vector3(0.0, yaw, 0.0)
+	model_root.scale = Vector3.ONE * model_scale
+	model_root.position = Vector3(-rotated_center.x, -bounds.position.y * model_scale, -rotated_center.z)
+	return model_scale
+
+
+func _load_preset_model(vehicle_root: Node3D, preset: Dictionary) -> Array[Node3D]:
+	var pack_path := _get_pack_path(int(preset["pack"]))
+	var packed := _get_pack_resource(pack_path)
+	if packed == null:
+		return []
+
+	var instance := packed.instantiate() as Node3D
+	if instance == null:
+		return []
+	vehicle_root.add_child(instance)
+
+	if not bool(preset.get("keep_all", false)):
+		var model_root := _find_named_node(instance, "RootNode")
+		if model_root == null:
+			model_root = _find_named_node(instance, "GLTF_SceneRootNode")
+		if model_root == null:
+			instance.queue_free()
+			return []
+
+		var keep_names: Array = preset.get("models", [])
+		var retained := 0
+		for child in model_root.get_children():
+			if keep_names.has(str(child.name)):
+				retained += 1
+			else:
+				model_root.remove_child(child)
+				child.queue_free()
+		if retained == 0:
+			instance.queue_free()
+			return []
+
+	_normalise_vehicle_model(instance, float(preset["length"]))
+	var wheels: Array[Node3D] = []
+	_collect_wheel_nodes(instance, wheels)
+	return wheels
+
+
 func _pick_preset(lane_type: String) -> Dictionary:
-	var pool: Array[Dictionary] = []
+	var candidates: Array[Dictionary] = []
+	var total_weight := 0.0
 	for preset in PRESETS:
 		var kind := str(preset["kind"])
-		if lane_type == "motor" and kind == "motor":
-			pool.append(preset)
-		elif lane_type == "heavy" and (kind == "bus" or kind == "truck"):
-			pool.append(preset)
-		elif lane_type == "mixed" and (kind == "car" or kind == "bus" or kind == "truck"):
-			# Cars dominate; buses and trucks appear occasionally, like a real arterial road.
-			if kind == "car" or rng.randf() < 0.24:
-				pool.append(preset)
-	if pool.is_empty():
-		pool = PRESETS.duplicate()
-	return pool[rng.randi_range(0, pool.size() - 1)]
+		if lane_type == "motor" and kind != "motor":
+			continue
+		if lane_type == "heavy" and kind != "bus" and kind != "truck":
+			continue
+		var weight := float(preset.get("weight", 1.0))
+		total_weight += weight
+		candidates.append({"preset":preset,"weight":weight})
+	if candidates.is_empty():
+		return PRESETS[rng.randi_range(0, PRESETS.size()-1)]
+
+	var roll := rng.randf() * total_weight
+	for candidate in candidates:
+		roll -= float(candidate["weight"])
+		if roll <= 0.0:
+			return candidate["preset"]
+	return candidates.back()["preset"]
 
 
 func _get_lane_for_index(idx: int) -> Dictionary:
-	var narrow_road := false
+	var sandbox := false
 	if has_node("/root/GameState"):
-		var raw_mode = get_node("/root/GameState").get("selected_mode")
-		if raw_mode != null:
-			var mode_text := str(raw_mode).to_lower()
-			narrow_road = ("sandbox" in mode_text) or ("madura" in mode_text)
-	if narrow_road:
-		var narrow_lanes: Array[Dictionary] = [
-			{"x":-4.6,"dir":-1.0,"type":"motor"},
-			{"x":-1.55,"dir":-1.0,"type":"mixed"},
-			{"x":1.55,"dir":1.0,"type":"mixed"},
-			{"x":4.6,"dir":1.0,"type":"motor"}
-		]
-		return narrow_lanes[idx % narrow_lanes.size()]
+		var mode := str(get_node("/root/GameState").get("selected_mode")).to_lower()
+		sandbox = "sandbox" in mode or "madura" in mode
+	if sandbox:
+		return SANDBOX_LANES[idx % SANDBOX_LANES.size()]
 	return LANES[idx % LANES.size()]
-
-
-func _spawn_z_for_player(player_z: float, direction: float, ahead_distance: float) -> float:
-	# A vehicle travelling toward -Z must spawn at a smaller Z; +Z traffic at a larger Z.
-	return player_z + direction * ahead_distance
-
-
-func _fit_imported_vehicle(imported_root: Node3D, target_size: Vector3) -> void:
-	# Normalize imported GLB scale from its real mesh bounds. BUSSID assets often
-	# use different authoring units; never stretch X/Y/Z independently.
-	var bounds := AABB()
-	var has_bounds := false
-	for mesh_node in imported_root.find_children("*", "MeshInstance3D", true, false):
-		var mesh_instance := mesh_node as MeshInstance3D
-		if mesh_instance.mesh == null:
-			continue
-		var relative_transform := imported_root.global_transform.affine_inverse() * mesh_instance.global_transform
-		var mesh_bounds: AABB = mesh_instance.get_aabb().transformed(relative_transform)
-		if not has_bounds:
-			bounds = mesh_bounds
-			has_bounds = true
-		else:
-			bounds = bounds.merge(mesh_bounds)
-
-	if not has_bounds or bounds.size.x <= 0.001 or bounds.size.y <= 0.001 or bounds.size.z <= 0.001:
-		push_warning("MSR traffic: model tidak memiliki MeshInstance3D yang dapat diukur: " + imported_root.name)
-		return
-
-	var fit_x := target_size.x / bounds.size.x
-	var fit_y := target_size.y / bounds.size.y
-	var fit_z := target_size.z / bounds.size.z
-	var uniform_fit := minf(fit_x, minf(fit_y, fit_z))
-	imported_root.scale = Vector3.ONE * uniform_fit
-	imported_root.position = Vector3(
-		-bounds.get_center().x * uniform_fit,
-		-bounds.position.y * uniform_fit,
-		-bounds.get_center().z * uniform_fit
-	)
-
-
-func _prepare_traffic_visual(node: Node) -> void:
-	# Imported BUSSID packs can contain many mesh/material nodes. Keep their
-	# visual detail, but disable per-mesh shadow casting on ambient traffic to
-	# reduce the cost of 18 moving vehicles on Helio G99-class GPUs.
-	if node is GeometryInstance3D:
-		(node as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	if node is MeshInstance3D:
-		var mesh_node := node as MeshInstance3D
-		mesh_node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	for child in node.get_children():
-		_prepare_traffic_visual(child)
 
 
 func _spawn_vehicle(idx: int) -> Dictionary:
 	var lane: Dictionary = _get_lane_for_index(idx)
 	var preset: Dictionary = _pick_preset(str(lane["type"]))
-	var size: Vector3 = preset["size"]
 	var root := Node3D.new()
-	root.name = "Traffic_%s_%d" % [preset["name"], idx]
-	var wheel_nodes: Array[MeshInstance3D] = []
-
-	var glb_path := str(preset["glb"])
-	if ResourceLoader.exists(glb_path):
-		var packed := load(glb_path) as PackedScene
-		if packed != null:
-			var imported_vehicle := packed.instantiate()
-			root.add_child(imported_vehicle)
-			_fit_imported_vehicle(imported_vehicle, size)
-			_prepare_traffic_visual(imported_vehicle)
-		else:
-			push_warning("MSR traffic: gagal memuat model " + glb_path + ", memakai model fallback.")
-			_build_fallback(root, preset, size, wheel_nodes)
-	else:
-		push_warning("MSR traffic: aset tidak ditemukan " + glb_path + ", memakai model fallback.")
-		_build_fallback(root, preset, size, wheel_nodes)
-
-	root.add_to_group("traffic_vehicle")
-	var direction := float(lane["dir"])
-	var player_z := player_car.global_position.z if player_car != null and is_instance_valid(player_car) else 0.0
-	root.position = Vector3(float(lane["x"]), 0.0, _spawn_z_for_player(player_z, direction, rng.randf_range(58.0, SPAWN_RANGE_AHEAD)))
-	root.rotation.y = 0.0 if direction < 0.0 else PI
+	root.name = "Traffic_%s_%02d" % [str(preset["name"]).replace(" ","_"),idx]
 	add_child(root)
 
-	var cruise := rng.randf_range(float(preset["min_spd"]), float(preset["max_spd"]))
+	var wheels := _load_preset_model(root,preset)
+	if root.get_child_count() == 0:
+		_build_fallback(root,preset)
+
+	var direction := float(lane["dir"])
+	var player_z := player_car.global_position.z if player_car != null and is_instance_valid(player_car) else 0.0
+	# Stagger each vehicle along its lane to avoid starting with overlapping traffic.
+	var lane_order := int(floor(float(idx) / float(SANDBOX_LANES.size() if _is_sandbox_mode() else LANES.size())))
+	var spawn_dist := minf(70.0 + float(lane_order)*34.0 + rng.randf_range(0.0,18.0), SPAWN_RANGE_AHEAD)
+	root.position = Vector3(float(lane["x"]),0.0,_spawn_z_for_player(player_z,direction,spawn_dist))
+	root.rotation.y = 0.0 if direction < 0.0 else PI
+
+	var cruise := rng.randf_range(float(preset["min_spd"]),float(preset["max_spd"]))
 	return {
 		"node":root,"kind":preset["kind"],"lane_x":float(lane["x"]),
 		"dir":direction,"cruise_speed":cruise,"speed":cruise,
-		"gap":float(preset["gap"]),"length":size.z,"min_speed":float(preset["min_spd"]),
-		"max_speed":float(preset["max_spd"]),"wheels":wheel_nodes,
-		"wheel_angle":0.0,"wheel_radius":0.34 if preset["kind"] == "car" else (0.28 if preset["kind"] == "motor" else 0.48)
+		"gap":float(preset["gap"]),"length":float(preset["length"]),
+		"min_speed":float(preset["min_spd"]),"max_speed":float(preset["max_spd"]),
+		"wheels":wheels,"wheel_radius":float(preset["wheel_radius"]),
+		"wheel_angle":0.0
 	}
 
 
-func _build_fallback(root: Node3D, preset: Dictionary, size: Vector3, wheel_nodes: Array[MeshInstance3D]) -> void:
-	var body_mat := StandardMaterial3D.new()
-	body_mat.albedo_color = preset["body"]
-	body_mat.roughness = 0.32
-	body_mat.metallic = 0.28
-	var stripe_mat := StandardMaterial3D.new()
-	stripe_mat.albedo_color = preset["stripe"]
-	stripe_mat.roughness = 0.4
-	var glass_mat := StandardMaterial3D.new()
-	glass_mat.albedo_color = Color(0.08,0.12,0.18)
-	glass_mat.roughness = 0.12
-	glass_mat.metallic = 0.55
-	var wheel_mat := StandardMaterial3D.new()
-	wheel_mat.albedo_color = Color(0.10,0.10,0.11)
-	wheel_mat.roughness = 0.85
+func _is_sandbox_mode() -> bool:
+	if has_node("/root/GameState"):
+		var mode := str(get_node("/root/GameState").get("selected_mode")).to_lower()
+		return "sandbox" in mode or "madura" in mode
+	return false
 
+
+func _build_fallback(root: Node3D, preset: Dictionary) -> void:
+	# Only used if an uploaded/imported model cannot be loaded; normal traffic
+	# now uses the actual BUSSID/Sketchfab vehicle models above.
+	var body := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
 	var kind := str(preset["kind"])
-	if kind == "truck":
-		_box(root,Vector3(size.x,size.y*0.75,2.2),Vector3(0,size.y*0.38+0.35,-size.z*0.5+1.1),body_mat)
-		_box(root,Vector3(size.x*0.96,size.y*0.82,size.z-2.3),Vector3(0,size.y*0.42+0.35,1.1),stripe_mat)
-		_box(root,Vector3(size.x*0.9,size.y*0.32,0.12),Vector3(0,size.y*0.58+0.35,-size.z*0.5-0.01),glass_mat)
-	else:
-		_box(root,size,Vector3(0,size.y*0.5+0.35,0),body_mat)
-		_box(root,Vector3(size.x+0.04,size.y*0.22,size.z*0.98),Vector3(0,size.y*0.36+0.35,0),stripe_mat)
-		_box(root,Vector3(size.x*0.92,size.y*0.32,size.z*0.88),Vector3(0,size.y*0.76+0.35,0),glass_mat)
-
-	var radius := 0.34 if kind == "car" else (0.28 if kind == "motor" else 0.48)
-	var axle_z_positions: Array[float] = [-size.z*0.33,size.z*0.33]
-	if kind == "truck":
-		axle_z_positions = [-size.z*0.36,0.0,size.z*0.36]
-	for wheel_z in axle_z_positions:
-		for side in [-1.0,1.0]:
-			var wheel := MeshInstance3D.new()
-			var cylinder := CylinderMesh.new()
-			cylinder.top_radius = radius
-			cylinder.bottom_radius = radius
-			cylinder.height = 0.24 if kind != "motor" else 0.16
-			wheel.mesh = cylinder
-			wheel.material_override = wheel_mat
-			wheel.rotation.z = PI*0.5
-			wheel.position = Vector3(side*(size.x*0.48),radius,wheel_z)
-			root.add_child(wheel)
-			wheel_nodes.append(wheel)
+	mesh.size = Vector3(1.8,1.55,float(preset["length"])*0.92)
+	body.mesh = mesh
+	body.position.y = 0.9
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.46,0.48,0.52)
+	material.roughness = 0.4
+	body.material_override = material
+	root.add_child(body)
 
 
-func _box(parent: Node3D, dimensions: Vector3, pos: Vector3, material: Material) -> void:
-	var mesh_instance := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = dimensions
-	mesh_instance.mesh = box
-	mesh_instance.position = pos
-	mesh_instance.material_override = material
-	parent.add_child(mesh_instance)
+func _spawn_z_for_player(player_z: float, direction: float, ahead_distance: float) -> float:
+	return player_z + direction * ahead_distance
 
 
 func _physics_process(delta: float) -> void:
@@ -238,38 +294,42 @@ func _physics_process(delta: float) -> void:
 		var target_speed := float(vehicle["cruise_speed"])
 		var safe_gap := float(vehicle["gap"])
 
+		# Basic same-lane car-following: gradual braking, then smooth recovery.
 		for other in vehicles:
-			if other["node"] == node or absf(float(other["lane_x"])-lane_x) > 1.2:
+			if other["node"] == node or absf(float(other["lane_x"])-lane_x) > 1.1:
+				continue
+			if float(other["dir"]) != direction:
 				continue
 			var other_node: Node3D = other["node"]
-			if not is_instance_valid(other_node) or float(other["dir"]) != direction:
+			if not is_instance_valid(other_node):
 				continue
 			var forward_gap := (other_node.global_position.z-node.global_position.z)*direction
 			if forward_gap > 0.0 and forward_gap < safe_gap+float(other["length"]):
-				target_speed = minf(target_speed,float(other["speed"])*0.85)
-				if forward_gap < safe_gap*0.55:
+				target_speed = minf(target_speed,float(other["speed"])*0.88)
+				if forward_gap < safe_gap*0.52:
 					target_speed = 0.0
 
-		if absf(player_pos.x-lane_x) < 2.2:
+		# Only let traffic react to the player when travelling in the same direction.
+		if absf(player_pos.x-lane_x) < 2.0 and direction < 0.0:
 			var player_gap := (player_pos.z-node.global_position.z)*direction
 			if player_gap > 0.0 and player_gap < safe_gap+5.0:
 				target_speed = 0.0
 
-		var current_speed := move_toward(float(vehicle["speed"]),target_speed,(9.0 if target_speed > float(vehicle["speed"]) else 16.0)*delta)
+		var current_speed := move_toward(float(vehicle["speed"]),target_speed,(8.0 if target_speed>float(vehicle["speed"]) else 15.0)*delta)
 		vehicle["speed"] = current_speed
 		node.position.z += direction*current_speed*delta
 
 		var relative_distance := (node.global_position.z-player_pos.z)*direction
 		if relative_distance < -DESPAWN_RANGE_BEHIND:
-			var ahead_distance := rng.randf_range(SAFE_SPAWN_DIST,SPAWN_RANGE_AHEAD)
-			node.global_position.z = _spawn_z_for_player(player_pos.z,direction,ahead_distance)
+			var distance := rng.randf_range(SAFE_SPAWN_DIST,SPAWN_RANGE_AHEAD)
+			node.global_position.z = _spawn_z_for_player(player_pos.z,direction,distance)
 			vehicle["speed"] = rng.randf_range(float(vehicle["min_speed"]),float(vehicle["max_speed"]))
-		elif relative_distance > SPAWN_RANGE_AHEAD+40.0:
-			# Recycle far-ahead traffic behind the player, on the correct side for its lane direction.
-			node.global_position.z = player_pos.z - direction*rng.randf_range(DESPAWN_RANGE_BEHIND*0.55,DESPAWN_RANGE_BEHIND)
+		elif relative_distance > SPAWN_RANGE_AHEAD+45.0:
+			node.global_position.z = player_pos.z-direction*rng.randf_range(62.0,DESPAWN_RANGE_BEHIND)
 
 		var wheel_angle := float(vehicle["wheel_angle"])+current_speed/maxf(float(vehicle["wheel_radius"]),0.1)*delta
 		vehicle["wheel_angle"] = wheel_angle
 		for wheel in vehicle["wheels"]:
 			if is_instance_valid(wheel):
-				(wheel as Node3D).rotation.x = -wheel_angle
+				var wheel_node := wheel as Node3D
+				wheel_node.rotation.x = -wheel_angle
