@@ -7,7 +7,7 @@ var max_vehicles: int = 16
 var pedestrian_count: int = 8
 const SPAWN_RANGE_AHEAD: float = 420.0
 const DESPAWN_RANGE_BEHIND: float = 115.0
-const SAFE_SPAWN_DIST: float = 62.0
+const SAFE_SPAWN_DIST: float = 82.0
 const SANDBOX_SIGNAL_ZS: Array[float] = [800.0,350.0,-180.0,-700.0,-1250.0,-1600.0]
 
 const PACK_1 := "res://assets/traffic/full_pack_traffic_bussid_part_1.glb"
@@ -329,7 +329,7 @@ func _spawn_vehicle(idx: int) -> Dictionary:
 	var player_z := player_car.global_position.z if player_car != null and is_instance_valid(player_car) else 0.0
 	var lane_count := SANDBOX_LANES.size() if _is_sandbox_mode() else LANES.size()
 	var lane_order := int(floor(float(idx) / float(lane_count)))
-	var spawn_dist := minf(58.0 + float(lane_order)*44.0 + rng.randf_range(0.0,8.0), SPAWN_RANGE_AHEAD)
+	var spawn_dist := minf(82.0 + float(lane_order)*68.0 + rng.randf_range(0.0,12.0), SPAWN_RANGE_AHEAD)
 	var spawn_z := _spawn_z_for_player(player_z,direction,spawn_dist)
 	var road_y := _get_road_surface_y(spawn_z)
 	root.position = Vector3(float(lane["x"]),road_y,spawn_z)
@@ -558,7 +558,7 @@ func _physics_process(delta: float) -> void:
 			stuck_timer += delta
 		else:
 			stuck_timer = 0.0
-		if stuck_timer >= 22.0:
+		if stuck_timer >= 6.0:
 			var recovery_z := node.global_position.z + direction * 8.0
 			var blocked_ahead := false
 			for other in vehicles:
@@ -578,7 +578,7 @@ func _physics_process(delta: float) -> void:
 				vehicle["speed"] = maxf(float(vehicle["speed"]),4.0)
 				stuck_timer = 0.0
 			else:
-				stuck_timer = 12.0
+				stuck_timer = 3.0
 		vehicle["stuck_timer"] = stuck_timer
 
 		var relative_distance := (node.global_position.z-player_pos.z)*direction
