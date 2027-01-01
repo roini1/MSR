@@ -37,6 +37,7 @@ var current_anim_state: String = ""
 var animation_blend: float = 0.0
 var visual_transition_tween: Tween = null
 var visual_home_position: Vector3 = Vector3.ZERO
+var transition_lock_time: float = 0.0
 
 var cam_pivot: Node3D
 var camera: Camera3D
@@ -270,6 +271,11 @@ func play_transition_animation(kind: String) -> void:
 	if visual_transition_tween != null and visual_transition_tween.is_running():
 		visual_transition_tween.kill()
 	visual_home_position = visual_root.position
+	move_input = Vector2.ZERO
+	is_running = false
+	velocity.x = 0.0
+	velocity.z = 0.0
+	transition_lock_time = get_transition_duration(kind)
 	var clip := imported_exit_name if kind == "exit" else imported_enter_name
 	if imported_anim_player != null and clip != "":
 		imported_anim_player.play(clip, 0.16)
@@ -442,7 +448,12 @@ func _physics_process(delta: float) -> void:
 		dir = Vector3.ZERO
 		move_strength = 0.0
 
-	_update_imported_animation(move_strength)
+	if transition_lock_time > 0.0:
+		transition_lock_time = maxf(0.0, transition_lock_time - delta)
+		if transition_lock_time <= 0.0:
+			current_anim_state = ""
+	else:
+		_update_imported_animation(move_strength)
 	var spd: float = run_speed if is_running else walk_speed
 	var target_x: float = dir.x * spd
 	var target_z: float = dir.z * spd
