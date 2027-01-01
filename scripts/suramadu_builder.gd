@@ -382,24 +382,24 @@ func _build_sandbox_road_network() -> void:
 	var curb_mat: StandardMaterial3D = _make_pbr_mat(Color(0.46, 0.47, 0.49), 0.82)
 
 	for xr in [-280.0, 0.0, 280.0]:
-		_add_road_strip(Vector3(xr, 0.01, -320.0), Vector2(18.0, 900.0), asphalt, line_mat, curb_mat, true)
+		_add_road_strip(Vector3(xr, 0.01, -320.0), Vector2(18.0, 2600.0), asphalt, line_mat, curb_mat, true)
 		var l_idx: int = 0
-		for lz in range(80, -740, -64):
+		for lz in range(980, -1640, -128):
 			_add_street_lamp(Vector3(xr - 10.2, 0.0, float(lz)), 0.0, l_idx % 6 == 0)
 			_add_street_lamp(Vector3(xr + 10.2, 0.0, float(lz)), PI, l_idx % 6 == 3)
 			l_idx += 1
 
-	for zr in [100.0, -180.0, -460.0, -740.0]:
-		_add_road_strip(Vector3(0.0, 0.015, zr), Vector2(580.0, 18.0), asphalt, line_mat, curb_mat, false)
+	for zr in [800.0, 350.0, -180.0, -700.0, -1250.0, -1600.0]:
+		_add_road_strip(Vector3(0.0, 0.015, zr), Vector2(620.0, 18.0), asphalt, line_mat, curb_mat, false)
 
 	# Low-cost animated traffic signals at central-road intersections.
-	for crossing_z in [100.0,-180.0,-460.0,-740.0]:
+	for crossing_z in [800.0,350.0,-180.0,-700.0,-1250.0,-1600.0]:
 		_add_sandbox_traffic_signal(Vector3(-10.8,0.0,crossing_z+7.0),-1.0)
 		_add_sandbox_traffic_signal(Vector3(10.8,0.0,crossing_z-7.0),1.0)
 
 	# Two prominent pedestrian crossings make the main sandbox junctions
 	# read like real town streets, while keeping the extra geometry tiny.
-	for crossing_z in [-180.0, -460.0]:
+	for crossing_z in [-180.0, -700.0, -1250.0]:
 		_add_zebra_crossing(Vector3(0.0,0.055,crossing_z-15.0),true,line_mat)
 		_add_zebra_crossing(Vector3(15.0,0.055,crossing_z),false,line_mat)
 
