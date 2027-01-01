@@ -10,7 +10,12 @@ config_version=5
 
 [application]
 
-config/name="Madura Street Racing"
+config/name="MADURA STREET RACING"
+config/description="Open-world street racing and driving experience across Madura, Indonesia."
+config/icon="res://assets/ui/msr_logo.svg"
+boot_splash/image="res://assets/ui/msr_logo.svg"
+boot_splash/fullsize=false
+boot_splash/use_filter=true
 run/main_scene="res://scenes/main_menu.tscn"
 run/max_fps=60
 config/features=PackedStringArray("4.3", "Mobile")
