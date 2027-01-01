@@ -23,7 +23,7 @@ const PRESETS: Array[Dictionary] = [
 	{"name":"traffic_car_2","kind":"car","glb":"res://assets/cars/car_2.glb","size":Vector3(1.75,1.65,4.4),"body":Color(0.84,0.85,0.88),"stripe":Color(0.22,0.24,0.28),"min_spd":16.0,"max_spd":26.0,"gap":10.0},
 	{"name":"traffic_car_3","kind":"car","glb":"res://assets/cars/car_3.glb","size":Vector3(1.83,1.78,4.7),"body":Color(0.14,0.15,0.18),"stripe":Color(0.30,0.32,0.36),"min_spd":17.0,"max_spd":28.0,"gap":10.5},
 	{"name":"biker_motorcycle","kind":"motor","glb":"res://assets/traffic/low_poly_male_biker.glb","size":Vector3(0.95,1.65,2.15),"body":Color(0.82,0.16,0.16),"stripe":Color(0.15,0.15,0.18),"min_spd":14.0,"max_spd":23.0,"gap":6.5}
-
+]
 
 var rng := RandomNumberGenerator.new()
 var vehicles: Array[Dictionary] = []
