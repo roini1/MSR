@@ -253,8 +253,9 @@ func _get_lane_for_index(idx: int) -> Dictionary:
 func _spawn_vehicle(idx: int) -> Dictionary:
 	var lane: Dictionary = _get_lane_for_index(idx)
 	var preset: Dictionary = _pick_preset(str(lane["type"]))
-	var root := Node3D.new()
+	var root := AnimatableBody3D.new()
 	root.name = "Traffic_%s_%02d" % [str(preset["name"]).replace(" ","_"),idx]
+	root.sync_to_physics = true
 	add_child(root)
 
 	var wheels := _load_preset_model(root,preset)
@@ -262,6 +263,7 @@ func _spawn_vehicle(idx: int) -> Dictionary:
 	_collect_vehicle_meshes(root,loaded_meshes)
 	if loaded_meshes.is_empty():
 		_build_fallback(root,preset)
+	_add_traffic_collision(root,preset)
 
 	var direction := float(lane["dir"])
 	var player_z := player_car.global_position.z if player_car != null and is_instance_valid(player_car) else 0.0
@@ -354,6 +356,34 @@ func _get_road_surface_y(world_z: float) -> float:
 	var t := clampf((distance_from_center - 260.0) / 1450.0, 0.0, 1.0)
 	var smooth := t * t * (3.0 - 2.0 * t)
 	return lerpf(main_deck_height, 6.0, smooth) + 0.045
+
+
+func _add_traffic_collision(root: AnimatableBody3D, preset: Dictionary) -> void:
+	var kind := str(preset["kind"])
+	var vehicle_length := float(preset["length"])
+	var width := 1.9
+	var height := 1.55
+	match kind:
+		"motor":
+			width = 0.86
+			height = 1.55
+		"van":
+			width = 1.92
+			height = 2.05
+		"truck":
+			width = 2.55 if vehicle_length > 8.0 else 2.05
+			height = 3.75 if vehicle_length > 8.0 else 2.15
+		"bus":
+			width = 2.55
+			height = 3.55
+
+	var collision := CollisionShape3D.new()
+	collision.name = "TrafficCollision"
+	var box := BoxShape3D.new()
+	box.size = Vector3(width, height, vehicle_length * 0.92)
+	collision.shape = box
+	collision.position.y = height * 0.5
+	root.add_child(collision)
 
 
 func _spawn_z_for_player(player_z: float, direction: float, ahead_distance: float) -> float:
