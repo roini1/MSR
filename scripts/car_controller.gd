@@ -39,6 +39,8 @@ var rear_spin_pivots: Array[Node3D] = []
 
 var _current_speed: float = 0.0
 var _lateral_speed: float = 0.0
+var current_gear: String = "N"
+var _gear_torque_factor: float = 1.0
 var _steer_angle: float = 0.0
 var _wheel_spin_angle: float = 0.0
 var _auto_collision: CollisionShape3D = null
@@ -358,6 +360,52 @@ func _apply_clearcoat_recursive(node: Node) -> void:
 # ==============================================================================
 # FISIKA & UPDATE BAN
 # ==============================================================================
+func _update_transmission_state() -> void:
+	# The 1978-era 930 uses a four-speed manual gearbox. The mobile build
+	# emulates its four ratios automatically until dedicated shift controls exist.
+	if _current_speed < -0.55:
+		current_gear = "R"
+		_gear_torque_factor = 0.55
+		return
+	if absf(_current_speed) < 0.55:
+		current_gear = "N"
+		_gear_torque_factor = 1.0
+		return
+
+	var kmh := absf(_current_speed) * 3.6
+	match current_gear:
+		"1":
+			if kmh >= 59.0:
+				current_gear = "2"
+		"2":
+			if kmh < 48.0:
+				current_gear = "1"
+			elif kmh >= 108.0:
+				current_gear = "3"
+		"3":
+			if kmh < 94.0:
+				current_gear = "2"
+			elif kmh >= 166.0:
+				current_gear = "4"
+		"4":
+			if kmh < 150.0:
+				current_gear = "3"
+		_:
+			current_gear = "1" if kmh < 59.0 else ("2" if kmh < 108.0 else ("3" if kmh < 166.0 else "4"))
+
+	match current_gear:
+		"1":
+			_gear_torque_factor = 1.0
+		"2":
+			_gear_torque_factor = 0.80
+		"3":
+			_gear_torque_factor = 0.64
+		"4":
+			_gear_torque_factor = 0.52
+		_:
+			_gear_torque_factor = 1.0
+
+
 func _physics_process(delta: float) -> void:
 	if not vehicle_active:
 		velocity = Vector3.ZERO
@@ -368,6 +416,7 @@ func _physics_process(delta: float) -> void:
 	var raw_steer: float = clampf(steer_input + Input.get_axis("ui_right", "ui_left"), -1.0, 1.0)
 	var drift: bool = drift_input or Input.is_key_pressed(KEY_SPACE)
 	var nos: bool = (nitro_input or Input.is_key_pressed(KEY_SHIFT)) and nitro > 1.0
+	_update_transmission_state()
 
 	# Filter touch input so steering and pedals ease in naturally instead of
 	# snapping between 0 and 100 percent on mobile.
@@ -390,7 +439,7 @@ func _physics_process(delta: float) -> void:
 		# allowing unrealistic acceleration all the way to terminal speed.
 		var torque_speed_ratio := clampf(absf(_current_speed) / maxf(target_max,1.0),0.0,1.0)
 		var torque_factor := lerpf(1.0,0.48,torque_speed_ratio)
-		_current_speed += accel_rate * throttle * boost_mul * torque_factor * delta
+		_current_speed += accel_rate * throttle * boost_mul * torque_factor * _gear_torque_factor * delta
 	elif brake > 0.01:
 		if _current_speed > 0.6:
 			_current_speed -= brake_rate * brake * delta
@@ -405,6 +454,7 @@ func _physics_process(delta: float) -> void:
 		var drag_strength := coast_drag * (0.15 + coast_ratio * coast_ratio)
 		_current_speed = move_toward(_current_speed, 0.0, drag_strength * delta)
 	_current_speed = clampf(_current_speed, -reverse_speed, target_max)
+	_update_transmission_state()
 
 	var speed_ratio := clampf(absf(_current_speed) / maxf(max_speed,1.0),0.0,1.0)
 	var speed_factor := clampf(absf(_current_speed) / 8.0, 0.0, 1.0)
@@ -482,6 +532,9 @@ func _update_wheel_visuals(delta: float, forward_speed: float, target_steer_rad:
 
 func stop_for_exit() -> void:
 	_current_speed = 0.0
+	current_gear = "N"
+	_gear_torque_factor = 1.0
+	_lateral_speed = 0.0
 	velocity = Vector3.ZERO
 	throttle_input = 0.0
 	brake_input = 0.0
