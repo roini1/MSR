@@ -85,4 +85,4 @@ func load_and_open_map(map_id: String, scene_path: String) -> bool:
 func delete_map(map_id: String) -> void:
 	var path := get_map_path(map_id)
 	if FileAccess.file_exists(path):
-		DirAccess.remove_absolute(path)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
