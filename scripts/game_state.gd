@@ -153,9 +153,6 @@ func select_car(car_index: int) -> bool:
 	if car_index < 0 or car_index >= car_catalog.size() or not is_car_owned(car_index):
 		return false
 	selected_car_index = car_index
-	engine_level = 0
-	handling_level = 0
-	nitro_level = 0
 	save_progress()
 	return true
 
