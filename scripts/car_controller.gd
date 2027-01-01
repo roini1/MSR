@@ -334,6 +334,11 @@ func _collect_all_meshes(node: Node, out: Array[MeshInstance3D]) -> void:
 
 
 func _create_dynamic_front_lights() -> void:
+	# _upgrade_car_visuals() already creates the canonical Headlight_L/R pair.
+	# Do not create a second pair under a separate root (the old cause of
+	# visibly doubled headlights and overlapping beams on every vehicle).
+	if find_child("Headlight_L",true,false) != null or find_child("Headlight_R",true,false) != null:
+		return
 	if find_child("MSRDynamicFrontLights",true,false) != null:
 		return
 	var light_root := Node3D.new()
