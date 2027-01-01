@@ -330,8 +330,22 @@ func _on_exit_car_requested() -> void:
 
 	_connect_player_hud_signals()
 
-	var exit_pos: Vector3 = car.global_position + (-car.global_transform.basis.x * 2.4)
-	exit_pos.y = car.global_position.y + 0.85
+	# Put the driver on the actual roadside, not in the traffic lane.
+	# Sandbox roads are 18 m wide; the Suramadu deck is 30 m wide.
+	var road_side: Vector3 = -car.global_transform.basis.x
+	var side_offset: float = 10.4 if _is_sandbox_mode() else 13.4
+	var exit_pos: Vector3 = car.global_position + road_side * side_offset
+	var exit_query := PhysicsRayQueryParameters3D.create(
+		exit_pos + Vector3.UP * 14.0,
+		exit_pos + Vector3.DOWN * 60.0
+	)
+	exit_query.exclude = [car, player_on_foot]
+	exit_query.collide_with_areas = false
+	var exit_hit := get_world_3d().direct_space_state.intersect_ray(exit_query)
+	if not exit_hit.is_empty():
+		exit_pos.y = float(exit_hit.position.y) + 0.04
+	else:
+		exit_pos.y = car.global_position.y
 	player_on_foot.global_position = exit_pos
 	if player_on_foot.has_method("set_heading_yaw"):
 		player_on_foot.call("set_heading_yaw", car.global_rotation.y)
@@ -419,7 +433,8 @@ func _setup_npc_quests() -> void:
 	var road_forward: Vector3 = -car.global_transform.basis.z if car != null else Vector3(0.0,0.0,-1.0)
 	var road_side: Vector3 = -car.global_transform.basis.x if car != null else Vector3(-1.0,0.0,0.0)
 	# Put the quest giver beside the driver's exit point so the interaction radius is reachable.
-	npc.global_position = base_pos + road_side * 2.4 + road_forward * 3.0 + Vector3.UP * 0.5
+	var npc_side_offset: float = 10.4 if _is_sandbox_mode() else 13.4
+	npc.global_position = base_pos + road_side * npc_side_offset + road_forward * 3.0 + Vector3.UP * 0.5
 	var target_pos: Vector3 = base_pos + road_forward * 220.0
 	npc.set("target_pos", target_pos)
 	# Suramadu deck can be far above sea level; cast from well above the bridge
