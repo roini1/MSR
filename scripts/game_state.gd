@@ -33,6 +33,51 @@ var car_catalog: Array[Dictionary] = [
 	}
 ]
 
+
+const PROGRESS_PATH := "user://msr_progress.cfg"
+
+
+func _ready() -> void:
+	_load_progress()
+
+
+func _load_progress() -> void:
+	var config := ConfigFile.new()
+	if config.load(PROGRESS_PATH) != OK:
+		return
+	selected_car_index = clampi(int(config.get_value("garage", "selected_car", 0)), 0, car_catalog.size() - 1)
+	engine_level = clampi(int(config.get_value("garage", "engine", 0)), 0, 5)
+	handling_level = clampi(int(config.get_value("garage", "handling", 0)), 0, 5)
+	nitro_level = clampi(int(config.get_value("garage", "nitro", 0)), 0, 5)
+	selected_mode = str(config.get_value("game", "mode", selected_mode))
+
+
+func save_progress() -> void:
+	var config := ConfigFile.new()
+	config.set_value("garage", "selected_car", selected_car_index)
+	config.set_value("garage", "engine", engine_level)
+	config.set_value("garage", "handling", handling_level)
+	config.set_value("garage", "nitro", nitro_level)
+	config.set_value("game", "mode", selected_mode)
+	var err := config.save(PROGRESS_PATH)
+	if err != OK:
+		push_warning("MSR: Gagal menyimpan progres: %s" % error_string(err))
+
+
+func upgrade_engine() -> void:
+	engine_level = posmod(engine_level + 1, 6)
+	save_progress()
+
+
+func upgrade_handling() -> void:
+	handling_level = posmod(handling_level + 1, 6)
+	save_progress()
+
+
+func upgrade_nitro() -> void:
+	nitro_level = posmod(nitro_level + 1, 6)
+	save_progress()
+
 func get_selected_car() -> Dictionary:
 	return car_catalog[clampi(selected_car_index, 0, car_catalog.size() - 1)]
 
