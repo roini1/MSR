@@ -3,9 +3,8 @@
 <defs>
  <linearGradient id="silver" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".48" stop-color="#cbd4df"/><stop offset="1" stop-color="#7c8999"/></linearGradient>
  <linearGradient id="red" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ff5157"/><stop offset="1" stop-color="#b90016"/></linearGradient>
- <filter id="shadow" x="-20%" y="-30%" width="140%" height="170%"><feGaussianBlur in="SourceAlpha" stdDeviation="8"/><feOffset dy="9"/><feComponentTransfer><feFuncA type="linear" slope=".65"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-</defs>
-<g filter="url(#shadow)">
+ </defs>
+<g>
  <path d="M55 100 L160 42 L260 42 L215 100 L1045 100 L1145 160 L1080 220 L105 220 L28 170 Z" fill="#080d16" stroke="#e9eef5" stroke-width="7"/>
  <path d="M65 105 L175 52 L238 52 L195 105 Z" fill="url(#red)"/>
  <path d="M80 160 L130 112 L164 112 L114 160 Z M132 160 L182 112 L216 112 L166 160 Z" fill="#f4f6fa"/>
