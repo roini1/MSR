@@ -131,14 +131,18 @@ func _create_person(index: int) -> Dictionary:
 		leg.add_child(leg_mesh)
 		legs.append(leg)
 
-	var idle := rng.randf() < 0.25
+	var idle := rng.randf() < 0.30
+	var activity := "walk"
+	if idle:
+		var activities := ["look","phone","chat"]
+		activity = activities[rng.randi_range(0,activities.size()-1)]
 	return {
-		"root":root,"arms":arms,"legs":legs,
+		"root":root,"torso":torso,"head":head,"arms":arms,"legs":legs,
 		"phase":rng.randf_range(0.0,TAU),
 		"speed":0.0 if idle else rng.randf_range(0.65,1.25),
 		"direction":-1.0 if rng.randf()<0.5 else 1.0,
 		"side":-1.0 if index%2==0 else 1.0,
-		"axis":"z","idle":idle
+		"axis":"z","idle":idle,"activity":activity
 	}
 
 
@@ -237,14 +241,41 @@ func _process(delta: float) -> void:
 			if absf(relative) > RECYCLE_DISTANCE:
 				_place_person(person, false)
 
-		person["phase"] = float(person["phase"]) + delta * (2.0 if bool(person["idle"]) else float(person["speed"])*5.0)
-		var swing := sin(float(person["phase"])) * (0.12 if bool(person["idle"]) else 0.38)
-		for i in range(2):
-			var arm := person["arms"][i] as Node3D
-			var leg := person["legs"][i] as Node3D
-			if bool(person["idle"]):
-				arm.rotation.z = swing * (1.0 if i == 0 else -1.0)
-				leg.rotation.x = move_toward(leg.rotation.x, 0.0, delta * 4.0)
+		person["phase"] = float(person["phase"]) + delta * (1.8 if bool(person["idle"]) else float(person["speed"])*5.0)
+		var phase := float(person["phase"])
+		var swing := sin(phase) * (0.12 if bool(person["idle"]) else 0.38)
+		var torso := person["torso"] as Node3D
+		var head := person["head"] as Node3D
+		if bool(person["idle"]):
+			# Small independent behaviours make the roadside crowd feel less cloned:
+			# looking around, checking a phone, or gesturing during a conversation.
+			if str(person["activity"]) == "phone":
+				head.rotation.x = lerpf(head.rotation.x,-0.18,delta*2.0)
+				head.rotation.y = sin(phase*0.45)*0.08
+				(person["arms"][0] as Node3D).rotation.x = -0.38 + swing*0.25
+				(person["arms"][1] as Node3D).rotation.x = -0.08
+			elif str(person["activity"]) == "chat":
+				head.rotation.x = sin(phase*0.7)*0.04
+				head.rotation.y = sin(phase*0.5)*0.32
+				(person["arms"][0] as Node3D).rotation.z = sin(phase)*0.30
+				(person["arms"][1] as Node3D).rotation.z = -sin(phase)*0.30
 			else:
+				head.rotation.x = 0.0
+				head.rotation.y = sin(phase*0.55)*0.38
+				(person["arms"][0] as Node3D).rotation.z = sin(phase)*0.10
+				(person["arms"][1] as Node3D).rotation.z = -sin(phase)*0.10
+			torso.position.y = 1.12 + sin(phase*1.4)*0.012
+			for i in range(2):
+				var arm := person["arms"][i] as Node3D
+				var leg := person["legs"][i] as Node3D
+				leg.rotation.x = move_toward(leg.rotation.x,0.0,delta*4.0)
+				arm.rotation.x = move_toward(arm.rotation.x,0.0,delta*1.5)
+		else:
+			torso.position.y = 1.12 + absf(sin(phase))*0.025
+			head.rotation.x = 0.0
+			head.rotation.y = 0.0
+			for i in range(2):
+				var arm := person["arms"][i] as Node3D
+				var leg := person["legs"][i] as Node3D
 				leg.rotation.x = swing if i == 0 else -swing
 				arm.rotation.x = -swing*0.72 if i == 0 else swing*0.72
