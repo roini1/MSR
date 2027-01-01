@@ -14,10 +14,6 @@ const PACK_1 := "res://assets/traffic/full_pack_traffic_bussid_part_1.glb"
 const PACK_2 := "res://assets/traffic/pack_traffic_bussid_part_2.glb"
 const BIKE_MODEL := "res://assets/traffic/low_poly_male_biker.glb"
 
-# Direction -1 travels toward -Z (the player's starting direction).
-# The left-hand side of the road is X < 0, matching Indonesian traffic.
-# Four usable lanes stay between the painted edge markings and safety barriers.
-# Keep traffic off the bridge footway / guardrail area (|X| > 10.0).
 const LANES: Array[Dictionary] = [
 	{"x": -7.35, "dir": -1.0, "type": "mixed"},
 	{"x": -3.25, "dir": -1.0, "type": "mixed"},
@@ -25,9 +21,6 @@ const LANES: Array[Dictionary] = [
 	{"x":  7.35, "dir":  1.0, "type": "mixed"}
 ]
 
-# Four traffic lanes on the 18 m sandbox arterial: two per direction.
-# Vehicles can overtake or route around a slow/stalled vehicle without
-# crossing into opposing traffic.
 const SANDBOX_LANES: Array[Dictionary] = [
 	{"x": -6.3, "dir": -1.0, "type": "mixed"},
 	{"x": -2.1, "dir": -1.0, "type": "mixed"},
@@ -65,7 +58,6 @@ var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var vehicles: Array[Dictionary] = []
 var player_car: Node3D = null
 var _packed_models: Dictionary = {}
-# Explicit class-scope caches used by lazy traffic model loading.
 var _vehicle_templates: Dictionary = {}
 var _model_cache_root: Node3D = null
 var _traffic_clock: float = 0.0
@@ -73,7 +65,6 @@ var _traffic_initializing: bool = false
 
 
 func _ready() -> void:
-	# Traffic is lazy-loaded when the gameplay car exists, not on the main menu.
 	rng.randomize()
 	_model_cache_root = Node3D.new()
 	_model_cache_root.name = "TrafficModelCache"
@@ -124,8 +115,6 @@ func _clear_traffic() -> void:
 			node.queue_free()
 	vehicles.clear()
 
-	# Release cached imported BUSSID scenes when returning to the main menu.
-	# Keep the empty cache root so the autoload can be reused by the next run.
 	if _model_cache_root != null and is_instance_valid(_model_cache_root):
 		for cached_node in _model_cache_root.get_children():
 			cached_node.queue_free()
@@ -168,9 +157,6 @@ func _find_named_node(parent: Node, wanted_name: String) -> Node:
 
 
 func _prune_to_named_parts(node: Node, keep_names: Array) -> bool:
-	# Imported GLB hierarchies frequently add one or more wrapper nodes above
-	# the named meshes. Preserve those ancestors and remove only branches that
-	# contain none of the requested vehicle parts.
 	if keep_names.has(str(node.name)):
 		return true
 
@@ -222,8 +208,6 @@ func _normalise_vehicle_model(model_root: Node3D, target_length: float, front_ya
 		return 1.0
 	var model_scale := clampf(target_length / horizontal_length, 0.005, 100.0)
 
-	# BUSSID packs can use either X or Z as their long axis. Rotate X-long
-	# vehicles so every traffic model shares Godot's -Z forward convention.
 	var yaw := PI if bounds.size.z >= bounds.size.x else PI * 0.5
 	yaw += front_yaw_offset
 	var centre := bounds.get_center()
@@ -273,9 +257,6 @@ func _load_preset_model(vehicle_root: Node3D, preset: Dictionary) -> Array[Node3
 	if template == null:
 		return []
 
-	# The cached template owns the heavy imported mesh resources. Duplicated
-	# scene nodes share those resources and avoid repeatedly instantiating and
-	# pruning the entire 2.4/5.3 MB BUSSID pack for every traffic vehicle.
 	var instance := template.duplicate() as Node3D
 	if instance == null:
 		return []
@@ -319,6 +300,16 @@ func _get_lane_for_index(idx: int) -> Dictionary:
 	return LANES[idx % LANES.size()]
 
 
+func _is_lane_clear(lane_x: float, test_z: float, ignore_node: Node3D, min_gap: float = 28.0) -> bool:
+	for other in vehicles:
+		var n: Node3D = other["node"]
+		if n == ignore_node or not is_instance_valid(n):
+			continue
+		if absf(n.global_position.x - lane_x) < 2.2 and absf(n.global_position.z - test_z) < min_gap:
+			return false
+	return true
+
+
 func _spawn_vehicle(idx: int) -> Dictionary:
 	var lane: Dictionary = _get_lane_for_index(idx)
 	var preset: Dictionary = _pick_preset(str(lane["type"]))
@@ -336,11 +327,8 @@ func _spawn_vehicle(idx: int) -> Dictionary:
 
 	var direction := float(lane["dir"])
 	var player_z := player_car.global_position.z if player_car != null and is_instance_valid(player_car) else 0.0
-	# Stagger each vehicle along its lane to avoid starting with overlapping traffic.
 	var lane_count := SANDBOX_LANES.size() if _is_sandbox_mode() else LANES.size()
 	var lane_order := int(floor(float(idx) / float(lane_count)))
-	# Keep long buses and trucks well separated from cars in the same lane.
-	# A 44 m stagger prevents the initial spawn from looking like a parked convoy.
 	var spawn_dist := minf(58.0 + float(lane_order)*44.0 + rng.randf_range(0.0,8.0), SPAWN_RANGE_AHEAD)
 	var spawn_z := _spawn_z_for_player(player_z,direction,spawn_dist)
 	var road_y := _get_road_surface_y(spawn_z)
@@ -403,8 +391,6 @@ func _is_sandbox_mode() -> bool:
 
 
 func _build_fallback(root: Node3D, preset: Dictionary) -> void:
-	# Only used if an uploaded/imported model cannot be loaded; normal traffic
-	# now uses the actual BUSSID/Sketchfab vehicle models above.
 	var body := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
 	var kind := str(preset["kind"])
@@ -438,8 +424,6 @@ func _is_approaching_red_sandbox_signal(node: Node3D, direction: float) -> bool:
 
 
 func _get_sandbox_signal_speed_cap(node: Node3D, direction: float) -> float:
-	# Stop the two center-road traffic lanes at the four zebra crossings.
-	# Brake progressively from 18 m away instead of snapping to zero.
 	if not _is_sandbox_mode() or absf(float(node.position.x)) > 6.0:
 		return INF
 	var speed_cap := INF
@@ -455,8 +439,6 @@ func _get_sandbox_signal_speed_cap(node: Node3D, direction: float) -> float:
 func _get_road_surface_y(world_z: float) -> float:
 	if _is_sandbox_mode():
 		return 0.045
-	# Match SuramaduBuilder._get_bridge_height() so traffic rests on the curved
-	# deck from the shore ramps up to the 35 m main span.
 	var pylon_1_z := -2202.0
 	var pylon_2_z := -2636.0
 	var main_deck_height := 35.0
@@ -524,14 +506,11 @@ func _physics_process(delta: float) -> void:
 			continue
 		var direction := float(vehicle["dir"])
 		var lane_x := float(vehicle["lane_x"])
-		# Small independent cruise variation prevents every vehicle moving at
-		# an identical, robotic constant speed.
 		var phase := float(vehicle["speed_phase"])
 		var variation := float(vehicle["speed_variation"])
 		var target_speed := float(vehicle["cruise_speed"]) * (1.0 + sin(_traffic_clock * 0.42 + phase) * variation)
 		var safe_gap := float(vehicle["gap"])
 
-		# Basic same-lane car-following: gradual braking, then smooth recovery.
 		for other in vehicles:
 			if other["node"] == node:
 				continue
@@ -540,33 +519,24 @@ func _physics_process(delta: float) -> void:
 			var other_node: Node3D = other["node"]
 			if not is_instance_valid(other_node):
 				continue
-			# Follow the actual interpolated lane position during overtaking,
-			# not the last fully reached lane stored in the vehicle dictionary.
 			if absf(other_node.global_position.x-node.global_position.x) > 1.65:
 				continue
 			var forward_gap := (other_node.global_position.z-node.global_position.z)*direction
 			if forward_gap > 0.0 and forward_gap < safe_gap + float(other["length"]) * 1.8:
-				# Ease toward the lead vehicle's pace as the gap closes instead of
-				# making traffic snap abruptly between cruising and full braking.
 				var follow_range := safe_gap + float(other["length"]) * 1.8
 				var gap_factor := clampf((forward_gap - safe_gap * 0.42) / maxf(follow_range, 1.0), 0.0, 1.0)
 				var following_speed := float(other["speed"]) * 0.90
 				target_speed = minf(target_speed, lerpf(following_speed, target_speed, gap_factor))
 
-		# Sandbox traffic obeys the animated lights at zebra crossings.
 		var red_signal_ahead := _is_approaching_red_sandbox_signal(node,direction)
 		var signal_speed_cap := _get_sandbox_signal_speed_cap(node,direction)
 		target_speed = minf(target_speed,signal_speed_cap)
 
-		# Any vehicle whose lane overlaps the player must react, including
-		# oncoming traffic if the player drifts across the center line.
 		if absf(player_pos.x-node.global_position.x) < 2.0:
 			var player_gap := (player_pos.z-node.global_position.z)*direction
 			if player_gap > 0.0 and player_gap < safe_gap+5.0:
 				target_speed = 0.0
 
-		# Slower vehicles may overtake using the adjacent lane in their own
-		# direction. A clear longitudinal gap is required before moving sideways.
 		vehicle["lane_change_cooldown"] = maxf(0.0,float(vehicle["lane_change_cooldown"])-delta)
 		if not red_signal_ahead and target_speed < float(vehicle["cruise_speed"])*0.72 and float(vehicle["lane_change_cooldown"]) <= 0.0:
 			_try_lane_change(vehicle,node,player_pos)
@@ -583,10 +553,6 @@ func _physics_process(delta: float) -> void:
 		var previous_z := node.global_position.z
 		node.global_position.z += direction*current_speed*delta
 
-		# Last-resort deadlock recovery: a red phase lasts at most one signal
-		# cycle. If a car remains motionless for longer, move it a short distance
-		# only when the lane ahead and the player are clear. The queue leader
-		# recovers first; following cars then resume normal car-following.
 		var stuck_timer := float(vehicle.get("stuck_timer",0.0))
 		if current_speed < 0.45 and absf(node.global_position.z-previous_z) < 0.025:
 			stuck_timer += delta
@@ -617,25 +583,26 @@ func _physics_process(delta: float) -> void:
 
 		var relative_distance := (node.global_position.z-player_pos.z)*direction
 		if relative_distance < -DESPAWN_RANGE_BEHIND:
-			var distance := rng.randf_range(SAFE_SPAWN_DIST,SPAWN_RANGE_AHEAD)
-			node.global_position.z = _spawn_z_for_player(player_pos.z,direction,distance)
+			var distance := rng.randf_range(SAFE_SPAWN_DIST, SPAWN_RANGE_AHEAD)
+			var new_z := _spawn_z_for_player(player_pos.z, direction, distance)
+			var tries := 0
+			while not _is_lane_clear(lane_x, new_z, node, maxf(28.0, float(vehicle["length"]) + 16.0)) and tries < 8:
+				new_z += direction * 30.0
+				tries += 1
+			node.global_position.z = new_z
 			vehicle["road_y"] = _get_road_surface_y(node.global_position.z)
 			node.global_position.y = float(vehicle["road_y"])
-			vehicle["speed"] = rng.randf_range(float(vehicle["min_speed"]),float(vehicle["max_speed"]))
+			vehicle["speed"] = rng.randf_range(float(vehicle["min_speed"]), float(vehicle["max_speed"]))
 		elif relative_distance > SPAWN_RANGE_AHEAD+45.0:
 			node.global_position.z = player_pos.z-direction*rng.randf_range(62.0,DESPAWN_RANGE_BEHIND)
 			vehicle["road_y"] = _get_road_surface_y(node.global_position.z)
 			node.global_position.y = float(vehicle["road_y"])
 
-		# A restrained suspension response gives large buses and small cars a
-		# little life while keeping the silhouette stable on mobile.
 		var ride_phase := _traffic_clock * (1.8 + current_speed * 0.035) + float(vehicle["ride_phase"])
 		node.position.y = float(vehicle["road_y"]) + sin(ride_phase) * 0.008
 		node.rotation.z = sin(ride_phase * 0.72) * 0.0018
 		var wheel_delta := current_speed/maxf(float(vehicle["wheel_radius"]),0.1)*delta
 		vehicle["wheel_angle"] = fposmod(float(vehicle["wheel_angle"])+wheel_delta,TAU)
-		# Rotate around the wheel node's own local axle without replacing its
-		# imported GLB orientation (Euler assignment made some BUSSID wheels tilt).
 		for wheel in vehicle["wheels"]:
 			if is_instance_valid(wheel):
 				(wheel as Node3D).rotate_object_local(Vector3.RIGHT,-wheel_delta)
