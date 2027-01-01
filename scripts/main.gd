@@ -594,6 +594,8 @@ func _process(_delta: float) -> void:
 		for candidate in get_tree().get_nodes_in_group("npcs"):
 			if not candidate is Node3D:
 				continue
+			if "quest_done" in candidate and bool(candidate.get("quest_done")):
+				continue
 			var distance: float = player_on_foot.global_position.distance_to((candidate as Node3D).global_position)
 			if distance < best_distance:
 				best_distance = distance
@@ -625,6 +627,8 @@ func _on_quest_completed(completed_id: String) -> void:
 
 func _on_interact_pressed() -> void:
 	if nearest_npc == null or not is_instance_valid(nearest_npc):
+		return
+	if "quest_done" in nearest_npc and bool(nearest_npc.get("quest_done")):
 		return
 	if quest_manager == null or not nearest_npc.has_method("get_quest_info"):
 		return
