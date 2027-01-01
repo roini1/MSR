@@ -10,7 +10,6 @@ const MAIN_MENU_PATH: String = "res://scenes/main_menu.tscn"
 const NPC_SCRIPT_PATH: String = "res://scripts/npc_actor.gd"
 const QUEST_SCRIPT_PATH: String = "res://scripts/quest_manager.gd"
 const PEDESTRIAN_SCRIPT_PATH: String = "res://scripts/pedestrian_manager.gd"
-const TRAFFIC_SCRIPT_PATH: String = "res://scripts/traffic_ai_manager.gd"
 
 var world_builder: Node3D = null
 var car: Node3D = null
