@@ -7,6 +7,7 @@ const MAX_VEHICLES: int = 16
 const SPAWN_RANGE_AHEAD: float = 295.0
 const DESPAWN_RANGE_BEHIND: float = 105.0
 const SAFE_SPAWN_DIST: float = 52.0
+const SANDBOX_SIGNAL_ZS: Array[float] = [100.0,-180.0,-460.0,-740.0]
 
 const PACK_1 := "res://assets/traffic/full_pack_traffic_bussid_part_1.glb"
 const PACK_2 := "res://assets/traffic/pack_traffic_bussid_part_2.glb"
@@ -72,6 +73,7 @@ func _ready() -> void:
 
 
 func _init_traffic() -> void:
+	_traffic_clock = 0.0
 	player_car = get_tree().get_first_node_in_group("player_vehicle") as Node3D
 	if player_car == null:
 		_traffic_initializing = false
@@ -379,6 +381,28 @@ func _build_fallback(root: Node3D, preset: Dictionary) -> void:
 	root.add_child(body)
 
 
+func _get_sandbox_signal_green(direction: float) -> bool:
+	var phase := fposmod(_traffic_clock,24.0)
+	if direction < 0.0:
+		return phase < 10.0
+	return phase >= 12.0 and phase < 22.0
+
+
+func _get_sandbox_signal_speed_cap(node: Node3D, direction: float) -> float:
+	# Stop the two center-road traffic lanes at the four zebra crossings.
+	# Brake progressively from 18 m away instead of snapping to zero.
+	if not _is_sandbox_mode() or absf(float(node.position.x)) > 6.0:
+		return INF
+	var speed_cap := INF
+	for crossing_z in SANDBOX_SIGNAL_ZS:
+		var distance_ahead := (crossing_z - node.global_position.z) * direction
+		if distance_ahead > 0.0 and distance_ahead < 18.0:
+			if not _get_sandbox_signal_green(direction):
+				var remaining := clampf((distance_ahead - 2.5) / 15.5,0.0,1.0)
+				speed_cap = minf(speed_cap,float(remaining)*18.0)
+	return speed_cap
+
+
 func _get_road_surface_y(world_z: float) -> float:
 	if _is_sandbox_mode():
 		return 0.045
@@ -475,6 +499,9 @@ func _physics_process(delta: float) -> void:
 				var gap_factor := clampf((forward_gap - safe_gap * 0.42) / maxf(follow_range, 1.0), 0.0, 1.0)
 				var following_speed := float(other["speed"]) * 0.90
 				target_speed = minf(target_speed, lerpf(following_speed, target_speed, gap_factor))
+
+		# Sandbox traffic obeys the animated lights at zebra crossings.
+		target_speed = minf(target_speed,_get_sandbox_signal_speed_cap(node,direction))
 
 		# Any vehicle whose lane overlaps the player must react, including
 		# oncoming traffic if the player drifts across the center line.
