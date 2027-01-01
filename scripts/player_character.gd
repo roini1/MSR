@@ -455,17 +455,31 @@ func _physics_process(delta: float) -> void:
 		visual_root.rotation.y = lerp_angle(visual_root.rotation.y, target_yaw, clampf(delta * 9.0, 0.0, 1.0))
 
 	if not using_glb and left_arm != null and right_arm != null and left_leg != null and right_leg != null:
-		if move_strength > 0.1:
-			walk_cycle += delta * (8.5 + move_strength * 4.5)
-			var swing: float = sin(walk_cycle) * 0.55 * move_strength
+		var airborne := not is_on_floor()
+		var target_blend := move_strength if not airborne else 0.0
+		animation_blend = lerpf(animation_blend, target_blend, 1.0 - exp(-delta * 9.0))
+		if animation_blend > 0.025:
+			var gait_speed := 8.5 if not is_running else 12.0
+			walk_cycle += delta * gait_speed * maxf(animation_blend, 0.2)
+			var swing: float = sin(walk_cycle) * (0.48 if not is_running else 0.68) * animation_blend
 			left_leg.rotation.x = swing
 			right_leg.rotation.x = -swing
-			left_arm.rotation.x = -swing * 0.8
-			right_arm.rotation.x = swing * 0.8
+			left_arm.rotation.x = -swing * 0.82
+			right_arm.rotation.x = swing * 0.82
 		else:
-			left_leg.rotation.x = move_toward(left_leg.rotation.x, 0.0, delta * 5.0)
-			right_leg.rotation.x = move_toward(right_leg.rotation.x, 0.0, delta * 5.0)
-			left_arm.rotation.x = move_toward(left_arm.rotation.x, 0.0, delta * 5.0)
-			right_arm.rotation.x = move_toward(right_arm.rotation.x, 0.0, delta * 5.0)
+			left_leg.rotation.x = move_toward(left_leg.rotation.x, 0.0, delta * 7.0)
+			right_leg.rotation.x = move_toward(right_leg.rotation.x, 0.0, delta * 7.0)
+			left_arm.rotation.x = move_toward(left_arm.rotation.x, 0.0, delta * 7.0)
+			right_arm.rotation.x = move_toward(right_arm.rotation.x, 0.0, delta * 7.0)
+		if airborne:
+			var jump_pose := clampf(velocity.y / maxf(jump_velocity, 0.1), -1.0, 1.0)
+			left_arm.rotation.x = lerpf(left_arm.rotation.x, -1.05, 1.0 - exp(-delta * 10.0))
+			right_arm.rotation.x = lerpf(right_arm.rotation.x, -1.05, 1.0 - exp(-delta * 10.0))
+			left_leg.rotation.x = lerpf(left_leg.rotation.x, 0.38 - jump_pose * 0.12, 1.0 - exp(-delta * 8.0))
+			right_leg.rotation.x = lerpf(right_leg.rotation.x, 0.38 - jump_pose * 0.12, 1.0 - exp(-delta * 8.0))
+		else:
+			var idle_breath := sin(Time.get_ticks_msec() * 0.0018) * 0.012
+			visual_root.position.y = lerpf(visual_root.position.y, idle_breath, 1.0 - exp(-delta * 5.0))
+			visual_root.rotation.x = lerpf(visual_root.rotation.x, 0.0, 1.0 - exp(-delta * 7.0))
 
 	near_car = active_car != null and is_instance_valid(active_car) and global_position.distance_to(active_car.global_position) < 8.5
