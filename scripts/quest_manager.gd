@@ -8,6 +8,11 @@ var main_quests: Array[Dictionary] = []
 var side_quests: Array[Dictionary] = []
 var checkpoint_markers: Dictionary = {} # quest_id -> Node3D
 
+
+func _ready() -> void:
+	if has_node("/root/GameState"):
+		cash_rp = int(get_node("/root/GameState").get("cash_rp"))
+
 func accept_quest(q: Dictionary) -> void:
 	var qid: String = str(q.get("id", ""))
 	if qid == "":
@@ -53,7 +58,12 @@ func check_player_or_car_pos(world_pos: Vector3) -> void:
 			var target: Vector3 = q.get("target", Vector3.ZERO)
 			if Vector2(world_pos.x, world_pos.z).distance_to(Vector2(target.x, target.z)) <= 12.0:
 				q["done"] = true
-				cash_rp += int(q.get("reward", 0))
+				var reward := int(q.get("reward", 0))
+				if has_node("/root/GameState") and get_node("/root/GameState").has_method("add_cash"):
+					get_node("/root/GameState").call("add_cash", reward)
+					cash_rp = int(get_node("/root/GameState").get("cash_rp"))
+				else:
+					cash_rp += reward
 				var qid: String = str(q.get("id", ""))
 				if checkpoint_markers.has(qid):
 					var m: Node3D = checkpoint_markers[qid] as Node3D
