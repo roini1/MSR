@@ -478,6 +478,9 @@ func _build_madura_landmarks() -> void:
 		Vector3(-24.0, 0.0, -215.0), Vector3(-24.0, 0.0, -265.0),
 		Vector3(24.0, 0.0, -395.0), Vector3(-24.0, 0.0, -395.0),
 		Vector3(-306.0, 0.0, -120.0), Vector3(306.0, 0.0, -260.0),
+		Vector3(-26.0, 0.0, -150.0), Vector3(26.0, 0.0, -320.0),
+		Vector3(-26.0, 0.0, -520.0), Vector3(26.0, 0.0, -590.0),
+		Vector3(-306.0, 0.0, -360.0), Vector3(306.0, 0.0, -520.0),
 	]
 	for i in range(house_positions.size()):
 		var hp: Vector3 = house_positions[i]
