@@ -100,7 +100,8 @@ func _snap_car_to_road() -> void:
 	var origin: Vector3 = car.global_position + Vector3(0.0, 20.0, 0.0)
 	var target: Vector3 = car.global_position + Vector3(0.0, -40.0, 0.0)
 	var query := PhysicsRayQueryParameters3D.create(origin, target)
-	query.exclude = [car]
+	if car is CollisionObject3D:
+		query.exclude = [(car as CollisionObject3D).get_rid()]
 	var hit := space_state.intersect_ray(query)
 	if not hit.is_empty():
 		car.global_position.y = hit.position.y + 0.15
@@ -340,7 +341,11 @@ func _on_exit_car_requested() -> void:
 		exit_pos + Vector3.UP * 14.0,
 		exit_pos + Vector3.DOWN * 60.0
 	)
-	exit_query.exclude = [car, player_on_foot]
+	exit_query.exclude = []
+	if car is CollisionObject3D:
+		exit_query.exclude.append((car as CollisionObject3D).get_rid())
+	if player_on_foot is CollisionObject3D:
+		exit_query.exclude.append((player_on_foot as CollisionObject3D).get_rid())
 	exit_query.collide_with_areas = false
 	var exit_hit := get_world_3d().direct_space_state.intersect_ray(exit_query)
 	if not exit_hit.is_empty():
@@ -458,7 +463,10 @@ func _setup_npc_quests() -> void:
 	var origin := Vector3(npc.global_position.x, 420.0, npc.global_position.z)
 	var destination := Vector3(npc.global_position.x, -180.0, npc.global_position.z)
 	var query := PhysicsRayQueryParameters3D.create(origin, destination)
-	query.exclude = [npc]
+	# Exclude the quest-giver's own capsule; otherwise the vertical ray can
+	# hit the NPC before the road and incorrectly lift him into the air.
+	var npc_body := npc.find_child("NPCBodyCollision",true,false) as CollisionObject3D
+	query.exclude = [npc_body.get_rid()] if npc_body != null else []
 	query.collide_with_areas = false
 	query.collide_with_bodies = true
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
