@@ -19,6 +19,7 @@ var settings_panel: PanelContainer
 
 var garage_car_label: Label
 var garage_index_label: Label
+var cash_balance_label: Label
 var engine_bar: ProgressBar
 var handling_bar: ProgressBar
 var nitro_bar: ProgressBar
@@ -260,6 +261,10 @@ func _build_garage_panel() -> void:
 	garage_car_label = _make_label("PORSCHE 911 (930)", 18)
 	garage_car_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(garage_car_label)
+
+	cash_balance_label = _make_label("SALDO RP  •  Rp100.000", 12, Color(0.32, 0.96, 0.58))
+	cash_balance_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(cash_balance_label)
 
 	garage_index_label = _make_label("CAR 1 / 1", 10, Color(0.65, 0.74, 0.86))
 	garage_index_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -552,6 +557,16 @@ func _change_car(direction: int) -> void:
 	_refresh_ui()
 
 
+func _format_currency(amount: int) -> String:
+	var digits := str(maxi(0, amount))
+	var grouped := ""
+	for i in range(digits.length()):
+		if i > 0 and (digits.length() - i) % 3 == 0:
+			grouped += "."
+		grouped += digits[i]
+	return grouped
+
+
 func _refresh_ui() -> void:
 	if get_node_or_null("/root/GameState") == null:
 		return
@@ -565,6 +580,7 @@ func _refresh_ui() -> void:
 
 	if is_instance_valid(garage_car_label):
 		garage_car_label.text = car_name
+		cash_balance_label.text = "SALDO RP  •  Rp%s" % _format_currency(int(GameState.cash_rp))
 		garage_index_label.text = "CAR %d / %d" % [
 			int(GameState.selected_car_index) + 1,
 			maxi(GameState.car_catalog.size(), 1)
