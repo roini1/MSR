@@ -203,7 +203,9 @@ func _fit_collision_to_model() -> void:
 	var min_p := Vector3(INF, INF, INF)
 	var max_p := Vector3(-INF, -INF, -INF)
 	for mi in meshes:
-		if mi.mesh == null:
+		# MSRCarRig can hide clearly oversized junk/import artifacts. Do not let
+		# those invisible meshes inflate the collision body around the Porsche.
+		if mi.mesh == null or not mi.is_visible_in_tree():
 			continue
 		var mesh_transform: Transform3D = global_transform.affine_inverse() * mi.global_transform
 		var bounds: AABB = mesh_transform * mi.mesh.get_aabb()
