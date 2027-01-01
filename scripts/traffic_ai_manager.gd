@@ -114,7 +114,7 @@ func _prune_to_named_parts(node: Node, keep_names: Array) -> bool:
 			contains_requested_part = true
 		else:
 			node.remove_child(child)
-			child.queue_free()
+			child.free()
 	return contains_requested_part
 
 
@@ -190,7 +190,8 @@ func _load_preset_model(vehicle_root: Node3D, preset: Dictionary) -> Array[Node3
 
 		var keep_names: Array = preset.get("models", [])
 		if not _prune_to_named_parts(model_root, keep_names):
-			instance.queue_free()
+			vehicle_root.remove_child(instance)
+			instance.free()
 			return []
 
 	_normalise_vehicle_model(instance, float(preset["length"]))
