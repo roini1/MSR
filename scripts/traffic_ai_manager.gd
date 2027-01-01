@@ -252,7 +252,9 @@ func _spawn_vehicle(idx: int) -> Dictionary:
 	# Stagger each vehicle along its lane to avoid starting with overlapping traffic.
 	var lane_order := int(floor(float(idx) / float(SANDBOX_LANES.size() if _is_sandbox_mode() else LANES.size())))
 	var spawn_dist := minf(55.0 + float(lane_order)*21.0 + rng.randf_range(0.0,12.0), SPAWN_RANGE_AHEAD)
-	root.position = Vector3(float(lane["x"]),0.0,_spawn_z_for_player(player_z,direction,spawn_dist))
+	var spawn_z := _spawn_z_for_player(player_z,direction,spawn_dist)
+	var road_y := _get_road_surface_y(spawn_z)
+	root.position = Vector3(float(lane["x"]),road_y,spawn_z)
 	root.rotation.y = 0.0 if direction < 0.0 else PI
 
 	var cruise := rng.randf_range(float(preset["min_spd"]),float(preset["max_spd"]))
@@ -267,6 +269,7 @@ func _spawn_vehicle(idx: int) -> Dictionary:
 		"speed_variation":rng.randf_range(0.025,0.065),
 		"ride_phase":rng.randf_range(0.0,TAU),
 		"target_lane_x":float(lane["x"]),
+		"road_y":road_y,
 		"lane_change_cooldown":rng.randf_range(4.0,10.0)
 	}
 
@@ -318,6 +321,23 @@ func _build_fallback(root: Node3D, preset: Dictionary) -> void:
 	material.roughness = 0.4
 	body.material_override = material
 	root.add_child(body)
+
+
+func _get_road_surface_y(world_z: float) -> float:
+	if _is_sandbox_mode():
+		return 0.045
+	# Match SuramaduBuilder._get_bridge_height() so traffic rests on the curved
+	# deck from the shore ramps up to the 35 m main span.
+	var pylon_1_z := -2202.0
+	var pylon_2_z := -2636.0
+	var main_deck_height := 35.0
+	var center_z := (pylon_1_z + pylon_2_z) * 0.5
+	var distance_from_center := absf(world_z - center_z)
+	if distance_from_center <= 260.0:
+		return main_deck_height + 0.045
+	var t := clampf((distance_from_center - 260.0) / 1450.0, 0.0, 1.0)
+	var smooth := t * t * (3.0 - 2.0 * t)
+	return lerpf(main_deck_height, 6.0, smooth) + 0.045
 
 
 func _spawn_z_for_player(player_z: float, direction: float, ahead_distance: float) -> float:
@@ -390,14 +410,18 @@ func _physics_process(delta: float) -> void:
 		if relative_distance < -DESPAWN_RANGE_BEHIND:
 			var distance := rng.randf_range(SAFE_SPAWN_DIST,SPAWN_RANGE_AHEAD)
 			node.global_position.z = _spawn_z_for_player(player_pos.z,direction,distance)
+			vehicle["road_y"] = _get_road_surface_y(node.global_position.z)
+			node.global_position.y = float(vehicle["road_y"])
 			vehicle["speed"] = rng.randf_range(float(vehicle["min_speed"]),float(vehicle["max_speed"]))
 		elif relative_distance > SPAWN_RANGE_AHEAD+45.0:
 			node.global_position.z = player_pos.z-direction*rng.randf_range(62.0,DESPAWN_RANGE_BEHIND)
+			vehicle["road_y"] = _get_road_surface_y(node.global_position.z)
+			node.global_position.y = float(vehicle["road_y"])
 
 		# A restrained suspension response gives large buses and small cars a
 		# little life while keeping the silhouette stable on mobile.
 		var ride_phase := _traffic_clock * (1.8 + current_speed * 0.035) + float(vehicle["ride_phase"])
-		node.position.y = 0.012 + sin(ride_phase) * 0.008
+		node.position.y = float(vehicle["road_y"]) + sin(ride_phase) * 0.008
 		node.rotation.z = sin(ride_phase * 0.72) * 0.0018
 		var wheel_delta := current_speed/maxf(float(vehicle["wheel_radius"]),0.1)*delta
 		vehicle["wheel_angle"] = fposmod(float(vehicle["wheel_angle"])+wheel_delta,TAU)
