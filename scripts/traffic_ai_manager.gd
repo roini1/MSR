@@ -65,6 +65,9 @@ var _traffic_initializing: bool = false
 func _ready() -> void:
 	# Traffic is lazy-loaded when the gameplay car exists, not on the main menu.
 	rng.randomize()
+	_model_cache_root = Node3D.new()
+	_model_cache_root.name = "TrafficModelCache"
+	add_child(_model_cache_root)
 
 
 func _init_traffic() -> void:
@@ -185,33 +188,53 @@ func _normalise_vehicle_model(model_root: Node3D, target_length: float, front_ya
 	return model_scale
 
 
-func _load_preset_model(vehicle_root: Node3D, preset: Dictionary) -> Array[Node3D]:
+func _get_vehicle_template(preset: Dictionary) -> Node3D:
+	var template_key := str(preset["name"])
+	if _vehicle_templates.has(template_key):
+		var cached := _vehicle_templates[template_key] as Node3D
+		return cached if is_instance_valid(cached) else null
+
 	var pack_path := _get_pack_path(int(preset["pack"]))
 	var packed := _get_pack_resource(pack_path)
-	if packed == null:
+	if packed == null or _model_cache_root == null:
+		return null
+
+	var template := packed.instantiate() as Node3D
+	if template == null:
+		return null
+	_model_cache_root.add_child(template)
+
+	if not bool(preset.get("keep_all", false)):
+		var model_root := _find_named_node(template, "RootNode")
+		if model_root == null:
+			model_root = _find_named_node(template, "GLTF_SceneRootNode")
+		if model_root == null:
+			model_root = template
+		var keep_names: Array = preset.get("models", [])
+		if not _prune_to_named_parts(model_root, keep_names):
+			_model_cache_root.remove_child(template)
+			template.free()
+			return null
+
+	_normalise_vehicle_model(template, float(preset["length"]))
+	template.visible = false
+	_vehicle_templates[template_key] = template
+	return template
+
+
+func _load_preset_model(vehicle_root: Node3D, preset: Dictionary) -> Array[Node3D]:
+	var template := _get_vehicle_template(preset)
+	if template == null:
 		return []
 
-	var instance := packed.instantiate() as Node3D
+	# The cached template owns the heavy imported mesh resources. Duplicated
+	# scene nodes share those resources and avoid repeatedly instantiating and
+	# pruning the entire 2.4/5.3 MB BUSSID pack for every traffic vehicle.
+	var instance := template.duplicate() as Node3D
 	if instance == null:
 		return []
 	vehicle_root.add_child(instance)
-
-	if not bool(preset.get("keep_all", false)):
-		var model_root := _find_named_node(instance, "RootNode")
-		if model_root == null:
-			model_root = _find_named_node(instance, "GLTF_SceneRootNode")
-		# Some Godot GLTF imports expose a different wrapper name. Searching
-		# from the instantiated root still lets the recursive part filter work.
-		if model_root == null:
-			model_root = instance
-
-		var keep_names: Array = preset.get("models", [])
-		if not _prune_to_named_parts(model_root, keep_names):
-			vehicle_root.remove_child(instance)
-			instance.free()
-			return []
-
-	_normalise_vehicle_model(instance, float(preset["length"]))
+	instance.visible = true
 	var wheels: Array[Node3D] = []
 	_collect_wheel_nodes(instance, wheels)
 	return wheels
