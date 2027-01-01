@@ -46,11 +46,14 @@ func _build_ui() -> void:
 	add_child(top_line)
 
 	var content := VBoxContainer.new()
-	content.set_anchors_preset(Control.PRESET_CENTER)
-	content.offset_left = -300.0
-	content.offset_right = 300.0
-	content.offset_top = -190.0
-	content.offset_bottom = 165.0
+	content.anchor_left = 0.06
+	content.anchor_right = 0.94
+	content.anchor_top = 0.16
+	content.anchor_bottom = 0.84
+	content.offset_left = 0.0
+	content.offset_right = 0.0
+	content.offset_top = 0.0
+	content.offset_bottom = 0.0
 	content.add_theme_constant_override("separation", 12)
 	content.alignment = BoxContainer.ALIGNMENT_CENTER
 	add_child(content)
@@ -58,7 +61,7 @@ func _build_ui() -> void:
 	if ResourceLoader.exists(LOGO_PATH):
 		var logo := TextureRect.new()
 		logo.texture = load(LOGO_PATH) as Texture2D
-		logo.custom_minimum_size = Vector2(170.0, 170.0)
+		logo.custom_minimum_size = Vector2(112.0, 112.0)
 		logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		logo.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -82,6 +85,7 @@ func _build_ui() -> void:
 	status_label = Label.new()
 	status_label.text = target_label
 	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status_label.add_theme_font_size_override("font_size", 14)
 	status_label.add_theme_color_override("font_color", Color(0.96, 0.22, 0.25))
 	content.add_child(status_label)
@@ -91,7 +95,8 @@ func _build_ui() -> void:
 	progress_bar.max_value = 100.0
 	progress_bar.value = 0.0
 	progress_bar.show_percentage = false
-	progress_bar.custom_minimum_size = Vector2(520.0, 16.0)
+	progress_bar.custom_minimum_size = Vector2(0.0, 16.0)
+	progress_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var back := StyleBoxFlat.new()
 	back.bg_color = Color(0.12, 0.14, 0.20, 0.98)
 	back.set_corner_radius_all(8)
@@ -117,6 +122,7 @@ func _build_ui() -> void:
 	tip_label.offset_bottom = -18.0
 	tip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tip_label.add_theme_font_size_override("font_size", 12)
+	tip_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tip_label.add_theme_color_override("font_color", Color(0.62, 0.68, 0.78))
 	tip_label.text = TIPS[randi() % TIPS.size()]
 	tip_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
