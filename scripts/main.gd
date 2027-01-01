@@ -353,6 +353,10 @@ func _on_exit_car_requested() -> void:
 	else:
 		exit_pos.y = car.global_position.y
 	player_on_foot.global_position = exit_pos
+	if player_on_foot.has_method("set_active_car"):
+		player_on_foot.call("set_active_car", car)
+	elif "active_car" in player_on_foot:
+		player_on_foot.set("active_car", car)
 	if player_on_foot.has_method("set_heading_yaw"):
 		player_on_foot.call("set_heading_yaw", car.global_rotation.y)
 	else:
