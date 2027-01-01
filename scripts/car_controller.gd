@@ -15,9 +15,9 @@ const CAR_MODEL_CANDIDATES: Array[String] = [
 @export var model_yaw_offset_deg: float = 180.0
 @export var max_speed: float = 72.0
 @export var reverse_speed: float = 18.0
-@export var accel_rate: float = 28.0
-@export var brake_rate: float = 42.0
-@export var coast_drag: float = 10.5
+@export var accel_rate: float = 15.5
+@export var brake_rate: float = 28.0
+@export var coast_drag: float = 3.0
 @export var max_steer_deg: float = 28.0
 @export var steer_speed: float = 9.0
 @export var turn_rate: float = 2.15
@@ -38,6 +38,7 @@ var front_spin_pivots: Array[Node3D] = []
 var rear_spin_pivots: Array[Node3D] = []
 
 var _current_speed: float = 0.0
+var _lateral_speed: float = 0.0
 var _steer_angle: float = 0.0
 var _wheel_spin_angle: float = 0.0
 var _auto_collision: CollisionShape3D = null
@@ -385,7 +386,11 @@ func _physics_process(delta: float) -> void:
 	var target_max: float = max_speed * (1.28 if nos else 1.0)
 	var boost_mul: float = 1.45 if nos else 1.0
 	if throttle > 0.01:
-		_current_speed += accel_rate * throttle * boost_mul * delta
+		# A mild torque falloff keeps the Porsche quick off the line without
+		# allowing unrealistic acceleration all the way to terminal speed.
+		var speed_ratio := clampf(absf(_current_speed) / maxf(target_max,1.0),0.0,1.0)
+		var torque_factor := lerpf(1.0,0.48,speed_ratio)
+		_current_speed += accel_rate * throttle * boost_mul * torque_factor * delta
 	elif brake > 0.01:
 		if _current_speed > 0.6:
 			_current_speed -= brake_rate * brake * delta
@@ -395,16 +400,25 @@ func _physics_process(delta: float) -> void:
 		_current_speed = move_toward(_current_speed, 0.0, coast_drag * delta)
 	_current_speed = clampf(_current_speed, -reverse_speed, target_max)
 
+	var speed_ratio := clampf(absf(_current_speed) / maxf(max_speed,1.0),0.0,1.0)
 	var speed_factor := clampf(absf(_current_speed) / 8.0, 0.0, 1.0)
 	var dir_sign := 1.0 if _current_speed >= -0.05 else -1.0
 	var drift_mul := 1.32 if drift else 1.0
-	# Reduce steering authority at high speed to keep the car planted and readable.
-	var high_speed_factor := lerpf(1.0, 0.68, clampf(absf(_current_speed) / maxf(max_speed, 1.0), 0.0, 1.0))
-	rotate_y(steer_in * turn_rate * drift_mul * high_speed_factor * speed_factor * dir_sign * delta)
+	# Limit yaw by approximate tyre grip: maximum lateral acceleration is
+	# around 1 g normally and slightly higher in drift, so steering calms down
+	# naturally as road speed rises.
+	var requested_yaw_rate := turn_rate * speed_factor * lerpf(1.0,0.68,speed_ratio)
+	var lateral_grip_limit := 9.81 * (1.35 if drift else 1.0)
+	var yaw_grip_limit := lateral_grip_limit / maxf(absf(_current_speed),6.0)
+	var yaw_rate := minf(requested_yaw_rate,yaw_grip_limit)
+	rotate_y(steer_in * yaw_rate * drift_mul * dir_sign * delta)
 
 	var forward_dir: Vector3 = -global_transform.basis.z
-	velocity.x = forward_dir.x * _current_speed
-	velocity.z = forward_dir.z * _current_speed
+	var right_dir: Vector3 = global_transform.basis.x
+	var lateral_target := -steer_in * absf(_current_speed) * (0.015 if not drift else 0.075)
+	_lateral_speed = move_toward(_lateral_speed,lateral_target,(13.0 if not drift else 4.2)*delta)
+	velocity.x = forward_dir.x * _current_speed + right_dir.x * _lateral_speed
+	velocity.z = forward_dir.z * _current_speed + right_dir.z * _lateral_speed
 	if is_on_floor():
 		if velocity.y < 0.0:
 			velocity.y = 0.0
@@ -415,7 +429,8 @@ func _physics_process(delta: float) -> void:
 	if is_on_floor() and absf(velocity.y) < 0.08:
 		velocity.y = 0.0
 
-	var target_steer_rad: float = deg_to_rad(max_steer_deg) * steer_in
+	var steering_ratio := lerpf(1.0,0.24,speed_ratio)
+	var target_steer_rad: float = deg_to_rad(max_steer_deg) * steer_in * steering_ratio
 	_update_wheel_visuals(delta, _current_speed, target_steer_rad)
 
 
