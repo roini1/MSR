@@ -13,7 +13,7 @@ var is_downloading: bool = false
 
 
 func _ready() -> void:
-	DirAccess.make_dir_recursive_absolute(MAPS_DIR)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(MAPS_DIR))
 	http = HTTPRequest.new()
 	http.use_threads = true
 	http.request_completed.connect(_on_request_completed)
@@ -62,7 +62,7 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
 		# Hapus file rusak jika download gagal
 		var path := get_map_path(id)
 		if FileAccess.file_exists(path):
-			DirAccess.remove_absolute(path)
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 		download_finished.emit(id, false, "Download gagal (HTTP %d)" % response_code)
 
 
