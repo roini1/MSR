@@ -693,7 +693,7 @@ func _build_madura_district_signs() -> void:
 		for side in [-1.0,1.0]:
 			var sign_root := Node3D.new()
 			sign_root.name = "DistrictSign_" + str(district["name"]).replace(" ","_")
-			var sign_x := side * 19.0
+			var sign_x: float = float(side) * 19.0
 			sign_root.position = Vector3(sign_x,_sandbox_ground_height(sign_x,float(district["z"])),float(district["z"]))
 			sign_root.rotation.y = 0.0 if side < 0.0 else PI
 			add_child(sign_root)
