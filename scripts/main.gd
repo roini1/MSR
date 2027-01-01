@@ -25,6 +25,7 @@ var btn_enter_car: Button = null
 var rain_particles: GPUParticles3D = null
 var quest_manager: Node3D = null
 var nearest_npc: Node3D = null
+var quest_dialog: AcceptDialog = null
 
 
 func _ready() -> void:
@@ -488,10 +489,22 @@ func _process(_delta: float) -> void:
 		hud.call("set_interact_available", nearest_npc != null)
 
 
+func _show_quest_message(message: String) -> void:
+	if quest_dialog == null or not is_instance_valid(quest_dialog):
+		quest_dialog = AcceptDialog.new()
+		quest_dialog.name = "QuestMessageDialog"
+		quest_dialog.title = "MADURA STREET RACING"
+		quest_dialog.ok_button_text = "LANJUT"
+		add_child(quest_dialog)
+	quest_dialog.dialog_text = message
+	quest_dialog.popup_centered(Vector2i(520, 260))
+
+
 func _on_quest_completed(completed_id: String) -> void:
 	for candidate in get_tree().get_nodes_in_group("npcs"):
 		if str(candidate.get("quest_id")) == completed_id and candidate.has_method("mark_completed"):
 			candidate.call("mark_completed")
+	_show_quest_message("MISI SELESAI!\nHadiah berhasil ditambahkan ke saldo RP.")
 
 
 func _on_interact_pressed() -> void:
@@ -503,7 +516,15 @@ func _on_interact_pressed() -> void:
 	if not bool(nearest_npc.get("quest_accepted")):
 		quest_manager.call("accept_quest", info)
 		nearest_npc.call("mark_accepted")
+		_show_quest_message(
+			str(info.get("npc", "NPC")) + "\n" +
+			str(info.get("dialogue", "Misi baru tersedia.")) + "\n\n" +
+			"MISI DITERIMA: " + str(info.get("title", "Quest")) + "\n" +
+			str(info.get("desc", "")) + "\nHadiah: Rp" + str(info.get("reward", 0))
+		)
 		print("MSR Quest accepted: ", info.get("title", "Quest"))
+	else:
+		_show_quest_message("Misi sedang berlangsung. Ikuti penanda hijau untuk menyelesaikannya.")
 
 
 func _on_menu_requested() -> void:
