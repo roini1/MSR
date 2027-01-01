@@ -30,6 +30,9 @@ var play_hotspot: Button
 var garage_hotspot: Button
 var settings_hotspot: Button
 var exit_hotspot: Button
+var settings_config := ConfigFile.new()
+var settings_controls: Dictionary = {}
+const SETTINGS_PATH := "user://msr_settings.cfg"
 
 
 func _ready() -> void:
@@ -39,6 +42,7 @@ func _ready() -> void:
 	_build_hotspots()
 	_build_mode_selector()
 	_build_garage_panel()
+	_load_settings()
 	_build_settings_panel()
 	_layout_hotspots()
 	resized.connect(_layout_hotspots)
@@ -331,6 +335,82 @@ func _create_stat_bar(parent: VBoxContainer, title: String, max_value: float, co
 	return bar
 
 
+func _load_settings() -> void:
+	settings_config.load(SETTINGS_PATH)
+	_apply_audio_setting("Master", float(settings_config.get_value("audio", "master", 1.0)))
+	_apply_audio_setting("Music", float(settings_config.get_value("audio", "music", 0.8)))
+	_apply_audio_setting("SFX", float(settings_config.get_value("audio", "sfx", 1.0)))
+	var language := str(settings_config.get_value("general", "language", "id"))
+	TranslationServer.set_locale(language)
+	_apply_graphics_preset(str(settings_config.get_value("graphics", "quality", "medium")))
+	Engine.max_fps = int(settings_config.get_value("graphics", "fps", 60))
+
+
+func _save_settings() -> void:
+	settings_config.save(SETTINGS_PATH)
+
+
+func _ensure_audio_bus(bus_name: String) -> int:
+	var index := AudioServer.get_bus_index(bus_name)
+	if index < 0:
+		AudioServer.add_bus()
+		index = AudioServer.bus_count - 1
+		AudioServer.set_bus_name(index, bus_name)
+		AudioServer.set_bus_send(index, "Master")
+	return index
+
+
+func _apply_audio_setting(bus_name: String, linear_value: float) -> void:
+	var index := _ensure_audio_bus(bus_name)
+	var volume := clampf(linear_value, 0.0, 1.0)
+	AudioServer.set_bus_mute(index, volume <= 0.001)
+	AudioServer.set_bus_volume_db(index, linear_to_db(maxf(volume, 0.001)))
+
+
+func _apply_graphics_preset(preset: String) -> void:
+	var viewport := get_viewport()
+	match preset:
+		"low":
+			viewport.scaling_3d_scale = 0.78
+			viewport.msaa_3d = Viewport.MSAA_DISABLED
+		"high":
+			viewport.scaling_3d_scale = 1.0
+			viewport.msaa_3d = Viewport.MSAA_4X
+		_:
+			viewport.scaling_3d_scale = 0.9
+			viewport.msaa_3d = Viewport.MSAA_2X
+	settings_config.set_value("graphics", "quality", preset)
+	_save_settings()
+
+
+func _add_setting_label(parent: VBoxContainer, caption: String) -> void:
+	var label := _make_label(caption, 11, Color(0.72, 0.80, 0.91))
+	parent.add_child(label)
+
+
+func _add_volume_setting(parent: VBoxContainer, caption: String, bus_name: String, default_value: float) -> void:
+	_add_setting_label(parent, caption)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	parent.add_child(row)
+	var slider := HSlider.new()
+	slider.min_value = 0.0
+	slider.max_value = 1.0
+	slider.step = 0.01
+	slider.value = float(settings_config.get_value("audio", bus_name.to_lower(), default_value))
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(slider)
+	var value_label := _make_label("%d%%" % int(slider.value * 100.0), 10)
+	value_label.custom_minimum_size.x = 42
+	row.add_child(value_label)
+	slider.value_changed.connect(func(value: float):
+		_apply_audio_setting(bus_name, value)
+		value_label.text = "%d%%" % int(value * 100.0)
+		settings_config.set_value("audio", bus_name.to_lower(), value)
+		_save_settings()
+	)
+
+
 func _build_settings_panel() -> void:
 	settings_panel = PanelContainer.new()
 	settings_panel.visible = false
@@ -339,32 +419,86 @@ func _build_settings_panel() -> void:
 	settings_panel.anchor_top = 0.5
 	settings_panel.anchor_right = 0.5
 	settings_panel.anchor_bottom = 0.5
-	settings_panel.offset_left = -210
-	settings_panel.offset_top = -125
-	settings_panel.offset_right = 210
-	settings_panel.offset_bottom = 125
+	settings_panel.offset_left = -245
+	settings_panel.offset_top = -300
+	settings_panel.offset_right = 245
+	settings_panel.offset_bottom = 300
 	settings_panel.add_theme_stylebox_override(
 		"panel",
 		_make_panel_style(Color(0.025, 0.04, 0.065, 0.98), Color(0.90, 0.18, 0.20, 0.90), 18)
 	)
 	add_child(settings_panel)
 
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 12)
-	settings_panel.add_child(column)
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 8)
+	settings_panel.add_child(outer)
 
-	var title := _make_label("SETTINGS", 20, Color(1.0, 0.77, 0.28))
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(title)
-
-	var info := _make_label("MOBILE GRAPHICS PROFILE\nLandscape • Touch controls • Dynamic lighting", 12, Color(0.78, 0.84, 0.92))
-	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(info)
-
+	var heading := HBoxContainer.new()
+	outer.add_child(heading)
+	var title := _make_label("PENGATURAN", 20, Color(1.0, 0.77, 0.28))
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heading.add_child(title)
 	var close := Button.new()
-	close.text = "CLOSE"
+	close.text = "TUTUP"
 	close.pressed.connect(func(): settings_panel.hide())
-	column.add_child(close)
+	heading.add_child(close)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	outer.add_child(scroll)
+	var column := VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.add_theme_constant_override("separation", 8)
+	scroll.add_child(column)
+
+	_add_setting_label(column, "GRAFIK")
+	var quality := OptionButton.new()
+	quality.add_item("Rendah • Performa", 0)
+	quality.add_item("Sedang • Seimbang", 1)
+	quality.add_item("Tinggi • Visual", 2)
+	var current_quality := str(settings_config.get_value("graphics", "quality", "medium"))
+	quality.select(0 if current_quality == "low" else (2 if current_quality == "high" else 1))
+	quality.item_selected.connect(func(index: int):
+		_apply_graphics_preset(["low", "medium", "high"][index])
+	)
+	column.add_child(quality)
+
+	_add_setting_label(column, "BATAS FRAME RATE")
+	var fps := OptionButton.new()
+	for cap in [30, 60, 90, 120]:
+		fps.add_item("%d FPS" % cap, cap)
+	var current_fps := int(settings_config.get_value("graphics", "fps", 60))
+	fps.select([30, 60, 90, 120].find(current_fps) if [30, 60, 90, 120].has(current_fps) else 1)
+	fps.item_selected.connect(func(index: int):
+		var cap := [30, 60, 90, 120][index]
+		Engine.max_fps = cap
+		settings_config.set_value("graphics", "fps", cap)
+		_save_settings()
+	)
+	column.add_child(fps)
+
+	_add_setting_label(column, "BAHASA")
+	var language := OptionButton.new()
+	language.add_item("Bahasa Indonesia", 0)
+	language.add_item("English", 1)
+	language.select(1 if TranslationServer.get_locale().begins_with("en") else 0)
+	language.item_selected.connect(func(index: int):
+		var locale := "en" if index == 1 else "id"
+		TranslationServer.set_locale(locale)
+		settings_config.set_value("general", "language", locale)
+		_save_settings()
+	)
+	column.add_child(language)
+
+	_add_setting_label(column, "AUDIO")
+	_add_volume_setting(column, "Volume Utama", "Master", 1.0)
+	_add_volume_setting(column, "Musik", "Music", 0.8)
+	_add_volume_setting(column, "Efek Suara", "SFX", 1.0)
+
+	var note := _make_label("Pengaturan tersimpan otomatis.", 10, Color(0.62, 0.71, 0.83))
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(note)
 
 
 func _on_play_pressed() -> void:
