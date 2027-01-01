@@ -50,6 +50,17 @@ func _spawn_checkpoint(qid: String, pos: Vector3) -> void:
 	var query := PhysicsRayQueryParameters3D.create(pos + Vector3.UP * 90.0, pos + Vector3.DOWN * 180.0)
 	query.collide_with_areas = false
 	query.collide_with_bodies = true
+	var excluded: Array[RID] = []
+	for vehicle in get_tree().get_nodes_in_group("player_vehicle"):
+		if vehicle is CollisionObject3D:
+			excluded.append((vehicle as CollisionObject3D).get_rid())
+	var traffic_manager := get_node_or_null("/root/TrafficAI")
+	if traffic_manager != null and "vehicles" in traffic_manager:
+		for traffic_data in traffic_manager.get("vehicles"):
+			var traffic_node: Node3D = traffic_data.get("node") as Node3D
+			if traffic_node is CollisionObject3D and is_instance_valid(traffic_node):
+				excluded.append((traffic_node as CollisionObject3D).get_rid())
+	query.exclude = excluded
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty():
 		marker_ground = float(hit.position.y)
