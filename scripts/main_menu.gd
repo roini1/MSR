@@ -323,6 +323,23 @@ func _build_garage_panel() -> void:
 	column.add_child(nitro_btn)
 
 
+func _attempt_garage_upgrade(upgrade_type: String) -> void:
+	if get_node_or_null("/root/GameState") == null:
+		return
+	var success := false
+	match upgrade_type:
+		"engine":
+			success = GameState.upgrade_engine()
+		"handling":
+			success = GameState.upgrade_handling()
+		"nitro":
+			success = GameState.upgrade_nitro()
+	_refresh_ui()
+	if not success and is_instance_valid(cash_balance_label):
+		cash_balance_label.text = "RP TIDAK CUKUP ATAU LEVEL SUDAH MAKS"
+		cash_balance_label.add_theme_color_override("font_color", Color(1.0, 0.40, 0.36))
+
+
 func _create_stat_bar(parent: VBoxContainer, title: String, max_value: float, color: Color) -> ProgressBar:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
