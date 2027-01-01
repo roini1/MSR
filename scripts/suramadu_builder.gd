@@ -13,6 +13,7 @@ const MAIN_DECK_HEIGHT: float = 35.0
 var is_sandbox: bool = false
 var noise: FastNoiseLite
 var palm_ambient: Array[Dictionary] = []
+var sandbox_traffic_signals: Array[Dictionary] = []
 var ambient_clock: float = 0.0
 
 
@@ -40,8 +41,6 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if palm_ambient.is_empty():
-		return
 	ambient_clock += delta
 	# Very small, phase-offset wind sway makes the coconut palms feel alive
 	# without animating mesh vertices or adding per-tree physics.
@@ -52,6 +51,19 @@ func _process(delta: float) -> void:
 		var phase := float(item["phase"]) + ambient_clock * float(item["wind_speed"])
 		var base_yaw := float(item["yaw"])
 		tree.rotation = Vector3(sin(phase) * 0.018, base_yaw, cos(phase * 0.83) * 0.012)
+
+	# Visual signal heads alternate green / amber / red for the two travel directions.
+	for signal_data in sandbox_traffic_signals:
+		var direction := float(signal_data["direction"])
+		var phase := fposmod(ambient_clock + float(signal_data["phase_offset"]),24.0)
+		var is_green := phase < 10.0 if direction < 0.0 else (phase >= 12.0 and phase < 22.0)
+		var is_yellow := (phase >= 10.0 and phase < 12.0) if direction < 0.0 else phase >= 22.0
+		var red_mat := signal_data["red"] as StandardMaterial3D
+		var yellow_mat := signal_data["yellow"] as StandardMaterial3D
+		var green_mat := signal_data["green"] as StandardMaterial3D
+		red_mat.emission_energy_multiplier = 2.6 if not is_green and not is_yellow else 0.07
+		yellow_mat.emission_energy_multiplier = 2.6 if is_yellow else 0.07
+		green_mat.emission_energy_multiplier = 2.6 if is_green else 0.07
 
 
 func _detect_sandbox_mode() -> bool:
@@ -394,6 +406,11 @@ func _build_sandbox_road_network() -> void:
 	for zr in [100.0, -180.0, -460.0, -740.0]:
 		_add_road_strip(Vector3(0.0, 0.015, zr), Vector2(580.0, 18.0), asphalt, line_mat, curb_mat, false)
 
+	# Low-cost animated traffic signals at central-road intersections.
+	for crossing_z in [100.0,-180.0,-460.0,-740.0]:
+		_add_sandbox_traffic_signal(Vector3(-10.8,0.0,crossing_z+7.0),-1.0)
+		_add_sandbox_traffic_signal(Vector3(10.8,0.0,crossing_z-7.0),1.0)
+
 	# Two prominent pedestrian crossings make the main sandbox junctions
 	# read like real town streets, while keeping the extra geometry tiny.
 	for crossing_z in [-180.0, -460.0]:
@@ -485,6 +502,58 @@ func _add_road_strip(center: Vector3, sz: Vector2, asphalt: Material, line_mat: 
 		curb_col.shape = curb_shape
 		curb_body.add_child(curb_col)
 		add_child(curb_body)
+
+
+func _add_sandbox_traffic_signal(world_pos: Vector3, direction: float) -> void:
+	var root := Node3D.new()
+	root.name = "SandboxTrafficSignal"
+	root.position = Vector3(world_pos.x,_sandbox_ground_height(world_pos.x,world_pos.z),world_pos.z)
+	root.rotation.y = 0.0 if direction < 0.0 else PI
+	add_child(root)
+
+	var pole_mat := _make_pbr_mat(Color(0.16,0.18,0.20),0.48,0.78)
+	var housing_mat := _make_pbr_mat(Color(0.035,0.045,0.055),0.42,0.12)
+	var pole := MeshInstance3D.new()
+	var pole_mesh := CylinderMesh.new()
+	pole_mesh.top_radius = 0.075
+	pole_mesh.bottom_radius = 0.11
+	pole_mesh.height = 4.25
+	pole.mesh = pole_mesh
+	pole.position.y = 2.125
+	pole.material_override = pole_mat
+	root.add_child(pole)
+
+	var housing := MeshInstance3D.new()
+	var housing_mesh := BoxMesh.new()
+	housing_mesh.size = Vector3(0.42,1.16,0.34)
+	housing.mesh = housing_mesh
+	housing.position = Vector3(0.0,3.85,0.0)
+	housing.material_override = housing_mat
+	root.add_child(housing)
+
+	var red_mat := _make_pbr_mat(Color(0.36,0.025,0.02),0.25,0.0,Color(1.0,0.025,0.01),0.07)
+	var yellow_mat := _make_pbr_mat(Color(0.38,0.24,0.015),0.25,0.0,Color(1.0,0.55,0.02),0.07)
+	var green_mat := _make_pbr_mat(Color(0.02,0.30,0.08),0.25,0.0,Color(0.02,1.0,0.12),0.07)
+	var mats: Array[StandardMaterial3D] = [red_mat,yellow_mat,green_mat]
+	for i in range(3):
+		var lamp := MeshInstance3D.new()
+		var lamp_mesh := SphereMesh.new()
+		lamp_mesh.radius = 0.13
+		lamp_mesh.height = 0.26
+		lamp_mesh.radial_segments = 8
+		lamp_mesh.rings = 4
+		lamp.mesh = lamp_mesh
+		lamp.position = Vector3(0.0,4.22-float(i)*0.36,0.18)
+		lamp.material_override = mats[i]
+		root.add_child(lamp)
+
+	sandbox_traffic_signals.append({
+		"direction":direction,
+		"phase_offset":0.0,
+		"red":red_mat,
+		"yellow":yellow_mat,
+		"green":green_mat
+	})
 
 
 func _add_zebra_crossing(center: Vector3, across_x: bool, material: Material) -> void:
