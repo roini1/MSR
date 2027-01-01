@@ -3,7 +3,7 @@ class_name MSRCarRig
 ## Model-agnostic car rigging helper for Madura Street Racing.
 ## Fix: Menghapus perkalian `scale` ganda pada hub_car dan menambah fallback grounding.
 
-const TARGET_LENGTH_M := 4.60
+const TARGET_LENGTH_M := 4.291 # 1978 Porsche 930 Turbo overall length (m)
 const JUNK_FACTOR := 12.0
 const FRONT_HINTS: Array[String] = [
 	"steer", "radiator", "grille", "grill", "hood", "bonnet", "headlight",
