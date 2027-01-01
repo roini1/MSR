@@ -261,8 +261,36 @@ func _spawn_vehicle(idx: int) -> Dictionary:
 		"gap":float(preset["gap"]),"length":float(preset["length"]),
 		"min_speed":float(preset["min_spd"]),"max_speed":float(preset["max_spd"]),
 		"wheels":wheels,"wheel_radius":float(preset["wheel_radius"]),
-		"wheel_angle":0.0
+		"wheel_angle":0.0,
+		"target_lane_x":float(lane["x"]),
+		"lane_change_cooldown":rng.randf_range(4.0,10.0)
 	}
+
+
+func _try_lane_change(vehicle: Dictionary, current_node: Node3D) -> bool:
+	var direction := float(vehicle["dir"])
+	var current_lane_x := float(vehicle["lane_x"])
+	var candidate_lanes: Array = SANDBOX_LANES if _is_sandbox_mode() else LANES
+	for lane in candidate_lanes:
+		if absf(float(lane["dir"]) - direction) > 0.01:
+			continue
+		var candidate_x := float(lane["x"])
+		if absf(candidate_x - current_lane_x) < 2.0:
+			continue
+		var safe := true
+		for other in vehicles:
+			var other_node: Node3D = other["node"]
+			if other_node == current_node or not is_instance_valid(other_node):
+				continue
+			if absf(float(other["lane_x"]) - candidate_x) < 1.55:
+				if absf(other_node.global_position.z - current_node.global_position.z) < 34.0:
+					safe = false
+					break
+		if safe:
+			vehicle["target_lane_x"] = candidate_x
+			vehicle["lane_change_cooldown"] = rng.randf_range(8.0, 13.0)
+			return true
+	return false
 
 
 func _is_sandbox_mode() -> bool:
@@ -328,6 +356,19 @@ func _physics_process(delta: float) -> void:
 			var player_gap := (player_pos.z-node.global_position.z)*direction
 			if player_gap > 0.0 and player_gap < safe_gap+5.0:
 				target_speed = 0.0
+
+		# Slower vehicles may overtake using the adjacent lane in their own
+		# direction. A clear longitudinal gap is required before moving sideways.
+		vehicle["lane_change_cooldown"] = maxf(0.0,float(vehicle["lane_change_cooldown"])-delta)
+		if target_speed < float(vehicle["cruise_speed"])*0.72 and float(vehicle["lane_change_cooldown"]) <= 0.0:
+			_try_lane_change(vehicle,node)
+
+		var target_lane_x := float(vehicle["target_lane_x"])
+		if absf(target_lane_x-lane_x) > 0.1:
+			target_speed = maxf(target_speed,float(vehicle["cruise_speed"])*0.92)
+			node.position.x = move_toward(node.position.x,target_lane_x,2.2*delta)
+			if absf(node.position.x-target_lane_x) < 0.08:
+				vehicle["lane_x"] = target_lane_x
 
 		var current_speed := move_toward(float(vehicle["speed"]),target_speed,(8.0 if target_speed>float(vehicle["speed"]) else 15.0)*delta)
 		vehicle["speed"] = current_speed
