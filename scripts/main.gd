@@ -383,6 +383,8 @@ func _on_exit_car_requested() -> void:
 func _on_enter_car_requested() -> void:
 	if car == null or is_driving:
 		return
+	if player_on_foot != null and "near_car" in player_on_foot and not bool(player_on_foot.get("near_car")):
+		return
 
 	# Play the enter animation while the character is still visible, then hand
 	# control and camera back to the car. The guard prevents duplicate taps.
@@ -490,6 +492,11 @@ func _setup_ambient_pedestrians() -> void:
 
 
 func _process(_delta: float) -> void:
+	if not is_driving and btn_enter_car != null:
+		var can_reenter := player_on_foot != null and is_instance_valid(player_on_foot)
+		if can_reenter and "near_car" in player_on_foot:
+			can_reenter = bool(player_on_foot.get("near_car"))
+		btn_enter_car.visible = can_reenter
 	if quest_manager != null:
 		var quest_position: Vector3 = player_on_foot.global_position if not is_driving and player_on_foot != null else (car.global_position if car != null else Vector3.ZERO)
 		quest_manager.call("check_player_or_car_pos", quest_position)
