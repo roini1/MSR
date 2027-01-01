@@ -53,6 +53,7 @@ func _ready() -> void:
 	if not is_in_group("player_character"):
 		add_to_group("player_character")
 	visible = false
+	set_physics_process(false)
 	if not has_node("CollisionShape3D"):
 		var col := CollisionShape3D.new()
 		var cap := CapsuleShape3D.new()
