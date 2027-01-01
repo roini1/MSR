@@ -81,6 +81,39 @@ func _spawn_z_for_player(player_z: float, direction: float, ahead_distance: floa
 	return player_z + direction * ahead_distance
 
 
+func _fit_imported_vehicle(imported_root: Node3D, target_size: Vector3) -> void:
+	# Normalize imported GLB scale from its real mesh bounds. BUSSID assets often
+	# use different authoring units; never stretch X/Y/Z independently.
+	var bounds := AABB()
+	var has_bounds := false
+	for mesh_node in imported_root.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := mesh_node as MeshInstance3D
+		if mesh_instance.mesh == null:
+			continue
+		var relative_transform := imported_root.global_transform.affine_inverse() * mesh_instance.global_transform
+		var mesh_bounds: AABB = mesh_instance.get_aabb().transformed(relative_transform)
+		if not has_bounds:
+			bounds = mesh_bounds
+			has_bounds = true
+		else:
+			bounds = bounds.merge(mesh_bounds)
+
+	if not has_bounds or bounds.size.x <= 0.001 or bounds.size.y <= 0.001 or bounds.size.z <= 0.001:
+		push_warning("MSR traffic: model tidak memiliki MeshInstance3D yang dapat diukur: " + imported_root.name)
+		return
+
+	var fit_x := target_size.x / bounds.size.x
+	var fit_y := target_size.y / bounds.size.y
+	var fit_z := target_size.z / bounds.size.z
+	var uniform_fit := minf(fit_x, minf(fit_y, fit_z))
+	imported_root.scale = Vector3.ONE * uniform_fit
+	imported_root.position = Vector3(
+		-bounds.get_center().x * uniform_fit,
+		-bounds.position.y * uniform_fit,
+		-bounds.get_center().z * uniform_fit
+	)
+
+
 func _prepare_traffic_visual(node: Node) -> void:
 	# Imported BUSSID packs can contain many mesh/material nodes. Keep their
 	# visual detail, but disable per-mesh shadow casting on ambient traffic to
@@ -108,6 +141,7 @@ func _spawn_vehicle(idx: int) -> Dictionary:
 		if packed != null:
 			var imported_vehicle := packed.instantiate()
 			root.add_child(imported_vehicle)
+			_fit_imported_vehicle(imported_vehicle, size)
 			_prepare_traffic_visual(imported_vehicle)
 		else:
 			push_warning("MSR traffic: gagal memuat model " + glb_path + ", memakai model fallback.")
