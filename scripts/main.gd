@@ -384,7 +384,7 @@ func _on_enter_car_requested() -> void:
 	is_driving = true
 	if player_on_foot != null and player_on_foot.has_method("play_transition_animation"):
 		player_on_foot.call("play_transition_animation", "enter")
-		await get_tree().create_timer(0.28).timeout
+		await get_tree().create_timer(0.34).timeout
 	if player_on_foot != null:
 		if player_on_foot.has_method("set_active"):
 			player_on_foot.call("set_active", false)
