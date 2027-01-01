@@ -56,6 +56,8 @@ var _smoothed_steer: float = 0.0
 var _visual_roll: float = 0.0
 var _visual_pitch: float = 0.0
 var _base_camera_fov: float = 66.0
+var brake_light_material: StandardMaterial3D = null
+var reverse_light_material: StandardMaterial3D = null
 var _nitro_speed_multiplier: float = 1.28
 var _nitro_torque_multiplier: float = 1.45
 
@@ -331,6 +333,54 @@ func _collect_all_meshes(node: Node, out: Array[MeshInstance3D]) -> void:
 		_collect_all_meshes(child, out)
 
 
+func _create_dynamic_rear_lights() -> void:
+	if find_child("MSRDynamicRearLights",true,false) != null:
+		return
+	var light_root := Node3D.new()
+	light_root.name = "MSRDynamicRearLights"
+	add_child(light_root)
+
+	brake_light_material = StandardMaterial3D.new()
+	brake_light_material.albedo_color = Color(0.72,0.025,0.018)
+	brake_light_material.emission_enabled = true
+	brake_light_material.emission = Color(1.0,0.025,0.008)
+	brake_light_material.emission_energy_multiplier = 0.42
+	brake_light_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+	reverse_light_material = StandardMaterial3D.new()
+	reverse_light_material.albedo_color = Color(0.78,0.86,0.92)
+	reverse_light_material.emission_enabled = true
+	reverse_light_material.emission = Color(0.72,0.86,1.0)
+	reverse_light_material.emission_energy_multiplier = 0.05
+	reverse_light_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+	for side in [-1.0,1.0]:
+		var brake_lamp := MeshInstance3D.new()
+		brake_lamp.name = "BrakeLamp_%s" % ("L" if side < 0.0 else "R")
+		var brake_mesh := BoxMesh.new()
+		brake_mesh.size = Vector3(0.40,0.085,0.035)
+		brake_lamp.mesh = brake_mesh
+		brake_lamp.position = Vector3(side*0.61,0.80,2.12)
+		brake_lamp.material_override = brake_light_material
+		light_root.add_child(brake_lamp)
+
+		var reverse_lamp := MeshInstance3D.new()
+		reverse_lamp.name = "ReverseLamp_%s" % ("L" if side < 0.0 else "R")
+		var reverse_mesh := BoxMesh.new()
+		reverse_mesh.size = Vector3(0.105,0.048,0.038)
+		reverse_lamp.mesh = reverse_mesh
+		reverse_lamp.position = Vector3(side*0.38,0.80,2.13)
+		reverse_lamp.material_override = reverse_light_material
+		light_root.add_child(reverse_lamp)
+
+
+func _update_dynamic_rear_lights(brake_strength: float) -> void:
+	if brake_light_material != null:
+		brake_light_material.emission_energy_multiplier = 2.6 if brake_strength > 0.08 else 0.42
+	if reverse_light_material != null:
+		reverse_light_material.emission_energy_multiplier = 1.35 if _current_speed < -0.35 else 0.05
+
+
 func _upgrade_car_visuals() -> void:
 	if car_model == null:
 		return
@@ -368,6 +418,8 @@ func _upgrade_car_visuals() -> void:
 		tail_glow.light_energy = 5.0
 		tail_glow.omni_range = 10.0
 		add_child(tail_glow)
+
+	_create_dynamic_rear_lights()
 
 
 func _apply_clearcoat_recursive(node: Node) -> void:
@@ -463,6 +515,7 @@ func _physics_process(delta: float) -> void:
 	var throttle := _smoothed_throttle
 	var brake := _smoothed_brake
 	var steer_in := _smoothed_steer
+	_update_dynamic_rear_lights(brake)
 
 	if nos:
 		nitro = maxf(0.0, nitro - 32.0 * delta)
