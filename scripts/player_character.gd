@@ -38,6 +38,8 @@ var animation_blend: float = 0.0
 var visual_transition_tween: Tween = null
 var visual_home_position: Vector3 = Vector3.ZERO
 var transition_lock_time: float = 0.0
+var jump_buffer_time: float = 0.0
+var coyote_time: float = 0.0
 
 var cam_pivot: Node3D
 var camera: Camera3D
@@ -326,8 +328,9 @@ func set_sprint(pressed: bool) -> void:
 
 
 func jump() -> void:
-	if is_active and is_on_floor():
-		velocity.y = jump_velocity
+	if is_active:
+		# Buffer a brief tap so a jump just before landing still triggers.
+		jump_buffer_time = 0.14
 
 
 func exit_car(car_node: Node3D) -> void:
@@ -422,12 +425,20 @@ func _update_imported_animation(move_strength: float) -> void:
 func _physics_process(delta: float) -> void:
 	if not is_active:
 		return
-	if not is_on_floor():
+	if is_on_floor():
+		coyote_time = 0.12
+		if velocity.y < 0.0:
+			velocity.y = 0.0
+	else:
+		coyote_time = maxf(0.0, coyote_time - delta)
 		velocity.y -= gravity * delta
-	elif velocity.y < 0.0:
-		# Clear downward landing velocity only. Preserve a freshly queued
-		# positive jump impulse until move_and_slide leaves the floor.
-		velocity.y = 0.0
+
+	if jump_buffer_time > 0.0:
+		jump_buffer_time = maxf(0.0, jump_buffer_time - delta)
+		if coyote_time > 0.0:
+			velocity.y = jump_velocity
+			jump_buffer_time = 0.0
+			coyote_time = 0.0
 
 	var input_vec: Vector2 = move_input
 	if input_vec.length() < 0.05:
