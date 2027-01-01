@@ -16,14 +16,14 @@ const LANES: Array[Dictionary] = [
 ]
 
 const PRESETS: Array[Dictionary] = [
-	{"name":"bus_sumber_selamat","kind":"bus","glb":"res://assets/traffic/bus_sumber_selamat.glb","size":Vector3(2.5,3.3,11.2),"body":Color(0.95,0.95,0.96),"stripe":Color(0.85,0.14,0.16),"min_spd":14.0,"max_spd":21.0,"gap":18.0},
-	{"name":"bus_eka","kind":"bus","glb":"res://assets/traffic/bus_eka.glb","size":Vector3(2.5,3.4,11.5),"body":Color(0.96,0.96,0.97),"stripe":Color(0.12,0.32,0.78),"min_spd":15.0,"max_spd":22.0,"gap":18.0},
-	{"name":"bus_mira","kind":"bus","glb":"res://assets/traffic/bus_mira.glb","size":Vector3(2.5,3.2,10.8),"body":Color(0.96,0.96,0.95),"stripe":Color(0.96,0.42,0.10),"min_spd":14.0,"max_spd":20.0,"gap":17.0},
-	{"name":"truk_hino_ranger","kind":"truck","glb":"res://assets/traffic/hino_truck.glb","size":Vector3(2.45,3.1,8.2),"body":Color(0.16,0.62,0.28),"stripe":Color(0.90,0.58,0.12),"min_spd":11.0,"max_spd":16.0,"gap":15.0},
+	# These are the actual BUSSID traffic assets committed in assets/traffic.
+	# The two pack GLBs are kept as separate imported vehicle variants.
+	{"name":"bussid_traffic_pack_1","kind":"bus","glb":"res://assets/traffic/full_pack_traffic_bussid_part_1.glb","size":Vector3(2.55,3.35,10.8),"body":Color(0.92,0.92,0.94),"stripe":Color(0.82,0.12,0.15),"min_spd":13.0,"max_spd":21.0,"gap":18.0},
+	{"name":"bussid_traffic_pack_2","kind":"truck","glb":"res://assets/traffic/pack_traffic_bussid_part_2.glb","size":Vector3(2.5,3.1,8.4),"body":Color(0.20,0.58,0.30),"stripe":Color(0.90,0.58,0.12),"min_spd":11.0,"max_spd":17.0,"gap":15.0},
 	{"name":"traffic_car_2","kind":"car","glb":"res://assets/cars/car_2.glb","size":Vector3(1.75,1.65,4.4),"body":Color(0.84,0.85,0.88),"stripe":Color(0.22,0.24,0.28),"min_spd":16.0,"max_spd":26.0,"gap":10.0},
 	{"name":"traffic_car_3","kind":"car","glb":"res://assets/cars/car_3.glb","size":Vector3(1.83,1.78,4.7),"body":Color(0.14,0.15,0.18),"stripe":Color(0.30,0.32,0.36),"min_spd":17.0,"max_spd":28.0,"gap":10.5},
-	{"name":"motor_bebek","kind":"motor","glb":"res://assets/traffic/motor.glb","size":Vector3(0.72,1.45,1.95),"body":Color(0.82,0.16,0.16),"stripe":Color(0.15,0.15,0.18),"min_spd":14.0,"max_spd":22.0,"gap":6.5}
-]
+	{"name":"biker_motorcycle","kind":"motor","glb":"res://assets/traffic/low_poly_male_biker.glb","size":Vector3(0.95,1.65,2.15),"body":Color(0.82,0.16,0.16),"stripe":Color(0.15,0.15,0.18),"min_spd":14.0,"max_spd":23.0,"gap":6.5}
+
 
 var rng := RandomNumberGenerator.new()
 var vehicles: Array[Dictionary] = []
