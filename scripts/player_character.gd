@@ -251,7 +251,7 @@ func _cache_imported_animations() -> void:
 func set_active(active: bool) -> void:
 	is_active = active
 	visible = active
-	set_physics_process(true)
+	set_physics_process(active)
 	if not active:
 		velocity = Vector3.ZERO
 		move_input = Vector2.ZERO
