@@ -56,6 +56,8 @@ var _smoothed_steer: float = 0.0
 var _visual_roll: float = 0.0
 var _visual_pitch: float = 0.0
 var _base_camera_fov: float = 66.0
+var _nitro_speed_multiplier: float = 1.28
+var _nitro_torque_multiplier: float = 1.45
 
 var throttle_input: float = 0.0
 var brake_input: float = 0.0
@@ -71,6 +73,7 @@ func _ready() -> void:
 	floor_snap_length = 0.45
 	floor_max_angle = deg_to_rad(50.0)
 	safe_margin = 0.035
+	_apply_selected_car_stats()
 	_ensure_collision()
 	_ensure_car_model()
 	_ensure_camera()
@@ -98,6 +101,34 @@ func _post_model_setup() -> void:
 	wheel_radius = float(rig_data.get("wheel_radius", wheel_radius))
 	_fit_collision_to_model()
 	_upgrade_car_visuals()
+
+
+func _apply_selected_car_stats() -> void:
+	if not has_node("/root/GameState"):
+		return
+	var state: Node = get_node("/root/GameState")
+	if not state.has_method("get_selected_car"):
+		return
+	var selected: Dictionary = state.call("get_selected_car")
+	var engine_level := clampi(int(state.get("engine_level")), 0, 5)
+	var handling_level := clampi(int(state.get("handling_level")), 0, 5)
+	var nitro_level := clampi(int(state.get("nitro_level")), 0, 5)
+
+	var base_force := float(selected.get("base_force", 3200.0))
+	var upgraded_force := base_force + float(engine_level) * 450.0
+	var force_ratio := clampf(upgraded_force / 3200.0, 0.75, 2.0)
+	accel_rate *= force_ratio
+	max_speed += float(engine_level) * 1.8
+
+	var base_steer := float(selected.get("base_steer", 0.44))
+	var upgraded_steer := base_steer + float(handling_level) * 0.025
+	max_steer_deg = rad_to_deg(clampf(upgraded_steer, 0.30, 0.72))
+	turn_rate *= clampf(upgraded_steer / 0.44, 0.75, 1.35)
+
+	var base_nitro := float(selected.get("base_nitro", 1.75))
+	var upgraded_nitro := base_nitro + float(nitro_level) * 0.12
+	_nitro_speed_multiplier = clampf(1.0 + (upgraded_nitro - 1.0) * 0.37, 1.10, 1.55)
+	_nitro_torque_multiplier = clampf(1.0 + (upgraded_nitro - 1.0) * 0.60, 1.20, 1.90)
 
 
 func _ensure_collision() -> void:
@@ -154,9 +185,15 @@ func _ensure_car_model() -> void:
 
 	var model_path: String = ""
 	if has_node("/root/GameState"):
-		var custom_path = get_node("/root/GameState").get("selected_car_path")
-		if custom_path != null and str(custom_path).strip_edges() != "" and ResourceLoader.exists(str(custom_path)):
-			model_path = str(custom_path)
+		var state: Node = get_node("/root/GameState")
+		if state.has_method("get_selected_car"):
+			var selected: Dictionary = state.call("get_selected_car")
+			var paths: Array = selected.get("paths", [])
+			for candidate_path in paths:
+				var candidate_text := str(candidate_path)
+				if candidate_text != "" and ResourceLoader.exists(candidate_text):
+					model_path = candidate_text
+					break
 
 	if model_path == "":
 		for candidate in CAR_MODEL_CANDIDATES:
@@ -432,8 +469,8 @@ func _physics_process(delta: float) -> void:
 	else:
 		nitro = minf(100.0, nitro + (18.0 if drift else 8.0) * delta)
 
-	var target_max: float = max_speed * (1.28 if nos else 1.0)
-	var boost_mul: float = 1.45 if nos else 1.0
+	var target_max: float = max_speed * (_nitro_speed_multiplier if nos else 1.0)
+	var boost_mul: float = _nitro_torque_multiplier if nos else 1.0
 	if throttle > 0.01:
 		# A mild torque falloff keeps the Porsche quick off the line without
 		# allowing unrealistic acceleration all the way to terminal speed.
