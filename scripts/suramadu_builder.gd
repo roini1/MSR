@@ -253,16 +253,47 @@ func _make_pbr_mat(col: Color, rough: float = 0.78, metal: float = 0.0, emit: Co
 # ==============================================================================
 # 4. TERRAIN PULAU MADURA (SANDBOX)
 # ==============================================================================
+func _sandbox_land_half_width(wz: float) -> float:
+	# Madura is a long, narrow limestone island. In this game the island's
+	# west-east axis follows the sandbox Z axis to match the driving route.
+	var along := clampf(absf(wz + 320.0) / 1400.0,0.0,1.0)
+	var taper := sqrt(maxf(0.0,1.0 - along * along))
+	var coast_variation := noise.get_noise_2d(0.0,wz * 0.018) * 18.0
+	return 330.0 + 150.0 * taper + coast_variation
+
+
+func _is_sandbox_road(wx: float, wz: float) -> bool:
+	for xr in [-280.0,0.0,280.0]:
+		if absf(wx - xr) < 11.0 and wz <= 1000.0 and wz >= -1640.0:
+			return true
+	for zr in [800.0,350.0,-180.0,-700.0,-1250.0,-1600.0]:
+		if absf(wz - zr) < 11.0 and absf(wx) < 320.0:
+			return true
+	return absf(wx - 140.0) < 72.0 and absf(wz + 320.0) < 72.0
+
+
+func _sandbox_terrain_height(wx: float, wz: float) -> float:
+	if _is_sandbox_road(wx,wz):
+		return -0.15
+	var half_width := _sandbox_land_half_width(wz)
+	var inland_distance := half_width - absf(wx)
+	var coast_blend := smoothstep(-42.0,38.0,inland_distance)
+	var raw_n := noise.get_noise_2d(wx,wz)
+	var hill_zone := smoothstep(150.0,430.0,absf(wx) + absf(wz + 320.0) * 0.10)
+	var inland_height := -0.12 + maxf(0.0,raw_n + 0.20) * 34.0 * hill_zone
+	return lerpf(-5.5,inland_height,coast_blend)
+
+
 func _build_madura_island_terrain() -> void:
 	var st: SurfaceTool = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-	var grid_w: int = 100
-	var grid_l: int = 100
-	var world_w: float = 1800.0
-	var world_l: float = 1800.0
+	# Elongated 2.8 km x 1.0 km island footprint, not a circular/square arena.
+	var grid_w: int = 80
+	var grid_l: int = 160
+	var world_w: float = 1000.0
+	var world_l: float = 2800.0
 	var center_z: float = -320.0
-
 	var heights: Array[float] = []
 	heights.resize((grid_w + 1) * (grid_l + 1))
 
@@ -270,28 +301,7 @@ func _build_madura_island_terrain() -> void:
 		for ix in range(grid_w + 1):
 			var wx: float = -world_w * 0.5 + (float(ix) / float(grid_w)) * world_w
 			var wz: float = center_z - world_l * 0.5 + (float(iz) / float(grid_l)) * world_l
-
-			var on_road: bool = false
-			for xr in [-280.0, 0.0, 280.0]:
-				if absf(wx - xr) < 11.0 and wz <= 140.0 and wz >= -780.0:
-					on_road = true
-			for zr in [100.0, -180.0, -460.0, -740.0]:
-				if absf(wz - zr) < 11.0 and absf(wx) < 320.0:
-					on_road = true
-			if absf(wx - 140.0) < 72.0 and absf(wz + 320.0) < 72.0:
-				on_road = true
-
-			var h: float = -0.15
-			if not on_road:
-				var dist_center: float = Vector2(wx, wz - center_z).length()
-				var edge_fade: float = clampf(1.0 - smoothstep(620.0, 880.0, dist_center), 0.0, 1.0)
-				var raw_n: float = noise.get_noise_2d(wx, wz)
-				var road_zone: float = smoothstep(320.0, 560.0, maxf(absf(wx), absf(wz - center_z)))
-				h = -0.12 + maxf(0.0, raw_n + 0.25) * 42.0 * road_zone * edge_fade
-				if edge_fade < 0.35:
-					h = lerpf(-5.5, h, edge_fade / 0.35)
-
-			heights[iz * (grid_w + 1) + ix] = h
+			heights[iz * (grid_w + 1) + ix] = _sandbox_terrain_height(wx,wz)
 
 	for iz in range(grid_l):
 		for ix in range(grid_w):
@@ -299,79 +309,55 @@ func _build_madura_island_terrain() -> void:
 			var x1: float = -world_w * 0.5 + (float(ix + 1) / float(grid_w)) * world_w
 			var z0: float = center_z - world_l * 0.5 + (float(iz) / float(grid_l)) * world_l
 			var z1: float = center_z - world_l * 0.5 + (float(iz + 1) / float(grid_l)) * world_l
-
 			var h00: float = heights[iz * (grid_w + 1) + ix]
 			var h10: float = heights[iz * (grid_w + 1) + ix + 1]
 			var h01: float = heights[(iz + 1) * (grid_w + 1) + ix]
 			var h11: float = heights[(iz + 1) * (grid_w + 1) + ix + 1]
+			var p00 := Vector3(x0,h00,z0)
+			var p10 := Vector3(x1,h10,z0)
+			var p01 := Vector3(x0,h01,z1)
+			var p11 := Vector3(x1,h11,z1)
 
-			var p00: Vector3 = Vector3(x0, h00, z0)
-			var p10: Vector3 = Vector3(x1, h10, z0)
-			var p01: Vector3 = Vector3(x0, h01, z1)
-			var p11: Vector3 = Vector3(x1, h11, z1)
-
-			# Winding must face upward. The old order generated downward normals,
-			# so mobile back-face culling could hide the entire Madura terrain.
-			st.set_color(_terrain_vertex_color(h00, x0, z0)); st.add_vertex(p00)
-			st.set_color(_terrain_vertex_color(h11, x1, z1)); st.add_vertex(p11)
-			st.set_color(_terrain_vertex_color(h10, x1, z0)); st.add_vertex(p10)
-
-			st.set_color(_terrain_vertex_color(h00, x0, z0)); st.add_vertex(p00)
-			st.set_color(_terrain_vertex_color(h01, x0, z1)); st.add_vertex(p01)
-			st.set_color(_terrain_vertex_color(h11, x1, z1)); st.add_vertex(p11)
+			# Upward-facing winding is essential for both rendering and walkable collision.
+			st.set_color(_terrain_vertex_color(h00,x0,z0)); st.add_vertex(p00)
+			st.set_color(_terrain_vertex_color(h11,x1,z1)); st.add_vertex(p11)
+			st.set_color(_terrain_vertex_color(h10,x1,z0)); st.add_vertex(p10)
+			st.set_color(_terrain_vertex_color(h00,x0,z0)); st.add_vertex(p00)
+			st.set_color(_terrain_vertex_color(h01,x0,z1)); st.add_vertex(p01)
+			st.set_color(_terrain_vertex_color(h11,x1,z1)); st.add_vertex(p11)
 
 	st.generate_normals()
-	var mi: MeshInstance3D = MeshInstance3D.new()
+	var mi := MeshInstance3D.new()
 	mi.name = "MaduraIslandTerrain"
 	mi.mesh = st.commit()
-
-	var t_mat: StandardMaterial3D = StandardMaterial3D.new()
+	var t_mat := StandardMaterial3D.new()
 	t_mat.vertex_color_use_as_albedo = true
-	t_mat.roughness = 0.92
-	t_mat.metallic = 0.02
+	t_mat.roughness = 0.98
+	t_mat.metallic = 0.0
 	mi.material_override = t_mat
 	add_child(mi)
 
-	# Use the same generated height mesh for physics. The previous flat box
-	# collision made vehicles and pedestrians ignore every visible hill.
+	# Build a single static concave collider from exactly the rendered triangles.
 	var ground_body := StaticBody3D.new()
 	ground_body.name = "IslandGroundCollision"
+	ground_body.collision_layer = 1
+	ground_body.collision_mask = 1
 	var ground_shape := CollisionShape3D.new()
 	var trimesh_shape := mi.mesh.create_trimesh_shape()
 	if trimesh_shape != null:
 		ground_shape.shape = trimesh_shape
 	else:
+		push_warning("MSR: Terrain trimesh failed; using a broad walkable island base.")
 		var fallback_box := BoxShape3D.new()
-		fallback_box.size = Vector3(1600.0, 1.0, 1600.0)
+		fallback_box.size = Vector3(650.0,0.35,2700.0)
 		ground_shape.shape = fallback_box
-		ground_shape.position = Vector3(0.0, -0.5, center_z)
+		ground_shape.position = Vector3(0.0,-0.32,center_z)
 	ground_body.add_child(ground_shape)
 	add_child(ground_body)
 
 
 func _sandbox_ground_height(wx: float, wz: float) -> float:
-	# Match the vertex-height formula exactly so authored props rest on the
-	# visible Madura terrain rather than floating at a hard-coded Y=0.
-	var on_road := false
-	for xr in [-280.0, 0.0, 280.0]:
-		if absf(wx - xr) < 11.0 and wz <= 140.0 and wz >= -780.0:
-			on_road = true
-	for zr in [100.0, -180.0, -460.0, -740.0]:
-		if absf(wz - zr) < 11.0 and absf(wx) < 320.0:
-			on_road = true
-	if absf(wx - 140.0) < 72.0 and absf(wz + 320.0) < 72.0:
-		on_road = true
-	if on_road:
-		return -0.15
-	var dist_center := Vector2(wx, wz + 320.0).length()
-	var edge_fade := clampf(1.0 - smoothstep(620.0, 880.0, dist_center), 0.0, 1.0)
-	var raw_noise := noise.get_noise_2d(wx, wz)
-	var road_zone := smoothstep(320.0, 560.0, maxf(absf(wx), absf(wz + 320.0)))
-	var height := -0.12 + maxf(0.0, raw_noise + 0.25) * 42.0 * road_zone * edge_fade
-	if edge_fade < 0.35:
-		height = lerpf(-5.5, height, edge_fade / 0.35)
-	return height
-
+	return _sandbox_terrain_height(wx,wz)
 
 func _terrain_vertex_color(h: float, wx: float, wz: float) -> Color:
 	if h < -1.2:
