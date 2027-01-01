@@ -394,6 +394,12 @@ func _build_sandbox_road_network() -> void:
 	for zr in [100.0, -180.0, -460.0, -740.0]:
 		_add_road_strip(Vector3(0.0, 0.015, zr), Vector2(580.0, 18.0), asphalt, line_mat, curb_mat, false)
 
+	# Two prominent pedestrian crossings make the main sandbox junctions
+	# read like real town streets, while keeping the extra geometry tiny.
+	for crossing_z in [-180.0, -460.0]:
+		_add_zebra_crossing(Vector3(0.0,0.055,crossing_z-15.0),true,line_mat)
+		_add_zebra_crossing(Vector3(15.0,0.055,crossing_z),false,line_mat)
+
 	var plaza: MeshInstance3D = MeshInstance3D.new()
 	var p_mesh: BoxMesh = BoxMesh.new()
 	p_mesh.size = Vector3(114.0, 0.08, 114.0)
@@ -468,6 +474,19 @@ func _add_road_strip(center: Vector3, sz: Vector2, asphalt: Material, line_mat: 
 		curb_col.shape = curb_shape
 		curb_body.add_child(curb_col)
 		add_child(curb_body)
+
+
+func _add_zebra_crossing(center: Vector3, across_x: bool, material: Material) -> void:
+	var stripe_size := Vector3(12.0,0.035,0.48) if across_x else Vector3(0.48,0.035,12.0)
+	for i in range(6):
+		var offset := -4.5 + float(i) * 1.8
+		var stripe := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = stripe_size
+		stripe.mesh = mesh
+		stripe.material_override = material
+		stripe.position = center + (Vector3(0.0,0.0,offset) if across_x else Vector3(offset,0.0,0.0))
+		add_child(stripe)
 
 
 func _add_street_lamp(pos: Vector3, yaw: float, add_light: bool) -> void:
