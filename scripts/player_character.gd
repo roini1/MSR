@@ -421,7 +421,7 @@ func _update_imported_animation(move_strength: float) -> void:
 	if current_anim_state != next_state or imported_anim_player.current_animation != clip:
 		imported_anim_player.play(clip, 0.18)
 		current_anim_state = next_state
-	imported_anim_player.speed_scale = 1.0 if next_state == "idle" else (1.22 if next_state == "run" else 1.0)
+	imported_anim_player.speed_scale = 1.22 if is_running and (next_state == "run" or next_state == "walk") else 1.0
 
 
 func _physics_process(delta: float) -> void:
