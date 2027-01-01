@@ -134,22 +134,36 @@ func _is_sandbox_mode() -> bool:
 
 func _find_or_create_world() -> void:
 	# SuramaduBuilder owns both complete environments. It detects GameState mode
-	# and builds the full Madura sandbox (terrain, road grid, lighting, landmarks)
-	# or the Suramadu bridge. The old MaduraWorldBuilder was only a bare road
-	# prototype and caused the sandbox to render as an empty grey scene.
+	# and builds the full Madura sandbox or the Suramadu bridge.
 	for child in get_children():
 		if child is Node3D and child.get_script() != null:
 			var s_path: String = str(child.get_script().resource_path)
 			if s_path.ends_with("suramadu_builder.gd"):
 				world_builder = child as Node3D
-				return
+				break
 
-	if ResourceLoader.exists(BUILDER_SCRIPT_PATH):
+	if world_builder == null:
+		if not ResourceLoader.exists(BUILDER_SCRIPT_PATH):
+			push_error("MSR WORLD: Builder tidak ditemukan: " + BUILDER_SCRIPT_PATH)
+			return
 		var builder_script: GDScript = load(BUILDER_SCRIPT_PATH) as GDScript
-		if builder_script != null:
-			world_builder = builder_script.new() as Node3D
-			world_builder.name = "SuramaduBuilder"
-			add_child(world_builder)
+		if builder_script == null:
+			push_error("MSR WORLD: Script builder gagal dimuat.")
+			return
+		world_builder = builder_script.new() as Node3D
+		if world_builder == null:
+			push_error("MSR WORLD: Instance builder bukan Node3D.")
+			return
+		world_builder.name = "SuramaduBuilder"
+		add_child(world_builder)
+
+	# A stale transform/visibility on a scene-authored builder must never hide
+	# the complete map. Keep the world root at a predictable identity transform.
+	world_builder.visible = true
+	world_builder.position = Vector3.ZERO
+	world_builder.rotation = Vector3.ZERO
+	world_builder.scale = Vector3.ONE
+	print("MSR WORLD: Builder aktif | mode=", GameState.selected_mode if get_node_or_null("/root/GameState") != null else "suramadu", " | path=", world_builder.get_path())
 
 
 func _find_or_create_car() -> void:
