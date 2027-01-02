@@ -640,9 +640,10 @@ func _build_dealer_preview(parent: VBoxContainer) -> void:
 
 	var camera := Camera3D.new()
 	camera.position = Vector3(0.0, 1.65, 7.0)
-	camera.look_at(Vector3(0.0, 0.60, 0.0), Vector3.UP)
 	camera.fov = 42.0
 	world_root.add_child(camera)
+	# look_at() needs the camera to be inside the active scene tree.
+	camera.look_at(Vector3(0.0, 0.60, 0.0), Vector3.UP)
 	camera.current = true
 
 	var key_light := DirectionalLight3D.new()
