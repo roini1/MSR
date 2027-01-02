@@ -23,6 +23,10 @@ var palm_ambient: Array[Dictionary] = []
 var sandbox_traffic_signals: Array[Dictionary] = []
 var ambient_clock: float = 0.0
 var _moon_light: DirectionalLight3D = null
+var _lamp_pole_xforms: Array[Transform3D] = []
+var _lamp_arm_xforms: Array[Transform3D] = []
+var _lamp_bulb_xforms: Array[Transform3D] = []
+var _divider_xforms: Array[Transform3D] = []
 
 
 func _ready() -> void:
@@ -348,6 +352,11 @@ func _build_sandbox_road_network() -> void:
 	var line_mat: StandardMaterial3D = _make_pbr_mat(Color(0.92, 0.90, 0.82), 0.55)
 	var curb_mat: StandardMaterial3D = _make_pbr_mat(Color(0.46, 0.47, 0.49), 0.82)
 
+	_lamp_pole_xforms.clear()
+	_lamp_arm_xforms.clear()
+	_lamp_bulb_xforms.clear()
+	_divider_xforms.clear()
+
 	for xr in [-280.0, 0.0, 280.0]:
 		_add_road_strip(Vector3(xr, 0.01, -320.0), Vector2(18.0, 2600.0), asphalt, line_mat, curb_mat, true)
 		var l_idx: int = 0
@@ -358,6 +367,25 @@ func _build_sandbox_road_network() -> void:
 
 	for zr in [800.0, 350.0, -180.0, -700.0, -1250.0, -1600.0]:
 		_add_road_strip(Vector3(0.0, 0.015, zr), Vector2(620.0, 18.0), asphalt, line_mat, curb_mat, false)
+
+	var pole_mat: StandardMaterial3D = _make_pbr_mat(Color(0.20, 0.22, 0.25), 0.45, 0.85)
+	var bulb_mat: StandardMaterial3D = _make_pbr_mat(Color(1.0, 0.90, 0.72), 0.2, 0.0, Color(1.0, 0.82, 0.52), 5.0)
+	var pm: CylinderMesh = CylinderMesh.new()
+	pm.top_radius = 0.09
+	pm.bottom_radius = 0.15
+	pm.height = 8.4
+	_create_multimesh("SandboxLampPoles", pm, _lamp_pole_xforms, pole_mat)
+	var am: BoxMesh = BoxMesh.new()
+	am.size = Vector3(2.2, 0.12, 0.14)
+	_create_multimesh("SandboxLampArms", am, _lamp_arm_xforms, pole_mat)
+	var bm: BoxMesh = BoxMesh.new()
+	bm.size = Vector3(0.65, 0.14, 0.34)
+	_create_multimesh("SandboxLampBulbs", bm, _lamp_bulb_xforms, bulb_mat)
+
+	var divider_mesh := BoxMesh.new()
+	divider_mesh.size = Vector3(0.11, 0.035, 7.0)
+	var divider_mat := _make_pbr_mat(Color(0.92, 0.93, 0.90), 0.62)
+	_create_multimesh("SandboxLaneDividers", divider_mesh, _divider_xforms, divider_mat)
 
 	for crossing_z in [800.0,350.0,-180.0,-700.0,-1250.0,-1600.0]:
 		_add_sandbox_traffic_signal(Vector3(-10.8,0.0,crossing_z+7.0),-1.0)
@@ -424,15 +452,9 @@ func _add_road_strip(center: Vector3, sz: Vector2, asphalt: Material, line_mat: 
 	edge_mesh.size = Vector3(0.12,0.032,length) if along_z else Vector3(length,0.032,0.12)
 	var road_half_width: float = (sz.x if along_z else sz.y) * 0.5
 	if along_z and road_half_width >= 8.5:
-		var divider_mesh := BoxMesh.new()
-		divider_mesh.size = Vector3(0.11,0.035,7.0)
 		for side in [-1.0,1.0]:
 			for mark_z in range(-int(length * 0.5) + 12, int(length * 0.5) - 6, 24):
-				var divider := MeshInstance3D.new()
-				divider.mesh = divider_mesh
-				divider.material_override = white_edge_mat
-				divider.position = center + Vector3(side * 4.5,0.052,float(mark_z))
-				add_child(divider)
+				_divider_xforms.append(Transform3D(Basis.IDENTITY, center + Vector3(side * 4.5, 0.052, float(mark_z))))
 	for side in [-1.0,1.0]:
 		var edge_mark := MeshInstance3D.new()
 		edge_mark.mesh = edge_mesh
@@ -532,48 +554,20 @@ func _add_zebra_crossing(center: Vector3, across_x: bool, material: Material) ->
 
 
 func _add_street_lamp(pos: Vector3, yaw: float, add_light: bool) -> void:
-	var root: Node3D = Node3D.new()
-	root.position = pos
-	root.rotation.y = yaw
-	add_child(root)
+	var lamp_xform := Transform3D(Basis.from_euler(Vector3(0.0, yaw, 0.0)), pos)
+	_lamp_pole_xforms.append(lamp_xform * Transform3D(Basis.IDENTITY, Vector3(0.0, 4.2, 0.0)))
+	_lamp_arm_xforms.append(lamp_xform * Transform3D(Basis.IDENTITY, Vector3(1.0, 8.2, 0.0)))
+	_lamp_bulb_xforms.append(lamp_xform * Transform3D(Basis.IDENTITY, Vector3(1.85, 8.05, 0.0)))
 
-	var pole_mat: StandardMaterial3D = _make_pbr_mat(Color(0.20, 0.22, 0.25), 0.45, 0.85)
-	var pole: MeshInstance3D = MeshInstance3D.new()
-	var pm: CylinderMesh = CylinderMesh.new()
-	pm.top_radius = 0.09
-	pm.bottom_radius = 0.15
-	pm.height = 8.4
-	pole.mesh = pm
-	pole.position = Vector3(0.0, 4.2, 0.0)
-	pole.material_override = pole_mat
-	root.add_child(pole)
-
-	var arm: MeshInstance3D = MeshInstance3D.new()
-	var am: BoxMesh = BoxMesh.new()
-	am.size = Vector3(2.2, 0.12, 0.14)
-	arm.mesh = am
-	arm.position = Vector3(1.0, 8.2, 0.0)
-	arm.material_override = pole_mat
-	root.add_child(arm)
-
-	var bulb: MeshInstance3D = MeshInstance3D.new()
-	var bm: BoxMesh = BoxMesh.new()
-	bm.size = Vector3(0.65, 0.14, 0.34)
-	bulb.mesh = bm
-	bulb.position = Vector3(1.85, 8.05, 0.0)
-	bulb.material_override = _make_pbr_mat(Color(1.0, 0.90, 0.72), 0.2, 0.0, Color(1.0, 0.82, 0.52), 5.0)
-	root.add_child(bulb)
-
-	var spot: SpotLight3D = SpotLight3D.new()
-	spot.position = Vector3(1.85, 7.85, 0.0)
-	spot.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
-	spot.light_color = Color(1.0, 0.84, 0.58)
-	spot.light_energy = 4.8
-	spot.spot_range = 24.0
-	spot.spot_angle = 54.0
-	spot.shadow_enabled = false
 	if add_light:
-		root.add_child(spot)
+		var spot: SpotLight3D = SpotLight3D.new()
+		spot.transform = lamp_xform * Transform3D(Basis.from_euler(Vector3(deg_to_rad(-90.0), 0.0, 0.0)), Vector3(1.85, 7.85, 0.0))
+		spot.light_color = Color(1.0, 0.84, 0.58)
+		spot.light_energy = 4.8
+		spot.spot_range = 24.0
+		spot.spot_angle = 54.0
+		spot.shadow_enabled = false
+		add_child(spot)
 
 
 func _add_floodlight_tower(pos: Vector3) -> void:
@@ -997,6 +991,22 @@ func _build_warung(pos: Vector3, yaw: float) -> void:
 	root.add_child(lamp)
 
 
+func _collect_prop_mesh_entries(node: Node, parent_xform: Transform3D, out: Array[Dictionary]) -> void:
+	var current_xform := parent_xform
+	if node is Node3D:
+		current_xform = parent_xform * (node as Node3D).transform
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi.mesh != null:
+			out.append({
+				"mesh": mi.mesh,
+				"transform": current_xform,
+				"material": mi.get_active_material(0),
+			})
+	for child in node.get_children():
+		_collect_prop_mesh_entries(child, current_xform, out)
+
+
 func _build_madura_vegetation() -> void:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 2026
@@ -1004,70 +1014,90 @@ func _build_madura_vegetation() -> void:
 	if ResourceLoader.exists("res://assets/env/palm_trees.glb"):
 		palm_scene = load("res://assets/env/palm_trees.glb") as PackedScene
 
-	var planted := 0
+	var palm_tree_xforms: Array[Transform3D] = []
+	var palm_scales: Array[float] = []
 	for i in range(520):
-		if planted >= 56:
+		if palm_tree_xforms.size() >= 56:
 			break
 		var tz: float = rng.randf_range(-1660.0, 1020.0)
 		var tx: float = rng.randf_range(-500.0, 500.0)
 		if absf(tx) > _sandbox_land_half_width(tz) - 24.0:
 			continue
-		if _is_sandbox_road(tx,tz):
+		if _is_sandbox_road(tx, tz):
 			continue
 		if absf(tx - 140.0) < 66.0 and absf(tz + 320.0) < 66.0:
 			continue
-		var tree_root := Node3D.new()
-		tree_root.name = "CoconutPalm_%02d" % planted
-		tree_root.position = Vector3(tx,_sandbox_ground_height(tx,tz),tz)
-		tree_root.rotation.y = rng.randf_range(0.0,TAU)
-		add_child(tree_root)
-		palm_ambient.append({
-			"node":tree_root,
-			"phase":rng.randf_range(0.0,TAU),
-			"yaw":tree_root.rotation.y,
-			"wind_speed":rng.randf_range(0.72,1.18)
-		})
-		if palm_scene != null:
-			var palm := palm_scene.instantiate() as Node3D
-			if palm != null:
-				tree_root.add_child(palm)
-				_fit_prop_to_height(palm, rng.randf_range(8.0,11.0))
-		else:
-			_build_coconut_tree(Vector3(tx,_sandbox_ground_height(tx,tz),tz),rng.randf_range(0.85,1.35))
-			tree_root.queue_free()
-		planted += 1
+		var gy: float = _sandbox_ground_height(tx, tz)
+		var yaw: float = rng.randf_range(0.0, TAU)
+		var target_h: float = rng.randf_range(8.0, 11.0)
+		palm_tree_xforms.append(Transform3D(Basis.from_euler(Vector3(0.0, yaw, 0.0)), Vector3(tx, gy, tz)))
+		palm_scales.append(target_h)
 
+	if palm_tree_xforms.is_empty():
+		return
 
-func _build_coconut_tree(pos: Vector3, s: float) -> void:
-	var root: Node3D = Node3D.new()
-	root.position = pos
-	root.scale = Vector3.ONE * s
-	add_child(root)
+	if palm_scene != null:
+		var sample := palm_scene.instantiate() as Node3D
+		if sample != null:
+			var entries: Array[Dictionary] = []
+			_collect_prop_mesh_entries(sample, Transform3D.IDENTITY, entries)
+			var bounds := AABB()
+			var first := true
+			for entry in entries:
+				var local_box: AABB = (entry["transform"] as Transform3D) * (entry["mesh"] as Mesh).get_aabb()
+				bounds = local_box if first else bounds.merge(local_box)
+				first = false
+			sample.free()
 
+			if not entries.is_empty() and bounds.size.y > 0.001:
+				var factor: float = 1.0 / bounds.size.y
+				var centre: Vector3 = bounds.get_center()
+				var norm_xform := Transform3D(
+					Basis.IDENTITY.scaled(Vector3.ONE * factor),
+					Vector3(-centre.x * factor, -bounds.position.y * factor, -centre.z * factor)
+				)
+				for entry_idx in range(entries.size()):
+					var entry: Dictionary = entries[entry_idx]
+					var entry_xform: Transform3D = norm_xform * (entry["transform"] as Transform3D)
+					var inst_xforms: Array[Transform3D] = []
+					for t_idx in range(palm_tree_xforms.size()):
+						var scaled_root := Transform3D(
+							palm_tree_xforms[t_idx].basis.scaled(Vector3.ONE * palm_scales[t_idx]),
+							palm_tree_xforms[t_idx].origin
+						)
+						inst_xforms.append(scaled_root * entry_xform)
+					_create_multimesh(
+						"CoconutPalms_%02d" % entry_idx,
+						entry["mesh"] as Mesh,
+						inst_xforms,
+						entry["material"] as Material
+					)
+				return
+
+	# Fallback prosedural tetap di-batch ke MultiMesh (2 draw call total).
 	var trunk_mat: StandardMaterial3D = _make_pbr_mat(Color(0.32, 0.24, 0.16), 0.92)
 	var leaf_mat: StandardMaterial3D = _make_pbr_mat(Color(0.11, 0.28, 0.10), 0.78)
+	var trunk_mesh := CylinderMesh.new()
+	trunk_mesh.top_radius = 0.16
+	trunk_mesh.bottom_radius = 0.34
+	trunk_mesh.height = 10.5
+	var frond_mesh := BoxMesh.new()
+	frond_mesh.size = Vector3(0.55, 0.12, 4.4)
 
-	var trunk: MeshInstance3D = MeshInstance3D.new()
-	var tm: CylinderMesh = CylinderMesh.new()
-	tm.top_radius = 0.16
-	tm.bottom_radius = 0.34
-	tm.height = 10.5
-	trunk.mesh = tm
-	trunk.position = Vector3(0.0, 5.25, 0.0)
-	trunk.rotation_degrees = Vector3(4.0, 0.0, 3.0)
-	trunk.material_override = trunk_mat
-	root.add_child(trunk)
+	var trunk_xforms: Array[Transform3D] = []
+	var frond_xforms: Array[Transform3D] = []
+	var trunk_local := Transform3D(Basis.from_euler(Vector3(deg_to_rad(4.0), 0.0, deg_to_rad(3.0))), Vector3(0.0, 5.25, 0.0))
+	for t_idx in range(palm_tree_xforms.size()):
+		var s: float = palm_scales[t_idx] / 10.0
+		var scaled_root := Transform3D(palm_tree_xforms[t_idx].basis.scaled(Vector3.ONE * s), palm_tree_xforms[t_idx].origin)
+		trunk_xforms.append(scaled_root * trunk_local)
+		for f in range(6):
+			var angle: float = (TAU / 6.0) * float(f)
+			var frond_local := Transform3D(Basis.from_euler(Vector3(0.35, angle, 0.0)), Vector3(sin(angle) * 1.9, 9.8, cos(angle) * 1.9))
+			frond_xforms.append(scaled_root * frond_local)
 
-	for i in range(6):
-		var frond: MeshInstance3D = MeshInstance3D.new()
-		var fm: BoxMesh = BoxMesh.new()
-		fm.size = Vector3(0.55, 0.12, 4.4)
-		frond.mesh = fm
-		var angle: float = (TAU / 6.0) * float(i)
-		frond.position = Vector3(sin(angle) * 1.9, 9.8, cos(angle) * 1.9)
-		frond.rotation = Vector3(0.35, angle, 0.0)
-		frond.material_override = leaf_mat
-		root.add_child(frond)
+	_create_multimesh("CoconutPalmTrunks", trunk_mesh, trunk_xforms, trunk_mat)
+	_create_multimesh("CoconutPalmFronds", frond_mesh, frond_xforms, leaf_mat)
 
 
 # ==============================================================================
@@ -1112,6 +1142,12 @@ func _build_suramadu_bridge() -> void:
 	seg_col_body.name = "SuramaduDeckCollision"
 	add_child(seg_col_body)
 
+	var bridge_lamp_poles: Array[Transform3D] = []
+	var bridge_lamp_arms: Array[Transform3D] = []
+	var bridge_lamp_bulbs: Array[Transform3D] = []
+	var bridge_dash_xforms: Array[Transform3D] = []
+	var bridge_pier_xforms: Array[Transform3D] = []
+
 	while z > SURAMADU_END_Z:
 		var z_next: float = maxf(z - seg_len, SURAMADU_END_Z)
 		var actual_len: float = z - z_next
@@ -1120,10 +1156,10 @@ func _build_suramadu_bridge() -> void:
 		var y1: float = _get_bridge_height(z_next)
 		var y_mid: float = (y0 + y1) * 0.5
 		var slope_rad: float = atan2(y1 - y0, actual_len)
+		var seg_xform := Transform3D(Basis(Vector3.RIGHT, slope_rad), Vector3(0.0, y_mid, z_mid))
 
 		var seg_root: Node3D = Node3D.new()
-		seg_root.position = Vector3(0.0, y_mid, z_mid)
-		seg_root.rotation.x = slope_rad
+		seg_root.transform = seg_xform
 		add_child(seg_root)
 
 		_add_box_local(seg_root, Vector3(SURAMADU_WIDTH, 0.4, actual_len + 0.15), Vector3(0.0, -0.2, 0.0), asphalt)
@@ -1158,22 +1194,42 @@ func _build_suramadu_bridge() -> void:
 
 		if seg_idx % 2 == 0:
 			for lane_x in [-5.55, 5.55]:
-				_add_box_local(seg_root, Vector3(0.22, 0.06, 9.0), Vector3(lane_x, 0.03, 0.0), white_mat)
+				bridge_dash_xforms.append(seg_xform * Transform3D(Basis.IDENTITY, Vector3(lane_x, 0.03, 0.0)))
 
 		var curb_col_mat: StandardMaterial3D = red_mat if (seg_idx % 2 == 0) else white_mat
 		for side in [-1.0, 1.0]:
 			_add_box_local(seg_root, Vector3(0.18, 0.24, actual_len * 0.48), Vector3(side * 14.42, 0.18, 0.0), curb_col_mat)
 
-		_add_median_double_lamp(seg_root, steel_rail, lamp_glow, seg_idx % 8 == 0, false)
+		_collect_median_double_lamp(seg_xform, bridge_lamp_poles, bridge_lamp_arms, bridge_lamp_bulbs, seg_root, seg_idx % 8 == 0)
 
 		if seg_idx % 2 == 0 and absf(z_mid - PYLON_1_Z) > 55.0 and absf(z_mid - PYLON_2_Z) > 55.0:
 			var pier_h: float = (y_mid - 2.2) - sea_y
 			if pier_h > 1.0:
 				for side in [-1.0, 1.0]:
-					_add_box_local(self, Vector3(2.8, pier_h, 3.6), Vector3(side * 9.5, sea_y + pier_h * 0.5, z_mid), dark_concrete)
+					bridge_pier_xforms.append(Transform3D(Basis.IDENTITY.scaled(Vector3(2.8, pier_h, 3.6)), Vector3(side * 9.5, sea_y + pier_h * 0.5, z_mid)))
 
 		z = z_next
 		seg_idx += 1
+
+	var b_pole_mesh := BoxMesh.new()
+	b_pole_mesh.size = Vector3(0.24, 9.5, 0.24)
+	_create_multimesh("SuramaduLampPoles", b_pole_mesh, bridge_lamp_poles, steel_rail)
+
+	var b_arm_mesh := BoxMesh.new()
+	b_arm_mesh.size = Vector3(3.4, 0.16, 0.18)
+	_create_multimesh("SuramaduLampArms", b_arm_mesh, bridge_lamp_arms, steel_rail)
+
+	var b_bulb_mesh := BoxMesh.new()
+	b_bulb_mesh.size = Vector3(0.95, 0.16, 0.42)
+	_create_multimesh("SuramaduLampBulbs", b_bulb_mesh, bridge_lamp_bulbs, lamp_glow)
+
+	var b_dash_mesh := BoxMesh.new()
+	b_dash_mesh.size = Vector3(0.22, 0.06, 9.0)
+	_create_multimesh("SuramaduLaneDashes", b_dash_mesh, bridge_dash_xforms, white_mat)
+
+	var unit_pier_mesh := BoxMesh.new()
+	unit_pier_mesh.size = Vector3.ONE
+	_create_multimesh("SuramaduPiers", unit_pier_mesh, bridge_pier_xforms, dark_concrete)
 
 	_build_suramadu_pylon_1to1(PYLON_1_Z, concrete, dark_concrete, cable_mat, led_red, led_blue, beacon_mat, sea_y)
 	_build_suramadu_pylon_1to1(PYLON_2_Z, concrete, dark_concrete, cable_mat, led_red, led_blue, beacon_mat, sea_y)
@@ -1266,11 +1322,41 @@ func _add_box_local(parent: Node3D, sz: Vector3, pos: Vector3, mat: Material) ->
 	return mi
 
 
-func _add_median_double_lamp(parent: Node3D, pole_mat: Material, glow_mat: Material, add_light: bool, enable_shadow: bool) -> void:
-	_add_box_local(parent, Vector3(0.24, 9.5, 0.24), Vector3(0.0, 5.2, 0.0), pole_mat)
+func _create_multimesh(node_name: String, mesh: Mesh, transforms: Array[Transform3D], mat: Material = null, cast_shadow: GeometryInstance3D.ShadowCastingSetting = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF) -> MultiMeshInstance3D:
+	if mesh == null or transforms.is_empty():
+		return null
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = transforms.size()
+	for i in range(transforms.size()):
+		mm.set_instance_transform(i, transforms[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = node_name
+	mmi.multimesh = mm
+	mmi.cast_shadow = cast_shadow
+	if mat != null:
+		mmi.material_override = mat
+	add_child(mmi)
+	return mmi
+
+
+func _build_cable_transform(a: Vector3, b: Vector3) -> Transform3D:
+	var diff: Vector3 = b - a
+	var length: float = maxf(diff.length(), 0.001)
+	var y_axis: Vector3 = diff / length
+	var ref: Vector3 = Vector3.UP if absf(y_axis.dot(Vector3.UP)) < 0.99 else Vector3.RIGHT
+	var x_axis: Vector3 = ref.cross(y_axis).normalized()
+	var z_axis: Vector3 = x_axis.cross(y_axis).normalized()
+	var basis := Basis(x_axis, y_axis * length, z_axis)
+	return Transform3D(basis, (a + b) * 0.5)
+
+
+func _collect_median_double_lamp(seg_xform: Transform3D, pole_xforms: Array[Transform3D], arm_xforms: Array[Transform3D], bulb_xforms: Array[Transform3D], light_parent: Node3D, add_light: bool) -> void:
+	pole_xforms.append(seg_xform * Transform3D(Basis.IDENTITY, Vector3(0.0, 5.2, 0.0)))
 	for side in [-1.0, 1.0]:
-		_add_box_local(parent, Vector3(3.4, 0.16, 0.18), Vector3(side * 1.7, 9.8, 0.0), pole_mat)
-		_add_box_local(parent, Vector3(0.95, 0.16, 0.42), Vector3(side * 3.1, 9.68, 0.0), glow_mat)
+		arm_xforms.append(seg_xform * Transform3D(Basis.IDENTITY, Vector3(side * 1.7, 9.8, 0.0)))
+		bulb_xforms.append(seg_xform * Transform3D(Basis.IDENTITY, Vector3(side * 3.1, 9.68, 0.0)))
 
 	if add_light:
 		var l: OmniLight3D = OmniLight3D.new()
@@ -1281,7 +1367,7 @@ func _add_median_double_lamp(parent: Node3D, pole_mat: Material, glow_mat: Mater
 		l.shadow_enabled = false
 		l.shadow_bias = 0.08
 		l.shadow_normal_bias = 1.2
-		parent.add_child(l)
+		light_parent.add_child(l)
 
 
 func _build_suramadu_pylon_1to1(pz: float, concrete: Material, dark_concrete: Material, cable_mat: Material, led_red: Material, led_blue: Material, beacon_mat: Material, sea_y: float) -> void:
@@ -1296,6 +1382,7 @@ func _build_suramadu_pylon_1to1(pz: float, concrete: Material, dark_concrete: Ma
 
 	_add_box_local(pylon_root, Vector3(46.0, 6.0, 18.0), Vector3(0.0, sea_y + 1.5, pz), dark_concrete)
 
+	var cable_xforms: Array[Transform3D] = []
 	for side in [-1.0, 1.0]:
 		var leg: MeshInstance3D = _add_box_local(pylon_root, Vector3(4.8, total_h, 7.6), Vector3(side * lerpf(base_half_x, top_half_x, 0.5), sea_y + total_h * 0.5, pz), concrete)
 		leg.rotation_degrees.z = side * 1.4
@@ -1323,20 +1410,16 @@ func _build_suramadu_pylon_1to1(pz: float, concrete: Material, dark_concrete: Ma
 				var deck_z: float = pz + dir * deck_dist
 				var anchor_deck: Vector3 = Vector3(side * 14.8, _get_bridge_height(deck_z) + 0.6, deck_z)
 				var anchor_top: Vector3 = Vector3(anchor_x, anchor_y, pz)
-				var diff: Vector3 = anchor_deck - anchor_top
+				cable_xforms.append(_build_cable_transform(anchor_top, anchor_deck))
 
-				var cable: MeshInstance3D = MeshInstance3D.new()
-				var cm: CylinderMesh = CylinderMesh.new()
-				cm.top_radius = 0.14
-				cm.bottom_radius = 0.14
-				cm.height = diff.length()
-				cm.radial_segments = 6
-				cable.mesh = cm
-				cable.position = (anchor_deck + anchor_top) * 0.5
-				cable.look_at_from_position(cable.position, anchor_deck, Vector3.UP)
-				cable.rotate_object_local(Vector3.RIGHT, PI * 0.5)
-				cable.material_override = cable_mat
-				pylon_root.add_child(cable)
+	var unit_cable := CylinderMesh.new()
+	unit_cable.top_radius = 0.14
+	unit_cable.bottom_radius = 0.14
+	unit_cable.height = 1.0
+	unit_cable.radial_segments = 6
+	var cable_mmi := _create_multimesh("SuramaduCables_" + str(int(absf(pz))), unit_cable, cable_xforms, cable_mat)
+	if cable_mmi != null:
+		cable_mmi.reparent(pylon_root, false)
 
 	for beam_h in [MAIN_DECK_HEIGHT - 4.0, MAIN_DECK_HEIGHT + 30.0, MAIN_DECK_HEIGHT + 64.0, top_y - 12.0]:
 		var span_x: float = lerpf(base_half_x, top_half_x, clampf((beam_h - sea_y) / total_h, 0.0, 1.0)) * 2.0 + 3.0
