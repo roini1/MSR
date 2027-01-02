@@ -112,6 +112,17 @@ func set_quality_preset(preset: String) -> void:
 			call_deferred("_init_traffic")
 
 
+func start_for_player(player: Node3D) -> void:
+	if player == null or not is_instance_valid(player):
+		push_warning("[MSR Traffic] player vehicle belum tersedia.")
+		return
+	player_car = player
+	if _traffic_initializing or not vehicles.is_empty():
+		return
+	_traffic_initializing = true
+	call_deferred("_init_traffic")
+
+
 func _init_traffic() -> void:
 	_traffic_clock = 0.0
 	player_car = get_tree().get_first_node_in_group("player_vehicle") as Node3D
