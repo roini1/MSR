@@ -11,6 +11,14 @@ const CAR_MODEL_CANDIDATES: Array[String] = [
 	"res://assets/models/player_car.gltf",
 	"res://assets/player_car.gltf",
 ]
+const CAR_PAINT_SHADER_PATH: String = "res://shaders/car_paint.gdshader"
+const PAINT_MAT_HINTS: Array[String] = ["paint", "carosserie", "carrosserie", "body_paint", "bodypaint"]
+const NON_GLOSS_HINTS: Array[String] = [
+	"tire", "tyre", "ban", "interior", "leather", "cloth", "carpet",
+	"plastic", "rubber", "glass", "vitres", "light", "lumire", "lamp",
+	"signal", "sticker", "badge", "plate", "display", "screen", "gauge",
+	"wunderbaum", "coat"
+]
 
 @export var model_yaw_offset_deg: float = 180.0
 @export var max_speed: float = 72.0
@@ -390,7 +398,10 @@ func _update_dynamic_rear_lights(brake_strength: float) -> void:
 func _upgrade_car_visuals() -> void:
 	if car_model == null:
 		return
-	_apply_clearcoat_recursive(car_model)
+	var paint_shader: Shader = null
+	if ResourceLoader.exists(CAR_PAINT_SHADER_PATH):
+		paint_shader = load(CAR_PAINT_SHADER_PATH) as Shader
+	_apply_clearcoat_recursive(car_model, paint_shader)
 
 	if find_child("CarRimLight", true, false) == null:
 		var rim: OmniLight3D = OmniLight3D.new()
@@ -420,7 +431,32 @@ func _upgrade_car_visuals() -> void:
 	_create_dynamic_front_lights()
 
 
-func _apply_clearcoat_recursive(node: Node) -> void:
+func _matches_any(text: String, hints: Array[String]) -> bool:
+	for hint in hints:
+		if hint in text:
+			return true
+	return false
+
+
+func _build_car_paint_material(source: StandardMaterial3D, shader: Shader) -> ShaderMaterial:
+	var base: Color = source.albedo_color
+	if base.v < 0.18:
+		base = base.lightened(0.14)
+	var edge: Color = base.lightened(0.32).lerp(Color(0.68, 0.78, 0.96), 0.35)
+	var sm := ShaderMaterial.new()
+	sm.shader = shader
+	sm.set_shader_parameter("base_color", base)
+	sm.set_shader_parameter("edge_tint", edge)
+	sm.set_shader_parameter("flake_color", Color(0.88, 0.93, 1.0))
+	sm.set_shader_parameter("metallic", 0.86)
+	sm.set_shader_parameter("roughness", 0.20)
+	sm.set_shader_parameter("clearcoat", 1.0)
+	sm.set_shader_parameter("clearcoat_roughness", 0.04)
+	sm.set_shader_parameter("flake_intensity", 0.28)
+	return sm
+
+
+func _apply_clearcoat_recursive(node: Node, paint_shader: Shader = null) -> void:
 	if node is MeshInstance3D:
 		var mi: MeshInstance3D = node as MeshInstance3D
 		if mi.mesh != null:
@@ -428,11 +464,20 @@ func _apply_clearcoat_recursive(node: Node) -> void:
 			for s in range(mi.mesh.get_surface_count()):
 				var mat: Material = mi.get_active_material(s)
 				if mat is StandardMaterial3D:
-					var sm: StandardMaterial3D = mat.duplicate() as StandardMaterial3D
-					if not (
-						n_low.contains("tire") or n_low.contains("tyre") or
-						n_low.contains("ban") or n_low.contains("interior")
-					):
+					var src: StandardMaterial3D = mat as StandardMaterial3D
+					var m_low: String = src.resource_name.to_lower()
+					var is_transparent := src.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED
+					var is_paint := (
+						paint_shader != null
+						and not is_transparent
+						and src.albedo_texture == null
+						and _matches_any(m_low, PAINT_MAT_HINTS)
+					)
+					if is_paint:
+						mi.set_surface_override_material(s, _build_car_paint_material(src, paint_shader))
+						continue
+					var sm: StandardMaterial3D = src.duplicate() as StandardMaterial3D
+					if not is_transparent and not _matches_any(n_low, NON_GLOSS_HINTS) and not _matches_any(m_low, NON_GLOSS_HINTS):
 						if sm.albedo_color.v < 0.25 and sm.metallic > 0.35:
 							sm.albedo_color = sm.albedo_color.lightened(0.18)
 						sm.clearcoat_enabled = true
@@ -441,7 +486,7 @@ func _apply_clearcoat_recursive(node: Node) -> void:
 						sm.roughness = minf(sm.roughness, 0.28)
 					mi.set_surface_override_material(s, sm)
 	for child in node.get_children():
-		_apply_clearcoat_recursive(child)
+		_apply_clearcoat_recursive(child, paint_shader)
 
 
 # ==============================================================================

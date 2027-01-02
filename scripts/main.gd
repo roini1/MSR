@@ -59,71 +59,33 @@ func _start_traffic_after_scene_ready() -> void:
 
 
 func _load_quality_preset() -> String:
-	var config := ConfigFile.new()
-	if config.load("user://msr_settings.cfg") == OK:
-		var stored := str(config.get_value("graphics","quality","medium")).to_lower()
-		if stored in ["potato","low","medium","high"]:
-			return stored
-	return "medium"
+	return GraphicsManager.load_saved_preset()
 
 
 func _apply_game_quality_preset() -> void:
 	var preset := _load_quality_preset()
 	var traffic_manager := get_node_or_null("/root/TrafficAI")
 	if traffic_manager != null and traffic_manager.has_method("set_quality_preset"):
-		traffic_manager.call("set_quality_preset",preset)
+		traffic_manager.call("set_quality_preset", preset)
 
 	var viewport := get_viewport()
-	match preset:
-		"potato":
-			viewport.scaling_3d_scale = 0.50
-			viewport.msaa_3d = Viewport.MSAA_DISABLED
-			RenderingServer.directional_shadow_atlas_set_size(512,true)
-		"low":
-			viewport.scaling_3d_scale = 0.78
-			viewport.msaa_3d = Viewport.MSAA_DISABLED
-			RenderingServer.directional_shadow_atlas_set_size(512,true)
-		"high":
-			viewport.scaling_3d_scale = 1.0
-			viewport.msaa_3d = Viewport.MSAA_4X
-			RenderingServer.directional_shadow_atlas_set_size(2048,true)
-		_:
-			viewport.scaling_3d_scale = 0.90
-			viewport.msaa_3d = Viewport.MSAA_2X
-			RenderingServer.directional_shadow_atlas_set_size(1024,true)
-
-	# SuramaduBuilder owns the world environment. Apply quality to its existing
-	# resources instead of creating a second competing WorldEnvironment.
-	var environments := find_children("*","WorldEnvironment",true,false)
+	var target_env: Environment = null
+	var environments := find_children("*", "WorldEnvironment", true, false)
 	for item in environments:
 		var world_env := item as WorldEnvironment
-		if world_env == null or world_env.environment == null:
-			continue
-		var env := world_env.environment
-		env.glow_enabled = preset == "medium" or preset == "high"
-		match preset:
-			"potato":
-				env.fog_density = maxf(env.fog_density,0.0010)
-			"low":
-				env.glow_enabled = false
-			"high":
-				env.glow_intensity = 0.72
-				env.glow_strength = 1.05
-			_:
-				env.glow_intensity = 0.52
-				env.glow_strength = 0.95
+		if world_env != null and world_env.environment != null:
+			target_env = world_env.environment
+			break
 
-	var lights := find_children("*","DirectionalLight3D",true,false)
+	var target_light: DirectionalLight3D = null
+	var lights := find_children("*", "DirectionalLight3D", true, false)
 	for item in lights:
 		var light := item as DirectionalLight3D
-		if light == null:
-			continue
-		if preset == "potato" or preset == "low":
-			light.shadow_enabled = false
-		else:
-			light.shadow_enabled = true
-			light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-			light.directional_shadow_max_distance = 90.0 if preset == "medium" else 125.0
+		if light != null:
+			target_light = light
+			break
+
+	GraphicsManager.apply_quality_preset(viewport, target_env, target_light, preset)
 
 
 func _apply_rain_quality_budget() -> void:

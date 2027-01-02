@@ -22,6 +22,7 @@ var noise: FastNoiseLite
 var palm_ambient: Array[Dictionary] = []
 var sandbox_traffic_signals: Array[Dictionary] = []
 var ambient_clock: float = 0.0
+var _moon_light: DirectionalLight3D = null
 
 
 func _ready() -> void:
@@ -85,78 +86,18 @@ func _detect_sandbox_mode() -> bool:
 
 
 # ==============================================================================
-# 1. REALISTIC MOBILE ENVIRONMENT (HDRI + ACES + GLOW + SOFT SHADOWS)
+# 1. REALISTIC MOBILE ENVIRONMENT (DIKELOLA TERPUSAT OLEH GraphicsManager)
 # ==============================================================================
 func _setup_realistic_mobile_environment() -> void:
-	var env: Environment = Environment.new()
-
-	var sky: Sky = Sky.new()
-	sky.radiance_size = Sky.RADIANCE_SIZE_256
-	if ResourceLoader.exists("res://assets/textures/rogland_clear_night_2k.hdr"):
-		var pano: PanoramaSkyMaterial = PanoramaSkyMaterial.new()
-		pano.panorama = load("res://assets/textures/rogland_clear_night_2k.hdr")
-		pano.energy_multiplier = 1.45
-		sky.sky_material = pano
-	else:
-		var sky_mat: ProceduralSkyMaterial = ProceduralSkyMaterial.new()
-		sky_mat.sky_top_color = Color(0.03, 0.055, 0.13)
-		sky_mat.sky_horizon_color = Color(0.14, 0.22, 0.38)
-		sky_mat.ground_bottom_color = Color(0.02, 0.03, 0.05)
-		sky_mat.ground_horizon_color = Color(0.10, 0.16, 0.28)
-		sky.sky_material = sky_mat
-
-	env.sky = sky
-	env.background_mode = Environment.BG_SKY
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_sky_contribution = 0.85
-	env.ambient_light_energy = 1.75
-	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.28
-	env.tonemap_white = 1.2
-	env.adjustment_enabled = true
-	env.adjustment_brightness = 1.05
-	env.adjustment_contrast = 1.12
-	env.adjustment_saturation = 1.16
-
-	env.glow_enabled = true
-	env.glow_intensity = 0.8
-	env.glow_strength = 1.0
-	env.glow_bloom = 0.20
-	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
-	env.glow_hdr_threshold = 0.85
-
-	env.fog_enabled = true
-	env.fog_light_color = Color(0.10, 0.16, 0.29)
-	env.fog_density = 0.0008
-	env.fog_sky_affect = 0.25
-
-	var we: WorldEnvironment = WorldEnvironment.new()
-	we.name = "RealisticWorldEnvironment"
-	we.environment = env
-	add_child(we)
-
-	var moon: DirectionalLight3D = DirectionalLight3D.new()
-	moon.name = "MoonLight"
-	moon.rotation_degrees = Vector3(-36.0, 28.0, 0.0)
-	moon.light_color = Color(0.76, 0.86, 1.0)
-	moon.light_energy = 1.85
-	moon.shadow_enabled = true
-	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	moon.directional_shadow_max_distance = 260.0
-	moon.directional_shadow_split_1 = 0.08
-	moon.directional_shadow_split_2 = 0.22
-	moon.directional_shadow_split_3 = 0.50
-	moon.directional_shadow_blend_splits = true
-	moon.shadow_bias = 0.04
-	moon.shadow_normal_bias = 1.2
-	moon.shadow_blur = 1.0
-	add_child(moon)
+	var gfx: GraphicsManager = GraphicsManager.new()
+	gfx.name = "GraphicsManager"
+	gfx.current_quality = GraphicsManager.normalize_quality(GraphicsManager.load_saved_preset())
+	add_child(gfx)
+	_moon_light = gfx.moon_light
 
 
 # ==============================================================================
-# 2. LAUT SELAT MADURA (OPTIMIZED 48x48 + OMBAK REALISTIS)
+# 2. LAUT SELAT MADURA (SHADER OMBAK + FRESNEL + KILAU BULAN)
 # ==============================================================================
 func _setup_ocean_water() -> void:
 	var ocean: MeshInstance3D = MeshInstance3D.new()
@@ -167,6 +108,24 @@ func _setup_ocean_water() -> void:
 	plane.subdivide_depth = 48
 	ocean.mesh = plane
 	ocean.position = Vector3(0.0, -3.5 if is_sandbox else -14.0, -2400.0)
+
+	var water_shader_path := "res://shaders/suramadu_water.gdshader"
+	if ResourceLoader.exists(water_shader_path):
+		var water_mat := ShaderMaterial.new()
+		water_mat.shader = load(water_shader_path) as Shader
+		var moon_dir := Vector3(0.32, 0.55, -0.77)
+		if _moon_light != null:
+			moon_dir = _moon_light.global_transform.basis.z.normalized()
+		water_mat.set_shader_parameter("moon_dir", moon_dir)
+		water_mat.set_shader_parameter("moon_color", Color(0.74, 0.85, 1.0))
+		water_mat.set_shader_parameter("deep_color", Color(0.012, 0.032, 0.075))
+		water_mat.set_shader_parameter("shallow_color", Color(0.03, 0.11, 0.21))
+		water_mat.set_shader_parameter("sky_reflect_color", Color(0.18, 0.29, 0.48))
+		water_mat.set_shader_parameter("wave_height_amp", 0.18)
+		water_mat.set_shader_parameter("roughness", 0.06)
+		ocean.material_override = water_mat
+		add_child(ocean)
+		return
 
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.albedo_color = Color(0.03, 0.11, 0.20)

@@ -3,20 +3,117 @@ class_name GraphicsManager
 ## Madura Street Racing - Mobile Graphics Manager (Target: Helio G99 / Mali-G57 MC2)
 ## Mengatur Pencahayaan, Sky HDRI/Prosedural, Kabut, Glow/Bloom, Color Grading, & Preset Kualitas.
 
-enum Quality { LOW = 0, MEDIUM = 1, HIGH = 2 }
+enum Quality { POTATO = 0, LOW = 1, MEDIUM = 2, HIGH = 3 }
+
+const DEFAULT_HDRI_PATH: String = "res://assets/textures/rogland_clear_night_2k.hdr"
+const FALLBACK_HDRI_PATH: String = "res://assets/env/night_sky.hdr"
+const SETTINGS_PATH: String = "user://msr_settings.cfg"
 
 @export var current_quality: Quality = Quality.MEDIUM
-@export var hdri_path: String = "res://assets/sky/night_sky.hdr" # Opsional (Poly Haven CC0)
+@export var hdri_path: String = DEFAULT_HDRI_PATH # Poly Haven CC0
 
 var world_env: WorldEnvironment
 var env: Environment
 var moon_light: DirectionalLight3D
 
 
+static func load_saved_preset() -> String:
+	var config := ConfigFile.new()
+	if config.load(SETTINGS_PATH) == OK:
+		var stored := str(config.get_value("graphics", "quality", "medium")).to_lower()
+		if stored in ["potato", "low", "medium", "high"]:
+			return stored
+	return "medium"
+
+
+static func normalize_quality(preset: String) -> Quality:
+	match preset.to_lower().strip_edges():
+		"potato":
+			return Quality.POTATO
+		"low":
+			return Quality.LOW
+		"high":
+			return Quality.HIGH
+		_:
+			return Quality.MEDIUM
+
+
+static func apply_quality_preset(viewport: Viewport, target_env: Environment, target_light: DirectionalLight3D, preset: String) -> void:
+	var q: Quality = normalize_quality(preset)
+	if viewport != null:
+		match q:
+			Quality.POTATO:
+				viewport.scaling_3d_scale = 0.50
+				viewport.msaa_3d = Viewport.MSAA_DISABLED
+				RenderingServer.directional_shadow_atlas_set_size(512, true)
+			Quality.LOW:
+				viewport.scaling_3d_scale = 0.78
+				viewport.msaa_3d = Viewport.MSAA_DISABLED
+				RenderingServer.directional_shadow_atlas_set_size(512, true)
+			Quality.HIGH:
+				viewport.scaling_3d_scale = 1.0
+				viewport.msaa_3d = Viewport.MSAA_2X
+				RenderingServer.directional_shadow_atlas_set_size(2048, true)
+			_:
+				viewport.scaling_3d_scale = 0.90
+				viewport.msaa_3d = Viewport.MSAA_DISABLED
+				RenderingServer.directional_shadow_atlas_set_size(1024, true)
+
+	if target_env != null:
+		match q:
+			Quality.POTATO:
+				target_env.glow_enabled = false
+				target_env.fog_density = 0.0018
+			Quality.LOW:
+				target_env.glow_enabled = false
+				target_env.fog_density = 0.0015
+			Quality.HIGH:
+				target_env.glow_enabled = true
+				target_env.glow_normalized = false
+				target_env.glow_intensity = 0.72
+				target_env.glow_strength = 1.05
+				target_env.glow_bloom = 0.18
+				target_env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+				target_env.glow_hdr_threshold = 0.90
+				target_env.fog_density = 0.0009
+			_:
+				target_env.glow_enabled = true
+				target_env.glow_normalized = false
+				target_env.glow_intensity = 0.56
+				target_env.glow_strength = 0.95
+				target_env.glow_bloom = 0.14
+				target_env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+				target_env.glow_hdr_threshold = 1.00
+				target_env.fog_density = 0.0011
+
+	if target_light != null:
+		match q:
+			Quality.POTATO, Quality.LOW:
+				target_light.shadow_enabled = false
+			Quality.HIGH:
+				target_light.shadow_enabled = true
+				target_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+				target_light.directional_shadow_max_distance = 125.0
+			_:
+				target_light.shadow_enabled = true
+				target_light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+				target_light.directional_shadow_max_distance = 85.0
+
+
 func _ready() -> void:
 	_setup_environment()
 	_setup_moonlight()
 	apply_quality(current_quality)
+
+
+func _resolve_hdri_path() -> String:
+	if hdri_path != "" and ResourceLoader.exists(hdri_path):
+		return hdri_path
+	if ResourceLoader.exists(DEFAULT_HDRI_PATH):
+		return DEFAULT_HDRI_PATH
+	if ResourceLoader.exists(FALLBACK_HDRI_PATH):
+		return FALLBACK_HDRI_PATH
+	return ""
 
 
 func _setup_environment() -> void:
@@ -29,13 +126,15 @@ func _setup_environment() -> void:
 	env = Environment.new()
 	world_env.environment = env
 
-	# === LANGIT (HDRI jika ada, fallback ke Procedural Sky malam yang indah) ===
+	# === LANGIT (HDRI malam dengan fallback ke Procedural Sky) ===
 	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
-	if ResourceLoader.exists(hdri_path):
+	sky.radiance_size = Sky.RADIANCE_SIZE_256
+	var resolved_hdri := _resolve_hdri_path()
+	if resolved_hdri != "":
 		var pano := PanoramaSkyMaterial.new()
-		pano.panorama = load(hdri_path)
-		pano.energy_multiplier = 0.85
+		pano.panorama = load(resolved_hdri)
+		pano.energy_multiplier = 1.25
 		sky.sky_material = pano
 	else:
 		var proc := ProceduralSkyMaterial.new()
@@ -50,28 +149,28 @@ func _setup_environment() -> void:
 	sky.process_mode = Sky.PROCESS_MODE_AUTOMATIC
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_sky_contribution = 0.72
-	env.ambient_light_energy = 0.75
+	env.ambient_light_sky_contribution = 0.82
+	env.ambient_light_energy = 1.45
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 
 	# === TONEMAPPING (ACES = Standar sinematik untuk mobil malam) ===
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.08
-	env.tonemap_white = 6.0
+	env.tonemap_exposure = 1.18
+	env.tonemap_white = 4.5
 
 	# === KABUT (Menyamarkan ujung laut & ujung jembatan Suramadu) ===
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.08, 0.12, 0.22)
+	env.fog_light_color = Color(0.10, 0.16, 0.29)
 	env.fog_light_energy = 0.90
-	env.fog_density = 0.0028
-	env.fog_sky_affect = 0.45
-	env.fog_aerial_perspective = 0.35
+	env.fog_density = 0.0011
+	env.fog_sky_affect = 0.28
+	env.fog_aerial_perspective = 0.30
 
-	# === COLOR GRADING (Kontras & saturasi tipis biar warna merah/biru hidup) ===
+	# === COLOR GRADING (Kontras & saturasi tipis biar lampu & bodi hidup) ===
 	env.adjustment_enabled = true
-	env.adjustment_brightness = 1.02
+	env.adjustment_brightness = 1.03
 	env.adjustment_contrast = 1.12
-	env.adjustment_saturation = 1.18
+	env.adjustment_saturation = 1.16
 
 
 func _setup_moonlight() -> void:
@@ -81,59 +180,24 @@ func _setup_moonlight() -> void:
 		moon_light.name = "MoonLight"
 		add_child(moon_light)
 
-	moon_light.rotation_degrees = Vector3(-32.0, 28.0, 0.0)
-	moon_light.light_color = Color(0.68, 0.80, 1.0)
-	moon_light.light_energy = 1.25
+	moon_light.rotation_degrees = Vector3(-34.0, 28.0, 0.0)
+	moon_light.light_color = Color(0.74, 0.85, 1.0)
+	moon_light.light_energy = 1.65
 	moon_light.shadow_bias = 0.04
 	moon_light.shadow_normal_bias = 1.2
+	moon_light.shadow_blur = 1.0
 	moon_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	moon_light.directional_shadow_max_distance = 110.0
+	moon_light.directional_shadow_max_distance = 125.0
 
 
 func apply_quality(q: Quality) -> void:
 	current_quality = q
-	var vp := get_viewport()
-
+	var preset_name := "medium"
 	match q:
+		Quality.POTATO:
+			preset_name = "potato"
 		Quality.LOW:
-			# Fokus FPS 60 stabil di Helio G99
-			vp.scaling_3d_scale = 0.75
-			vp.msaa_3d = Viewport.MSAA_DISABLED
-			moon_light.shadow_enabled = false
-			env.glow_enabled = false
-			env.fog_density = 0.0038
-			RenderingServer.directional_shadow_atlas_set_size(512, true)
-
-		Quality.MEDIUM:
-			# Rekomendasi default Helio G99 (cantik + lancar)
-			vp.scaling_3d_scale = 0.90
-			vp.msaa_3d = Viewport.MSAA_DISABLED
-			moon_light.shadow_enabled = true
-			moon_light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-			moon_light.directional_shadow_max_distance = 85.0
-			env.glow_enabled = true
-			env.glow_normalized = false
-			env.glow_intensity = 0.55
-			env.glow_strength = 0.95
-			env.glow_bloom = 0.14
-			env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
-			env.glow_hdr_threshold = 1.05
-			env.fog_density = 0.0028
-			RenderingServer.directional_shadow_atlas_set_size(1024, true)
-
+			preset_name = "low"
 		Quality.HIGH:
-			# Kualitas foto/video terbaik di Helio G99
-			vp.scaling_3d_scale = 1.0
-			vp.msaa_3d = Viewport.MSAA_2X
-			moon_light.shadow_enabled = true
-			moon_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-			moon_light.directional_shadow_max_distance = 120.0
-			env.glow_enabled = true
-			env.glow_normalized = false
-			env.glow_intensity = 0.72
-			env.glow_strength = 1.05
-			env.glow_bloom = 0.18
-			env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
-			env.glow_hdr_threshold = 0.95
-			env.fog_density = 0.0024
-			RenderingServer.directional_shadow_atlas_set_size(2048, true)
+			preset_name = "high"
+	apply_quality_preset(get_viewport(), env, moon_light, preset_name)

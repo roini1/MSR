@@ -147,6 +147,9 @@ func _walk_tree(n: Node) -> void:
 
 
 func _apply_to_mesh(mi: MeshInstance3D) -> void:
+	# Jangan timpa mesh yang sudah diberi material/shader khusus (wet_asphalt, suramadu_water, car_paint, dll).
+	if mi.material_override != null:
+		return
 	var n := mi.name.to_lower()
 	# Never classify land as water or reflective bridge material. Terrain keeps
 	# its vertex-painted grass/soil palette and uses an opaque matte material.
@@ -154,8 +157,8 @@ func _apply_to_mesh(mi: MeshInstance3D) -> void:
 		if mat_terrain != null:
 			mi.material_override = mat_terrain
 		return
-	# Jangan timpa mobil pemain atau lalu lintas
-	if "porsche" in n or "car" in n or "wheel" in n or "traffic" in n:
+	# Jangan timpa mobil pemain, lalu lintas, atau laut utama yang memakai shader khusus.
+	if "porsche" in n or "car" in n or "wheel" in n or "traffic" in n or "selatmaduraocean" in n:
 		return
 
 	if ("road" in n or "asphalt" in n or "aspal" in n or "deck" in n or "jalan" in n) and mat_asphalt != null:
@@ -171,6 +174,9 @@ func _apply_to_mesh(mi: MeshInstance3D) -> void:
 
 
 func _apply_sky(we: WorldEnvironment) -> void:
+	# Jangan timpa skybox/exposure jika scene sudah memiliki konfigurasi Environment dari GraphicsManager.
+	if we.environment != null and we.environment.sky != null:
+		return
 	if sky_tex == null:
 		return
 	if we.environment == null:
@@ -183,6 +189,5 @@ func _apply_sky(we: WorldEnvironment) -> void:
 	we.environment.sky = sky
 	we.environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	we.environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	# Turunkan silau berlebih di siang/hujan
 	we.environment.tonemap_mode = Environment.TONE_MAPPER_ACES
-	we.environment.tonemap_exposure = 0.92
+	we.environment.tonemap_exposure = 1.18
