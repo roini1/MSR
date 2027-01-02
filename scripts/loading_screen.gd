@@ -158,12 +158,21 @@ func _process(delta: float) -> void:
 		tip_label.text = "PRESS ANY KEY  •  " + TIPS[randi() % TIPS.size()]
 		waiting_for_input = true
 
-func _unhandled_input(event: InputEvent) -> void:
+func _input(event: InputEvent) -> void:
 	if not waiting_for_input:
 		return
-	var accepted := event is InputEventKey or event is InputEventMouseButton or event is InputEventScreenTouch or event is InputEventJoypadButton
-	if accepted and event.is_pressed():
+	var accepted := false
+	if event is InputEventKey:
+		accepted = (event as InputEventKey).pressed and not (event as InputEventKey).echo
+	elif event is InputEventMouseButton:
+		accepted = (event as InputEventMouseButton).pressed
+	elif event is InputEventScreenTouch:
+		accepted = (event as InputEventScreenTouch).pressed
+	elif event is InputEventJoypadButton:
+		accepted = (event as InputEventJoypadButton).pressed
+	if accepted:
 		waiting_for_input = false
+		get_viewport().set_input_as_handled()
 		var packed := ResourceLoader.load_threaded_get(target_scene_path) as PackedScene
 		if packed != null:
 			get_tree().change_scene_to_packed(packed)
