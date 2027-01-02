@@ -39,6 +39,19 @@ func _ready() -> void:
 	call_deferred("_connect_hud_signals")
 	_setup_rain_fx()
 	_apply_rain_quality_budget()
+	# Start ambient traffic only after the player car and world are ready.
+	call_deferred("_start_traffic_after_scene_ready")
+
+
+func _start_traffic_after_scene_ready() -> void:
+	var traffic := get_node_or_null("/root/TrafficAI")
+	if traffic == null:
+		push_error("[MSR Traffic] Autoload TrafficAI tidak ditemukan.")
+		return
+	if traffic.has_method("start_traffic_for_player"):
+		traffic.call("start_traffic_for_player", car)
+	else:
+		push_error("[MSR Traffic] start_traffic_for_player() tidak tersedia.")
 
 
 func _load_quality_preset() -> String:
