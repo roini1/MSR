@@ -41,6 +41,7 @@ func _ready() -> void:
 
 	_setup_realistic_mobile_environment()
 	_setup_ocean_water()
+	_setup_volumetric_clouds()
 
 	if is_sandbox:
 		_build_madura_island_terrain()
@@ -103,6 +104,53 @@ func _setup_realistic_mobile_environment() -> void:
 # ==============================================================================
 # 2. LAUT SELAT MADURA (SHADER OMBAK + FRESNEL + KILAU BULAN)
 # ==============================================================================
+# ==============================================================================
+# 2A. GPU CLOUD LAYER (QUALITY SCALED FOR MOBILE)
+# ==============================================================================
+func _setup_volumetric_clouds() -> void:
+	var preset := GraphicsManager.load_saved_preset()
+	if preset == "potato" or preset == "low":
+		return
+
+	var clouds := GPUParticles3D.new()
+	clouds.name = "AtmosphericCloudLayer"
+	clouds.amount = 18 if preset == "medium" else 34
+	clouds.lifetime = 150.0
+	clouds.explosiveness = 0.0
+	clouds.emitting = true
+	clouds.position = Vector3(0.0, 115.0 if is_sandbox else 145.0, -2400.0)
+	clouds.visibility_aabb = AABB(Vector3(-2600.0, -35.0, -3000.0), Vector3(5200.0, 90.0, 6000.0))
+
+	var process := ParticleProcessMaterial.new()
+	process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	process.emission_box_extents = Vector3(2300.0, 12.0, 2600.0)
+	process.direction = Vector3(1.0, 0.0, 0.08)
+	process.spread = 12.0
+	process.initial_velocity_min = 0.12
+	process.initial_velocity_max = 0.42
+	process.gravity = Vector3.ZERO
+	process.scale_min = 7.0
+	process.scale_max = 17.0
+	process.color = Color(0.72, 0.80, 0.92, 0.20)
+	clouds.process_material = process
+
+	var cloud_mesh := SphereMesh.new()
+	cloud_mesh.radius = 5.0
+	cloud_mesh.height = 3.2
+	cloud_mesh.radial_segments = 12
+	cloud_mesh.rings = 6
+	var cloud_mat := StandardMaterial3D.new()
+	cloud_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cloud_mat.albedo_color = Color(0.72, 0.80, 0.92, 0.20)
+	cloud_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cloud_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	cloud_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	cloud_mat.no_depth_test = false
+	cloud_mesh.material = cloud_mat
+	clouds.draw_pass_1 = cloud_mesh
+	add_child(clouds)
+
+
 func _setup_ocean_water() -> void:
 	var ocean: MeshInstance3D = MeshInstance3D.new()
 	ocean.name = "SelatMaduraOcean"
