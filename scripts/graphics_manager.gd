@@ -3,7 +3,7 @@ class_name GraphicsManager
 ## Madura Street Racing - Mobile Graphics Manager (Target: Helio G99 / Mali-G57 MC2)
 ## Mengatur Pencahayaan, Sky HDRI/Prosedural, Kabut, Glow/Bloom, Color Grading, & Preset Kualitas.
 
-enum Quality { POTATO = 0, LOW = 1, MEDIUM = 2, HIGH = 3 }
+enum Quality { POTATO = 0, LOW = 1, MEDIUM = 2, HIGH = 3, EXTREME = 4 }
 
 const DEFAULT_HDRI_PATH: String = "res://assets/textures/rogland_clear_night_2k.hdr"
 const FALLBACK_HDRI_PATH: String = "res://assets/env/night_sky.hdr"
@@ -21,7 +21,7 @@ static func load_saved_preset() -> String:
 	var config := ConfigFile.new()
 	if config.load(SETTINGS_PATH) == OK:
 		var stored := str(config.get_value("graphics", "quality", "medium")).to_lower()
-		if stored in ["potato", "low", "medium", "high"]:
+		if stored in ["potato", "low", "medium", "high", "extreme"]:
 			return stored
 	return "medium"
 
@@ -34,6 +34,8 @@ static func normalize_quality(preset: String) -> Quality:
 			return Quality.LOW
 		"high":
 			return Quality.HIGH
+		"extreme":
+			return Quality.EXTREME
 		_:
 			return Quality.MEDIUM
 
@@ -54,6 +56,10 @@ static func apply_quality_preset(viewport: Viewport, target_env: Environment, ta
 				viewport.scaling_3d_scale = 1.0
 				viewport.msaa_3d = Viewport.MSAA_2X
 				RenderingServer.directional_shadow_atlas_set_size(2048, true)
+			Quality.EXTREME:
+				viewport.scaling_3d_scale = 1.25
+				viewport.msaa_3d = Viewport.MSAA_4X
+				RenderingServer.directional_shadow_atlas_set_size(4096, true)
 			_:
 				viewport.scaling_3d_scale = 0.90
 				viewport.msaa_3d = Viewport.MSAA_DISABLED
@@ -64,13 +70,13 @@ static func apply_quality_preset(viewport: Viewport, target_env: Environment, ta
 		# High enables richer depth; medium uses a lighter fog volume; low disables it.
 		target_env.fog_aerial_perspective = 0.42
 		target_env.fog_sky_affect = 0.36
-		target_env.volumetric_fog_enabled = q == Quality.HIGH or q == Quality.MEDIUM
+		target_env.volumetric_fog_enabled = q == Quality.HIGH or q == Quality.MEDIUM or q == Quality.EXTREME
 		if target_env.volumetric_fog_enabled:
-			target_env.volumetric_fog_density = 0.012 if q == Quality.HIGH else 0.006
+			target_env.volumetric_fog_density = 0.016 if q == Quality.EXTREME else (0.012 if q == Quality.HIGH else 0.006)
 			target_env.volumetric_fog_albedo = Color(0.56, 0.66, 0.78)
 			target_env.volumetric_fog_emission = Color(0.025, 0.04, 0.07)
 			target_env.volumetric_fog_emission_energy = 0.12
-			target_env.volumetric_fog_length = 180.0 if q == Quality.HIGH else 95.0
+			target_env.volumetric_fog_length = 240.0 if q == Quality.EXTREME else (180.0 if q == Quality.HIGH else 95.0)
 			target_env.volumetric_fog_detail_spread = 2.0
 			target_env.volumetric_fog_sky_affect = 0.28
 		match q:
@@ -80,6 +86,15 @@ static func apply_quality_preset(viewport: Viewport, target_env: Environment, ta
 			Quality.LOW:
 				target_env.glow_enabled = false
 				target_env.fog_density = 0.0015
+			Quality.EXTREME:
+				target_env.glow_enabled = true
+				target_env.glow_normalized = false
+				target_env.glow_intensity = 1.0
+				target_env.glow_strength = 1.5
+				target_env.glow_bloom = 0.32
+				target_env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+				target_env.glow_hdr_threshold = 0.75
+				target_env.fog_density = 0.0007
 			Quality.HIGH:
 				target_env.glow_enabled = true
 				target_env.glow_normalized = false
@@ -103,7 +118,7 @@ static func apply_quality_preset(viewport: Viewport, target_env: Environment, ta
 		match q:
 			Quality.POTATO, Quality.LOW:
 				target_light.shadow_enabled = false
-			Quality.HIGH:
+			Quality.HIGH, Quality.EXTREME:
 				target_light.shadow_enabled = true
 				target_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 				target_light.directional_shadow_max_distance = 125.0
@@ -213,4 +228,6 @@ func apply_quality(q: Quality) -> void:
 			preset_name = "low"
 		Quality.HIGH:
 			preset_name = "high"
+		Quality.EXTREME:
+			preset_name = "extreme"
 	apply_quality_preset(get_viewport(), env, moon_light, preset_name)
