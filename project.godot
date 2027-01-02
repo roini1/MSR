@@ -17,6 +17,7 @@ config/features=PackedStringArray("4.3", "Mobile")
 [autoload]
 
 GameState="*res://scripts/game_state.gd"
+MSRAudio="*res://scripts/msr_audio_director.gd"
 TrafficAI="*res://scripts/traffic_ai_manager.gd"
 MinimapHUD="*res://scripts/minimap_hud.gd"
 SuramaduTex="*res://scripts/suramadu_texture_applier.gd"
