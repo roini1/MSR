@@ -481,16 +481,23 @@ func _get_sandbox_signal_speed_cap(node: Node3D, direction: float) -> float:
 func _get_road_surface_y(world_z: float) -> float:
 	if _is_sandbox_mode():
 		return 0.045
-	var pylon_1_z := -2202.0
-	var pylon_2_z := -2636.0
-	var main_deck_height := 35.0
-	var center_z := (pylon_1_z + pylon_2_z) * 0.5
-	var distance_from_center := absf(world_z - center_z)
-	if distance_from_center <= 260.0:
-		return main_deck_height + 0.045
-	var t := clampf((distance_from_center - 260.0) / 1450.0, 0.0, 1.0)
-	var smooth := t * t * (3.0 - 2.0 * t)
-	return lerpf(main_deck_height, 6.0, smooth) + 0.045
+	# Keep traffic height in sync with SuramaduBuilder's actual 5,438m profile.
+	# Previous pylon/deck coordinates were stale, putting bridge traffic at the
+	# wrong elevation on both approaches and near the cable-stayed span.
+	const START_Z := 300.0
+	const SURABAYA_CAUSEWAY_END := -1158.0
+	const SURABAYA_APPROACH_END := -1830.0
+	const MAIN_BRIDGE_END := -2648.0
+	const MADURA_APPROACH_END := -3320.0
+	if world_z >= SURABAYA_CAUSEWAY_END:
+		return 6.045
+	if world_z >= SURABAYA_APPROACH_END:
+		return lerpf(6.045, 35.045, inverse_lerp(SURABAYA_CAUSEWAY_END, SURABAYA_APPROACH_END, world_z))
+	if world_z >= MAIN_BRIDGE_END:
+		return 35.045
+	if world_z >= MADURA_APPROACH_END:
+		return lerpf(35.045, 6.045, inverse_lerp(MAIN_BRIDGE_END, MADURA_APPROACH_END, world_z))
+	return 6.045
 
 
 func _add_traffic_collision(root: AnimatableBody3D, preset: Dictionary) -> void:
