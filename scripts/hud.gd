@@ -160,13 +160,13 @@ func _auto_update_speedometer(delta: float) -> void:
 	if rpm_bar != null and _car_ref.has_method("get_rpm"):
 		rpm_bar.value = clampf(float(_car_ref.call("get_rpm")), 0.0, 7500.0)
 	if indicator_label != null:
-		var signal := int(_car_ref.get("turn_signal")) if "turn_signal" in _car_ref else 0
+		var signal_side := int(_car_ref.get("turn_signal")) if "turn_signal" in _car_ref else 0
 		var hazard := bool(_car_ref.get("hazard_lights")) if "hazard_lights" in _car_ref else false
 		var lamps := bool(_car_ref.get("headlights_on")) if "headlights_on" in _car_ref else true
 		var dmg := float(_car_ref.call("get_damage_percent")) if _car_ref.has_method("get_damage_percent") else 0.0
 		var blink := fposmod(Time.get_ticks_msec() / 1000.0, 0.9) < 0.5
-		var left := "◀" if blink and (hazard or signal < 0) else "·"
-		var right := "▶" if blink and (hazard or signal > 0) else "·"
+		var left := "◀" if blink and (hazard or signal_side < 0) else "·"
+		var right := "▶" if blink and (hazard or signal_side > 0) else "·"
 		indicator_label.text = "%s  %s  %s   RUSAK %d%%" % [left, "LAMPU" if lamps else "lampu mati", right, int(dmg)]
 		indicator_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.35) if dmg >= 60.0 else Color(0.82, 0.88, 0.96))
 

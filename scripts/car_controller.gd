@@ -99,6 +99,8 @@ var _paint_materials: Array[ShaderMaterial] = []
 var damage_percent: float = 0.0
 var _collision_cooldown: float = 0.0
 var _tire_smoke: Array[GPUParticles3D] = []
+var _motion_blur_enabled: bool = false
+var _motion_blur_check_clock: float = 99.0
 
 
 func _ready() -> void:
@@ -245,7 +247,7 @@ func _ensure_car_model() -> void:
 			print("MSR: Loaded car model -> ", model_path)
 			return
 
-	push_warning("MSR: player_car.glb tidak ditemukan di res://assets/")
+	push_error("MSR BUG: model mobil pemain tidak ditemukan, fallback kotak dipakai")
 	car_model = Node3D.new()
 	car_model.name = "CarModel"
 	add_child(car_model)
@@ -374,12 +376,18 @@ func _update_motion_blur(speed_ratio: float, delta: float) -> void:
 	# Full-screen radial blur is a High/Extreme effect; Potato/Low/Medium
 	# must not pay a screen-texture copy every frame. A saved user toggle
 	# (graphics/motion_blur) can also disable it at any preset.
-	var preset := GraphicsManager.load_saved_preset()
-	var enabled := preset == "high" or preset == "extreme"
-	if enabled:
-		var config := ConfigFile.new()
-		if config.load(GraphicsManager.SETTINGS_PATH) == OK:
-			enabled = bool(config.get_value("graphics", "motion_blur", true))
+	# Re-check the saved preset/toggle at most every 2 seconds; loading
+	# the config file every frame would hitch the render loop.
+	_motion_blur_check_clock += delta
+	if _motion_blur_check_clock >= 2.0:
+		_motion_blur_check_clock = 0.0
+		var preset := GraphicsManager.load_saved_preset()
+		_motion_blur_enabled = preset == "high" or preset == "extreme"
+		if _motion_blur_enabled:
+			var config := ConfigFile.new()
+			if config.load(GraphicsManager.SETTINGS_PATH) == OK:
+				_motion_blur_enabled = bool(config.get_value("graphics", "motion_blur", true))
+	var enabled := _motion_blur_enabled
 	if _motion_blur_rect != null:
 		_motion_blur_rect.visible = enabled
 	if not enabled:
@@ -449,6 +457,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif touch.index == _cam_touch_id:
 			_cam_touch_id = -1
 
+	elif event is InputEventMouseMotion and (event as InputEventMouseMotion).button_mask & (MOUSE_BUTTON_MASK_RIGHT | MOUSE_BUTTON_MASK_MIDDLE):
+		# PC free orbit: hold right/middle mouse and drag, full 360 yaw.
+		var motion := event as InputEventMouseMotion
+		_target_cam_yaw -= motion.relative.x * cam_sensitivity
+		_target_cam_pitch = clampf(_target_cam_pitch - motion.relative.y * cam_sensitivity, cam_min_pitch_deg, cam_max_pitch_deg)
 	elif event is InputEventScreenDrag:
 		var drag: InputEventScreenDrag = event as InputEventScreenDrag
 		if drag.index == _cam_touch_id:
@@ -679,8 +692,10 @@ func _build_car_paint_material(source: StandardMaterial3D, shader: Shader) -> Sh
 	var state := get_node_or_null("/root/GameState")
 	if state != null and bool(state.get("paint_custom")):
 		base = state.get("car_tint") as Color
-	if base.v < 0.18:
-		base = base.lightened(0.14)
+	if base.v < 0.35:
+		# Authored near-black paint reads as a silhouette at night,
+		# especially without Forward+ reflections; lift to graphite.
+		base = base.lerp(Color(0.30, 0.33, 0.38), 0.55)
 	var edge: Color = base.lightened(0.32).lerp(Color(0.68, 0.78, 0.96), 0.35)
 	var sm := ShaderMaterial.new()
 	sm.shader = shader
@@ -857,7 +872,11 @@ func _physics_process(delta: float) -> void:
 
 	var target_max: float = max_speed * (_nitro_speed_multiplier if nos else 1.0)
 	var boost_mul: float = _nitro_torque_multiplier if nos else 1.0
-	if throttle > 0.01:
+	if brake > 0.05 and _current_speed > 0.6:
+		# Brake wins over throttle (left-foot braking must slow the car,
+		# not keep accelerating); burnout still works from standstill.
+		_current_speed -= brake_rate * brake * delta
+	elif throttle > 0.01:
 		var torque_speed_ratio := clampf(absf(_current_speed) / maxf(target_max,1.0),0.0,1.0)
 		var torque_factor := lerpf(1.0,0.48,torque_speed_ratio)
 		_current_speed += accel_rate * throttle * boost_mul * torque_factor * _gear_torque_factor * delta
@@ -876,6 +895,9 @@ func _physics_process(delta: float) -> void:
 		if current_gear != "N" and absf(_current_speed) > 2.0:
 			drag_strength += 1.6 * _gear_torque_factor
 		_current_speed = move_toward(_current_speed, 0.0, drag_strength * delta)
+	if drift and absf(_current_speed) > 3.0:
+		# Tire scrub: drifting costs longitudinal speed.
+		_current_speed = move_toward(_current_speed, 0.0, 3.0 * delta)
 	_current_speed = clampf(_current_speed, -reverse_speed, target_max)
 	_update_transmission_state()
 
@@ -884,7 +906,7 @@ func _physics_process(delta: float) -> void:
 	var dir_sign := 1.0 if _current_speed >= -0.05 else -1.0
 	var drift_mul := 1.32 if drift else 1.0
 	var requested_yaw_rate := turn_rate * speed_factor * lerpf(1.0,0.68,speed_ratio)
-	var lateral_grip_limit := 9.81 * (1.35 if drift else 1.0)
+	var lateral_grip_limit := 9.81 * (0.95 if drift else 1.0)
 	var yaw_grip_limit := lateral_grip_limit / maxf(absf(_current_speed),6.0)
 	var yaw_rate := minf(requested_yaw_rate,yaw_grip_limit)
 	rotate_y(steer_in * yaw_rate * drift_mul * dir_sign * delta)

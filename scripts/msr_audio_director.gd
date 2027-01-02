@@ -23,6 +23,15 @@ func _ready() -> void:
 	# menu creates them too, but autoloads run before the menu exists).
 	_ensure_bus("Music")
 	_ensure_bus("SFX")
+	# Apply saved volumes before the first sound plays.
+	var config := ConfigFile.new()
+	if config.load("user://msr_settings.cfg") == OK:
+		for bus_data in [["Master", 1.0], ["Music", 0.8], ["SFX", 1.0]]:
+			var idx := AudioServer.get_bus_index(str(bus_data[0]))
+			if idx >= 0:
+				var vol := clampf(float(config.get_value("audio", str(bus_data[0]).to_lower(), float(bus_data[1]))), 0.0, 1.0)
+				AudioServer.set_bus_mute(idx, vol <= 0.001)
+				AudioServer.set_bus_volume_db(idx, linear_to_db(maxf(vol, 0.001)))
 	music_player = _make_player("MSRMusic", -11.0, "Music")
 	engine_player = _make_player("MSREngine", -8.0, "SFX")
 	shift_player = _make_player("MSRShift", -4.0, "SFX")
@@ -40,7 +49,7 @@ func _ready() -> void:
 	music_player.autoplay = true
 	music_player.play()
 	engine_player.stream = _build_engine_idle()
-	engine_player.play()
+	# Engine idle starts on first vehicle update, not in splash/menu.
 
 func _ensure_bus(bus_name: String) -> void:
 	if AudioServer.get_bus_index(bus_name) < 0:

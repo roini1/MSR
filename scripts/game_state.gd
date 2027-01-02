@@ -40,7 +40,7 @@ var car_catalog: Array[Dictionary] = [
 		"base_force": 3500.0,
 		"base_steer": 0.48,
 		"base_nitro": 1.85,
-		"price": 350000
+		"price": 90000
 	},
 	{
 		"name": "Muscle GT (Slot 3)",
@@ -48,7 +48,7 @@ var car_catalog: Array[Dictionary] = [
 		"base_force": 3800.0,
 		"base_steer": 0.40,
 		"base_nitro": 1.90,
-		"price": 600000
+		"price": 160000
 	}
 ]
 

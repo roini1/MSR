@@ -40,23 +40,28 @@ func _ready() -> void:
 	noise.fractal_octaves = 4
 
 	_setup_realistic_mobile_environment()
-	_setup_ocean_water()
-	_setup_volumetric_clouds()
+	# Chunked building across frames: building the whole world in one
+	# _ready blocked the main thread for seconds and spiked memory on
+	# Helio-class phones (force close at the loading transition).
+	call_deferred("_build_staged")
 
+
+func _build_staged() -> void:
+	var stages: Array = [_setup_ocean_water, _setup_volumetric_clouds]
 	if is_sandbox:
-		_build_madura_island_terrain()
-		_build_sandbox_road_network()
-		_build_madura_landmarks()
-		_build_city_blocks()
-		_build_salt_ponds()
-		_build_taneyan_compounds()
-		_build_roadside_bollards()
-		_build_madura_district_signs()
-		_build_madura_vegetation()
+		stages += [_build_madura_island_terrain, _build_sandbox_road_network,
+			_build_madura_landmarks, _build_city_blocks, _build_street_detail,
+			_build_salt_ponds, _build_taneyan_compounds, _build_roadside_bollards,
+			_build_madura_district_signs, _build_madura_vegetation]
 	else:
-		_build_suramadu_bridge()
-		_build_suramadu_endpoints()
-		_build_madura_shoreline_horizon()
+		stages += [_build_suramadu_bridge, _build_suramadu_endpoints,
+			_build_madura_shoreline_horizon]
+	for stage in stages:
+		var t0 := Time.get_ticks_msec()
+		(stage as Callable).call()
+		print("[MSR Load] stage ", (stage as Callable).get_method(), " ms=", Time.get_ticks_msec() - t0, " mem_mb=", snappedf(OS.get_static_memory_usage() / 1048576.0, 0.1))
+		await get_tree().process_frame
+	print("[MSR Load] world ready sandbox=", is_sandbox)
 
 
 func _process(delta: float) -> void:
@@ -226,7 +231,7 @@ func _create_asphalt_material() -> Material:
 		shader_mat.set_shader_parameter("puddle_threshold", 0.57)
 		shader_mat.set_shader_parameter("puddle_scale", 0.055)
 		shader_mat.set_shader_parameter("base_roughness", 0.78)
-		shader_mat.set_shader_parameter("enable_rain_ripples", false)
+		shader_mat.set_shader_parameter("enable_rain_ripples", GraphicsManager.load_saved_time_mode() == "hujan" and GraphicsManager.load_saved_preset() in ["high", "extreme"])
 		return shader_mat
 
 	# Safe fallback if the shader is unavailable.
@@ -777,6 +782,132 @@ func _build_city_blocks() -> void:
 				body.add_child(shape)
 				add_child(body)
 				placed += 1
+
+
+func _detail_box(parent_name: String, pos: Vector3, size: Vector3, mat: Material, yaw: float = 0.0) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = parent_name
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mi.mesh = mesh
+	mi.position = pos
+	mi.rotation.y = yaw
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	# Distance LOD: small props vanish far away with a fade margin
+	# instead of costing draw calls across the whole map.
+	mi.visibility_range_end = 420.0 if parent_name in ["Ruko", "PapanNama"] else 260.0
+	mi.visibility_range_end_margin = 40.0
+	mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	add_child(mi)
+	return mi
+
+
+func _build_street_detail() -> void:
+	# Dense roadside detail along the main avenue so the city reads as a
+	# lived-in Indonesian street, not empty boxes: ruko shopfronts with
+	# sign boards and awnings, AC units, utility poles with cables,
+	# fences, bushes, warung stalls and parked-motor silhouettes.
+	# Shared materials and simple meshes keep the Android cost bounded.
+	var sign_mats: Array[StandardMaterial3D] = [
+		_make_pbr_mat(Color(0.85, 0.15, 0.12), 0.5, 0.0, Color(0.85, 0.15, 0.12), 0.7),
+		_make_pbr_mat(Color(0.10, 0.45, 0.85), 0.5, 0.0, Color(0.10, 0.45, 0.85), 0.7),
+		_make_pbr_mat(Color(0.95, 0.72, 0.10), 0.5, 0.0, Color(0.95, 0.72, 0.10), 0.6),
+		_make_pbr_mat(Color(0.12, 0.65, 0.35), 0.5, 0.0, Color(0.12, 0.65, 0.35), 0.6),
+	]
+	var wall_mats: Array[StandardMaterial3D] = [
+		_make_pbr_mat(Color(0.82, 0.78, 0.70), 0.9),
+		_make_pbr_mat(Color(0.70, 0.62, 0.52), 0.9),
+		_make_pbr_mat(Color(0.62, 0.70, 0.74), 0.9),
+		_make_pbr_mat(Color(0.78, 0.66, 0.55), 0.9),
+	]
+	var dark := _make_pbr_mat(Color(0.08, 0.09, 0.11), 0.85)
+	var pole_mat := _make_pbr_mat(Color(0.32, 0.30, 0.28), 0.9)
+	var leaf_mat := _make_pbr_mat(Color(0.13, 0.34, 0.16), 0.95)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4711
+	# Blender-authored Madura props (siwalan palm, warung, road sign),
+	# duplicated along the avenue; see blender/make_madura_props.py.
+	var props_scene := load("res://assets/env/msr_props.glb") as PackedScene
+	var props_root: Node3D = props_scene.instantiate() as Node3D if props_scene != null else null
+	var detail := Node3D.new()
+	detail.name = "StreetDetail"
+	add_child(detail)
+	for side in [-1.0, 1.0]:
+		for row in range(30):
+			var bz := 720.0 - float(row) * 78.0 + rng.randf_range(-9.0, 9.0)
+			if absf(bz + 19.0) < 46.0:
+				continue
+			var bx: float = side * rng.randf_range(19.0, 25.0)
+			if _is_sandbox_road(bx, bz):
+				continue
+			var gy := _sandbox_ground_height(bx, bz)
+			if gy < -1.0 or gy > 6.0:
+				continue
+			var w := rng.randf_range(10.0, 16.0)
+			var h := rng.randf_range(5.5, 10.5)
+			var shop := _detail_box("Ruko", Vector3(bx, gy + h * 0.5, bz), Vector3(9.0, h, w), wall_mats[row % wall_mats.size()])
+			shop.reparent(detail)
+			# Sign board facing the road + awning + AC unit.
+			var face_x: float = bx - side * 4.65
+			var sign := _detail_box("PapanNama", Vector3(face_x, gy + h - 0.9, bz), Vector3(0.25, 1.15, w * 0.82), sign_mats[row % sign_mats.size()])
+			sign.reparent(detail)
+			var awning := _detail_box("Kanopi", Vector3(bx - side * 5.6, gy + 3.1, bz), Vector3(2.2, 0.14, w * 0.9), sign_mats[(row + 1) % sign_mats.size()])
+			awning.rotation.z = side * 0.18
+			awning.reparent(detail)
+			var ac := _detail_box("AC", Vector3(face_x, gy + h * 0.62, bz + w * 0.28), Vector3(0.5, 0.65, 0.9), _make_pbr_mat(Color(0.78, 0.80, 0.82), 0.7))
+			ac.reparent(detail)
+			# Parked motor silhouette + bush in front of some shops.
+			if row % 2 == 0:
+				var motor := _detail_box("MotorParkir", Vector3(bx - side * 6.4, gy + 0.55, bz - w * 0.3), Vector3(0.45, 1.05, 1.9), dark, rng.randf_range(-0.25, 0.25))
+				motor.reparent(detail)
+			var bush := MeshInstance3D.new()
+			bush.name = "Semak"
+			var bush_mesh := SphereMesh.new()
+			bush_mesh.radius = rng.randf_range(0.55, 0.95)
+			bush_mesh.height = bush_mesh.radius * 1.5
+			bush_mesh.radial_segments = 8
+			bush_mesh.rings = 5
+			bush.mesh = bush_mesh
+			bush.position = Vector3(bx - side * 6.9, gy + 0.45, bz + w * 0.38)
+			bush.material_override = leaf_mat
+			detail.add_child(bush)
+		# Utility poles with sagging cable segments along the avenue.
+		var prev_top := Vector3.ZERO
+		for row in range(26):
+			var pz := 740.0 - float(row) * 92.0
+			var px: float = side * 13.5
+			var gy := _sandbox_ground_height(px, pz)
+			var pole := _detail_box("TiangListrik", Vector3(px, gy + 4.6, pz), Vector3(0.28, 9.2, 0.28), pole_mat)
+			pole.reparent(detail)
+			var cross := _detail_box("PalangTiang", Vector3(px, gy + 8.7, pz), Vector3(2.4, 0.16, 0.16), pole_mat)
+			cross.reparent(detail)
+			var top := Vector3(px, gy + 8.9, pz)
+			if prev_top != Vector3.ZERO:
+				var mid := (prev_top + top) * 0.5 + Vector3(0, -1.1, 0)
+				for seg in [[prev_top, mid], [mid, top]]:
+					var a: Vector3 = seg[0]
+					var b: Vector3 = seg[1]
+					var cable := _detail_box("Kabel", (a + b) * 0.5, Vector3(0.045, 0.045, a.distance_to(b)), dark)
+					cable.look_at_from_position((a + b) * 0.5, b, Vector3.UP)
+					cable.reparent(detail)
+			prev_top = top
+		# Place Blender props between shopfronts.
+		if props_root != null:
+			for row in range(16):
+				var pz2 := 680.0 - float(row) * 118.0
+				var px2: float = side * 15.5
+				var gy2 := _sandbox_ground_height(px2, pz2)
+				if gy2 < -1.0 or gy2 > 6.0:
+					continue
+				var prop_name: String = ["Siwalan", "Warung", "Rambu"][row % 3]
+				var template := props_root.find_child(prop_name, true, false) as Node3D
+				if template == null:
+					continue
+				var prop := template.duplicate() as Node3D
+				prop.position = Vector3(px2, gy2, pz2)
+				prop.rotation.y = -side * PI * 0.5 + rng.randf_range(-0.15, 0.15)
+				detail.add_child(prop)
 
 
 func _build_salt_ponds() -> void:

@@ -24,6 +24,7 @@ var wait_timer := 0.0
 var waiting_for_input := false
 
 func _ready() -> void:
+	print("[MSR Load] loading screen ready target=", target_scene_path)
 	_build_ui()
 	if not ResourceLoader.exists(target_scene_path):
 		_set_error("Scene tidak ditemukan: " + target_scene_path)
@@ -131,6 +132,18 @@ func _build_ui() -> void:
 
 func _process(delta: float) -> void:
 	if load_failed:
+		return
+
+	if waiting_for_input:
+		# PRESS ANY KEY must not trap players who never press anything.
+		wait_timer += delta
+		if wait_timer >= 3.0:
+			waiting_for_input = false
+			var packed := ResourceLoader.load_threaded_get(target_scene_path) as PackedScene
+			if packed != null:
+				var change_err := get_tree().change_scene_to_packed(packed)
+				if change_err != OK:
+					_set_error("Gagal berpindah scene: %s" % error_string(change_err))
 		return
 
 	if loading_done:

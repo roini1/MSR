@@ -9,7 +9,7 @@ var _base_vehicle_count: int = 13
 var pedestrian_count: int = 8
 const SPAWN_RANGE_AHEAD: float = 420.0
 const DESPAWN_RANGE_BEHIND: float = 115.0
-const SAFE_SPAWN_DIST: float = 82.0
+const SAFE_SPAWN_DIST: float = 140.0
 const SANDBOX_SIGNAL_ZS: Array[float] = [800.0,350.0,-180.0,-700.0,-1250.0,-1600.0]
 
 const PACK_1 := "res://assets/traffic/full_pack_traffic_bussid_part_1.glb"
@@ -162,7 +162,12 @@ func _init_traffic() -> void:
 		vehicles.append(vehicle)
 	_traffic_initializing = false
 	set_physics_process(true)
-	print("[MSR Traffic] initialized ", vehicles.size(), " vehicles; player=", player_car.name)
+	var variety: Array[String] = []
+	for v in vehicles:
+		var label := "%s(pack%d)" % [str(v.get("preset_name", "?")), int(v.get("pack", 0))]
+		if not variety.has(label):
+			variety.append(label)
+	print("[MSR Traffic] initialized ", vehicles.size(), " vehicles; player=", player_car.name, "; BUSSID variety: ", ", ".join(variety))
 
 
 func _clear_spawned_vehicle_nodes() -> void:
@@ -333,7 +338,7 @@ func _load_preset_model(vehicle_root: Node3D, preset: Dictionary) -> Array[Node3
 	return wheels
 
 
-func _pick_preset(lane_type: String) -> Dictionary:
+func _pick_preset(lane_type: String, slot: int = 0) -> Dictionary:
 	var candidates: Array[Dictionary] = []
 	var total_weight := 0.0
 	for preset in PRESETS:
@@ -341,6 +346,13 @@ func _pick_preset(lane_type: String) -> Dictionary:
 		if lane_type == "motor" and kind != "motor":
 			continue
 		if lane_type == "heavy" and kind != "bus" and kind != "truck":
+			continue
+		# Guarantee BUSSID pack-2 variety: every third mixed-lane slot is
+		# a bus/truck, otherwise weighted random almost never shows them
+		# next to the dominant cars and motorcycles.
+		if lane_type == "mixed" and slot % 3 == 2 and kind != "bus" and kind != "truck":
+			continue
+		if lane_type == "mixed" and slot % 3 != 2 and kind == "motor":
 			continue
 		var weight := float(preset.get("weight", 1.0))
 		total_weight += weight
@@ -369,7 +381,7 @@ func _get_lane_for_index(idx: int) -> Dictionary:
 func _is_lane_clear(lane_x: float, test_z: float, ignore_node: Node3D, min_gap: float = 28.0) -> bool:
 	for other in vehicles:
 		var n: Node3D = other["node"]
-		if n == ignore_node or not is_instance_valid(n):
+		if n == ignore_node or not is_instance_valid(n) or not n.is_inside_tree():
 			continue
 		if absf(n.global_position.x - lane_x) < 2.2 and absf(n.global_position.z - test_z) < min_gap:
 			return false
@@ -378,7 +390,8 @@ func _is_lane_clear(lane_x: float, test_z: float, ignore_node: Node3D, min_gap: 
 
 func _spawn_vehicle(idx: int) -> Dictionary:
 	var lane: Dictionary = _get_lane_for_index(idx)
-	var preset: Dictionary = _pick_preset(str(lane["type"]))
+	var lane_count_early := SANDBOX_LANES.size() if _is_sandbox_mode() else LANES.size()
+	var preset: Dictionary = _pick_preset(str(lane["type"]), int(idx / max(1, lane_count_early)))
 	var root := AnimatableBody3D.new()
 	root.name = "Traffic_%s_%02d" % [str(preset["name"]).replace(" ","_"),idx]
 	# Traffic is driven from _process. With sync_to_physics enabled the physics
@@ -394,6 +407,26 @@ func _spawn_vehicle(idx: int) -> Dictionary:
 		_build_fallback(root,preset)
 	_add_traffic_collision(root,preset)
 	_add_traffic_lamps(root,preset)
+	if str(preset["kind"]) == "motor":
+		# Biker GLB tires are tiny/dark and read as missing; add clearly
+		# visible wheels that touch the road and spin with traffic.
+		var tire_mat := StandardMaterial3D.new()
+		tire_mat.albedo_color = Color(0.05, 0.05, 0.06)
+		tire_mat.roughness = 0.92
+		for wheel_z in [-0.72, 0.72]:
+			var wheel := MeshInstance3D.new()
+			wheel.name = "MotorWheel"
+			var torus := TorusMesh.new()
+			torus.inner_radius = 0.19
+			torus.outer_radius = 0.30
+			torus.rings = 12
+			torus.ring_segments = 8
+			wheel.mesh = torus
+			wheel.material_override = tire_mat
+			wheel.position = Vector3(0.0, 0.30, wheel_z)
+			wheel.rotation_degrees.y = 90.0
+			root.add_child(wheel)
+			wheels.append(wheel)
 
 	var direction := float(lane["dir"])
 	var player_z := player_car.global_position.z if player_car != null and is_instance_valid(player_car) else 0.0
@@ -401,7 +434,9 @@ func _spawn_vehicle(idx: int) -> Dictionary:
 	# several long buses to overlap at spawn and form a permanent-looking queue.
 	var lane_count := SANDBOX_LANES.size() if _is_sandbox_mode() else LANES.size()
 	var lane_slot := int(idx / max(1,lane_count))
-	var spawn_dist := clampf(105.0 + float(lane_slot) * 82.0 + rng.randf_range(-7.0,7.0), SAFE_SPAWN_DIST, SPAWN_RANGE_AHEAD)
+	# Initial distribution starts inside visible range so BUSSID traffic
+	# is alive from the first seconds; recycle still spawns far ahead.
+	var spawn_dist := clampf(52.0 + float(lane_slot) * 52.0 + rng.randf_range(-6.0,6.0), 45.0, SPAWN_RANGE_AHEAD)
 	var spawn_z := _spawn_z_for_player(player_z,direction,spawn_dist)
 	# Never spawn on top of a vehicle that is already tracked in this lane.
 	var spawn_tries := 0
@@ -414,7 +449,7 @@ func _spawn_vehicle(idx: int) -> Dictionary:
 
 	var cruise := rng.randf_range(float(preset["min_spd"]),float(preset["max_spd"]))
 	return {
-		"node":root,"kind":preset["kind"],"lane_x":float(lane["x"]),
+		"node":root,"kind":preset["kind"],"preset_name":str(preset["name"]),"pack":int(preset["pack"]),"lane_x":float(lane["x"]),
 		"dir":direction,"cruise_speed":cruise,"speed":cruise,
 		"gap":float(preset["gap"]),"length":float(preset["length"]),
 		"min_speed":float(preset["min_spd"]),"max_speed":float(preset["max_spd"]),
@@ -448,7 +483,7 @@ func _try_lane_change(vehicle: Dictionary, current_node: Node3D, player_pos: Vec
 			safe = false
 		for other in vehicles:
 			var other_node: Node3D = other["node"]
-			if other_node == current_node or not is_instance_valid(other_node):
+			if other_node == current_node or not is_instance_valid(other_node) or not other_node.is_inside_tree():
 				continue
 			var other_current_x := other_node.global_position.x
 			var other_target_x := float(other.get("target_lane_x",other["lane_x"]))
@@ -470,7 +505,19 @@ func _is_sandbox_mode() -> bool:
 	return false
 
 
+func _has_authored_lamps(root: Node3D) -> bool:
+	for child in root.find_children("*", "MeshInstance3D", true, false):
+		var low := str(child.name).to_lower()
+		if "headlight" in low or "trafficlight" in low or "lamp" in low or "brake" in low or "break" in low:
+			return true
+	return false
+
+
 func _add_traffic_lamps(root: Node3D, preset: Dictionary) -> void:
+	# Authored BUSSID lamps + procedural emissive boxes read as four
+	# headlights; only add boxes when the model has no lamps of its own.
+	if _has_authored_lamps(root):
+		return
 	# Night traffic needs visible head/tail lamps. Emissive boxes give the
 	# glow/bloom read without paying for a SpotLight per vehicle on mobile.
 	# Local front is -Z (spawn yaw flips the root for +Z travel).
@@ -639,6 +686,7 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(player_car) or not player_car.is_inside_tree():
 		return
 	var player_pos := player_car.global_position
+	var recycles_this_frame := 0
 	for vehicle in vehicles:
 		var node: Node3D = vehicle["node"]
 		if not is_instance_valid(node) or not node.is_inside_tree():
@@ -649,6 +697,7 @@ func _process(delta: float) -> void:
 		var variation := float(vehicle["speed_variation"])
 		var target_speed := float(vehicle["cruise_speed"]) * (1.0 + sin(_traffic_clock * 0.42 + phase) * variation)
 		var safe_gap := float(vehicle["gap"])
+		var blocked := false
 
 		for other in vehicles:
 			if other["node"] == node:
@@ -661,11 +710,17 @@ func _process(delta: float) -> void:
 			if absf(other_node.global_position.x-node.global_position.x) > 2.6:
 				continue
 			var forward_gap := (other_node.global_position.z-node.global_position.z)*direction
-			if forward_gap > 0.0 and forward_gap < safe_gap + float(other["length"]) * 1.8:
-				var follow_range := safe_gap + float(other["length"]) * 1.8
-				var gap_factor := clampf((forward_gap - safe_gap * 0.42) / maxf(follow_range, 1.0), 0.0, 1.0)
-				var following_speed := float(other["speed"]) * 0.90
+			# Bumper-to-bumper gap, not centre-to-centre: with centre
+			# distance a 12 m bus follower overlapped its leader by metres.
+			var bumper_gap := forward_gap - (float(vehicle["length"]) + float(other["length"])) * 0.5
+			var desired_gap := maxf(2.5, float(vehicle["speed"]) * 0.55)
+			if bumper_gap > -1.0 and bumper_gap < desired_gap + safe_gap:
+				blocked = true
+				var gap_factor := clampf((bumper_gap - desired_gap) / maxf(safe_gap, 1.0), 0.0, 1.0)
+				var following_speed := float(other["speed"]) * 0.92
 				target_speed = minf(target_speed, lerpf(following_speed, target_speed, gap_factor))
+				if bumper_gap < desired_gap:
+					target_speed = minf(target_speed, following_speed)
 
 		# Keep ambient traffic flowing. The sandbox signal props remain visual;
 		# their old stop logic could freeze every spawned car at the same crossing.
@@ -675,6 +730,7 @@ func _process(delta: float) -> void:
 			var player_gap := (player_pos.z-node.global_position.z)*direction
 			if player_gap > 0.0 and player_gap < safe_gap+5.0:
 				target_speed = 0.0
+				blocked = true
 
 		vehicle["lane_change_cooldown"] = maxf(0.0,float(vehicle["lane_change_cooldown"])-delta)
 		if not red_signal_ahead and target_speed < float(vehicle["cruise_speed"])*0.72 and float(vehicle["lane_change_cooldown"]) <= 0.0:
@@ -691,7 +747,9 @@ func _process(delta: float) -> void:
 
 		# Ambient traffic must not settle at zero speed. A blocked vehicle first
 		# attempts a safe lane change; otherwise it keeps a crawl to avoid deadlock.
-		if target_speed > 0.0:
+		if target_speed > 0.0 and not blocked:
+			# Anti-deadlock crawl only when nothing is actually ahead;
+			# crawling into a stopped leader caused queue collisions.
 			target_speed = maxf(target_speed, minf(4.0, float(vehicle["min_speed"]) * 0.45))
 		var current_speed := move_toward(float(vehicle["speed"]),target_speed,(8.0 if target_speed>float(vehicle["speed"]) else 15.0)*delta)
 		vehicle["speed"] = current_speed
@@ -710,7 +768,7 @@ func _process(delta: float) -> void:
 				if other["node"] == node or float(other["dir"]) != direction:
 					continue
 				var other_node := other["node"] as Node3D
-				if not is_instance_valid(other_node) or absf(other_node.global_position.x-node.global_position.x) > 1.8:
+				if not is_instance_valid(other_node) or not other_node.is_inside_tree() or absf(other_node.global_position.x-node.global_position.x) > 1.8:
 					continue
 				var gap_to_other := (other_node.global_position.z-recovery_z)*direction
 				if gap_to_other > -2.0 and gap_to_other < 16.0:
@@ -726,8 +784,12 @@ func _process(delta: float) -> void:
 				stuck_timer = 3.0
 		vehicle["stuck_timer"] = stuck_timer
 
-		var relative_distance := (node.global_position.z-player_pos.z)*direction
-		if relative_distance < -DESPAWN_RANGE_BEHIND or relative_distance > SPAWN_RANGE_AHEAD+45.0:
+		# Despawn is measured along the PLAYER's facing, matching spawn.
+		# Using the vehicle's own direction recycled oncoming traffic
+		# every frame until it rolled a short spawn distance.
+		var ahead_distance := (node.global_position.z-player_pos.z) * _player_forward_sign()
+		if (ahead_distance < -DESPAWN_RANGE_BEHIND or ahead_distance > SPAWN_RANGE_AHEAD+45.0) and recycles_this_frame < 2:
+			recycles_this_frame += 1
 			# Recycle far ahead of the player with a lane-clear check; never
 			# pop in close in front of the car.
 			var distance := rng.randf_range(SAFE_SPAWN_DIST, SPAWN_RANGE_AHEAD)

@@ -66,7 +66,7 @@ func _build_wet_asphalt(files: PackedStringArray) -> Material:
 	material.set_shader_parameter("puddle_threshold", 0.52)
 	material.set_shader_parameter("base_roughness", 0.82)
 	# Ripples are disabled on the mobile profile to keep fragment cost predictable.
-	material.set_shader_parameter("enable_rain_ripples", false)
+	material.set_shader_parameter("enable_rain_ripples", GraphicsManager.load_saved_time_mode() == "hujan" and GraphicsManager.load_saved_preset() in ["high", "extreme"])
 
 	for file_name in files:
 		var low := file_name.to_lower()

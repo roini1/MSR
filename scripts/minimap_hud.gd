@@ -5,6 +5,7 @@ var canvas: Control
 var zone_label: Label
 var coord_label: Label
 var player_car: Node3D = null
+var _redraw_clock: float = 0.0
 
 
 func _ready() -> void:
@@ -97,7 +98,10 @@ func _process(_delta: float) -> void:
 			zone_label.text = "  MADURA"
 	var destination := _destination()
 	coord_label.text = "Tujuan %d m  " % int(Vector2(p.x, p.z).distance_to(Vector2(destination.x, destination.z)))
-	canvas.queue_redraw()
+	_redraw_clock += _delta
+	if _redraw_clock >= 1.0 / 15.0:
+		_redraw_clock = 0.0
+		canvas.queue_redraw()
 
 
 func _destination() -> Vector3:

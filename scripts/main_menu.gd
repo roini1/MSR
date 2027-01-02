@@ -349,6 +349,7 @@ func _build_garage_panel() -> void:
 	paint_prev.pressed.connect(func():
 		var paint: Dictionary = GameState.cycle_paint(-1)
 		upgrade_notice_label.text = "CAT: %s" % str(paint["name"]).to_upper()
+		_apply_preview_paint()
 	)
 	paint_row.add_child(paint_prev)
 	var paint_apply := Button.new()
@@ -366,6 +367,7 @@ func _build_garage_panel() -> void:
 	paint_next.pressed.connect(func():
 		var paint: Dictionary = GameState.cycle_paint(1)
 		upgrade_notice_label.text = "CAT: %s" % str(paint["name"]).to_upper()
+		_apply_preview_paint()
 	)
 	paint_row.add_child(paint_next)
 
@@ -436,7 +438,7 @@ func _load_settings() -> void:
 	_apply_audio_setting("SFX", float(settings_config.get_value("audio", "sfx", 1.0)))
 	var language := str(settings_config.get_value("general", "language", "id"))
 	TranslationServer.set_locale(language)
-	_apply_graphics_preset(str(settings_config.get_value("graphics", "quality", "medium")))
+	_apply_graphics_preset(GraphicsManager.load_saved_preset())
 	Engine.max_fps = int(settings_config.get_value("graphics", "fps", 60))
 
 
@@ -620,7 +622,7 @@ func _build_settings_panel() -> void:
 		toggle.toggled.connect(func(pressed: bool):
 			settings_config.set_value("graphics", key, pressed)
 			_save_settings()
-			_apply_graphics_preset(str(settings_config.get_value("graphics", "quality", "medium")))
+			_apply_graphics_preset(GraphicsManager.load_saved_preset())
 		)
 		column.add_child(toggle)
 
@@ -640,8 +642,9 @@ func _build_settings_panel() -> void:
 	_add_setting_label(column, "BAHASA")
 	var language := OptionButton.new()
 	language.add_item("Bahasa Indonesia", 0)
-	language.add_item("English", 1)
-	language.select(1 if TranslationServer.get_locale().begins_with("en") else 0)
+	# English is hidden until real translation resources exist; offering
+	# it before changed nothing visible (no tr() strings in the project).
+	language.select(0)
 	language.item_selected.connect(func(index: int):
 		var locale := "en" if index == 1 else "id"
 		TranslationServer.set_locale(locale)
@@ -743,8 +746,14 @@ func _build_dealer_preview(parent: VBoxContainer) -> void:
 	camera.position = Vector3(0.0, 1.65, 7.0)
 	camera.fov = 42.0
 	world_root.add_child(camera)
-	# look_at() needs the camera to be inside the active scene tree.
-	camera.look_at(Vector3(0.0, 0.60, 0.0), Vector3.UP)
+	# look_at() needs the camera inside the active scene tree (the old
+	# main_menu.gd:643 error). The preview is built from _ready() after
+	# the panel enters the tree, but guard explicitly so a future
+	# refactor cannot reintroduce the crash.
+	if camera.is_inside_tree():
+		camera.look_at(Vector3(0.0, 0.60, 0.0), Vector3.UP)
+	else:
+		camera.rotation_degrees = Vector3(-8.5, 0.0, 0.0)
 	camera.current = true
 
 	var key_light := DirectionalLight3D.new()
@@ -822,6 +831,31 @@ func _fit_dealer_preview_model(model: Node3D) -> void:
 	var center := (min_bound + max_bound) * 0.5
 	# Model yaw is 180 degrees, so the horizontal centre offset flips sign.
 	model.position = Vector3(center.x, -min_bound.y, center.z) * fit_scale
+
+
+func _apply_preview_paint() -> void:
+	# Tint authored paint materials in the 3D preview to the browsed colour.
+	if dealer_preview_spin == null or get_node_or_null("/root/GameState") == null:
+		return
+	if GameState.paint_index == 0:
+		dealer_preview_index = -1
+		_refresh_dealer_preview()
+		return
+	var tint: Color = GameState.PAINT_COLORS[GameState.paint_index]["color"]
+	var meshes: Array[MeshInstance3D] = []
+	_collect_dealer_preview_meshes(dealer_preview_spin, meshes)
+	for mi in meshes:
+		if mi.mesh == null:
+			continue
+		for surf in range(mi.mesh.get_surface_count()):
+			var mat := mi.get_active_material(surf)
+			if mat is StandardMaterial3D:
+				var low := mat.resource_name.to_lower()
+				if "paint" in low or "carosserie" in low or "carrosserie" in low:
+					var dup := (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+					dup.albedo_color = tint
+					dup.albedo_texture = null
+					mi.set_surface_override_material(surf, dup)
 
 
 func _collect_dealer_preview_meshes(node: Node, output: Array[MeshInstance3D]) -> void:

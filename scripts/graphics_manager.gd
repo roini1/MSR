@@ -19,10 +19,14 @@ var moon_light: DirectionalLight3D
 
 static func load_saved_preset() -> String:
 	var config := ConfigFile.new()
-	if config.load(SETTINGS_PATH) == OK:
+	if config.load(SETTINGS_PATH) == OK and config.has_section_key("graphics", "quality"):
 		var stored := str(config.get_value("graphics", "quality", "medium")).to_lower()
 		if stored in ["potato", "low", "medium", "high", "extreme"]:
 			return stored
+	# First run: safe default for Helio/Mali-class phones; players can
+	# raise it in Settings. Desktop keeps Medium.
+	if OS.has_feature("android") or RenderingServer.get_current_rendering_method() == "mobile":
+		return "low"
 	return "medium"
 
 
@@ -265,7 +269,7 @@ static func apply_time_mode(target_env: Environment, target_light: DirectionalLi
 				target_light.light_energy = 1.15
 				target_light.rotation_degrees = Vector3(-38.0, 20.0, 0.0)
 		_: # malam: keep existing HDRI/procedural night setup, restore values
-			target_env.ambient_light_energy = 0.55
+			target_env.ambient_light_energy = 0.78
 			target_env.tonemap_exposure = 1.04
 			target_env.fog_light_color = Color(0.10, 0.16, 0.29)
 			if target_light != null:
@@ -325,7 +329,7 @@ func _setup_environment() -> void:
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_sky_contribution = 0.60
-	env.ambient_light_energy = 0.55
+	env.ambient_light_energy = 0.78
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 
 	# === TONEMAPPING (ACES = Standar sinematik untuk mobil malam) ===

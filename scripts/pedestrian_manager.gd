@@ -66,9 +66,14 @@ func _create_person(index: int) -> Dictionary:
 		Color(0.72,0.70,0.62), Color(0.12,0.14,0.18)
 	]
 	var shirt := _make_material(palette[index % palette.size()])
-	var pants := _make_material(Color(0.10,0.12,0.16))
-	var skin := _make_material(Color(0.62,0.43,0.31))
+	var pants_palette := [Color(0.10,0.12,0.16), Color(0.23,0.18,0.13), Color(0.16,0.22,0.30), Color(0.32,0.26,0.20)]
+	var pants := _make_material(pants_palette[index % pants_palette.size()])
+	# Diverse Indonesian skin tones; generic reference, no real identity.
+	var skin_tones := [Color(0.72,0.52,0.38), Color(0.62,0.43,0.31), Color(0.52,0.35,0.25), Color(0.42,0.28,0.20), Color(0.78,0.58,0.44)]
+	var skin := _make_material(skin_tones[index % skin_tones.size()])
 	var hair := _make_material(Color(0.07,0.055,0.045))
+	# Realistic adult proportion variation.
+	root.scale = Vector3(rng.randf_range(0.92, 1.08), rng.randf_range(0.93, 1.05), rng.randf_range(0.92, 1.08))
 
 	var torso := MeshInstance3D.new()
 	var torso_mesh := CapsuleMesh.new()
@@ -102,6 +107,30 @@ func _create_person(index: int) -> Dictionary:
 	hair_mesh.position = Vector3(0,1.64,0)
 	hair_mesh.material_override = hair
 	root.add_child(hair_mesh)
+	# Head-covering variety: hijab, peci, or plain hair.
+	var covering := index % 4
+	if covering == 1:
+		var hijab := MeshInstance3D.new()
+		var hijab_shape := SphereMesh.new()
+		hijab_shape.radius = 0.165
+		hijab_shape.height = 0.42
+		hijab_shape.radial_segments = 10
+		hijab_shape.rings = 6
+		hijab.mesh = hijab_shape
+		hijab.position = Vector3(0, 1.52, 0.015)
+		hijab.material_override = _make_material([Color(0.55,0.20,0.28), Color(0.20,0.32,0.55), Color(0.75,0.68,0.58), Color(0.25,0.45,0.35)][index % 4])
+		root.add_child(hijab)
+	elif covering == 2:
+		var peci := MeshInstance3D.new()
+		var peci_shape := CylinderMesh.new()
+		peci_shape.top_radius = 0.125
+		peci_shape.bottom_radius = 0.135
+		peci_shape.height = 0.09
+		peci_shape.radial_segments = 12
+		peci.mesh = peci_shape
+		peci.position = Vector3(0, 1.70, 0)
+		peci.material_override = _make_material(Color(0.05,0.05,0.06))
+		root.add_child(peci)
 
 	var arms: Array[Node3D] = []
 	for side in [-1.0,1.0]:
@@ -134,6 +163,39 @@ func _create_person(index: int) -> Dictionary:
 		leg_mesh.material_override = pants
 		leg.add_child(leg_mesh)
 		legs.append(leg)
+
+	# Sarung / long skirt on some walkers, batik band on the torso.
+	if index % 3 == 0:
+		var sarung := MeshInstance3D.new()
+		var sarung_shape := CylinderMesh.new()
+		sarung_shape.top_radius = 0.20
+		sarung_shape.bottom_radius = 0.27
+		sarung_shape.height = 0.78
+		sarung_shape.radial_segments = 10
+		sarung.mesh = sarung_shape
+		sarung.position.y = 0.48
+		sarung.material_override = _make_material([Color(0.45,0.16,0.20), Color(0.14,0.30,0.42), Color(0.30,0.42,0.22)][index % 3])
+		root.add_child(sarung)
+	if index % 2 == 0:
+		var band := MeshInstance3D.new()
+		var band_shape := CylinderMesh.new()
+		band_shape.top_radius = 0.205
+		band_shape.bottom_radius = 0.215
+		band_shape.height = 0.16
+		band_shape.radial_segments = 10
+		band.mesh = band_shape
+		band.position.y = 1.02
+		band.material_override = _make_material(Color(0.55,0.36,0.16))
+		root.add_child(band)
+	# Sandals/shoes at the feet.
+	for side in [-1.0, 1.0]:
+		var foot := MeshInstance3D.new()
+		var foot_shape := BoxMesh.new()
+		foot_shape.size = Vector3(0.09, 0.035, 0.24)
+		foot.mesh = foot_shape
+		foot.position = Vector3(side * 0.105, 0.025, -0.04)
+		foot.material_override = _make_material(Color(0.16,0.12,0.09) if index % 2 == 0 else Color(0.75,0.75,0.78))
+		root.add_child(foot)
 
 	var idle := rng.randf() < 0.30
 	var activity := "walk"
@@ -243,12 +305,25 @@ func _process(delta: float) -> void:
 		var root: Node3D = person["root"]
 		if not is_instance_valid(root):
 			continue
+		# Distance culling with hysteresis: far NPCs are not rendered and
+		# their gait update is skipped until the player comes back.
+		var dist_to_player := root.global_position.distance_to(player.global_position)
+		if dist_to_player > 95.0:
+			root.visible = false
+			continue
+		root.visible = true
 		var direction := float(person["direction"])
 		var axis := str(person["axis"])
 		# Idle pedestrians used to be left behind forever once the player drove
 		# away; recycle anyone far from the player, walking or not.
 		if root.global_position.distance_to(player.global_position) > RECYCLE_DISTANCE + 25.0:
 			_place_person(person, false)
+		# Simple avoidance: step sideways away from the player's car.
+		if player != null and root.global_position.distance_to(player.global_position) < 3.2:
+			var away := root.global_position - player.global_position
+			away.y = 0.0
+			if away.length() > 0.05:
+				root.global_position += away.normalized() * delta * 1.6
 		if not bool(person["idle"]):
 			if axis == "x":
 				root.position.x += direction * float(person["speed"]) * delta
