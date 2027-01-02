@@ -74,6 +74,18 @@ func _ready() -> void:
 	add_child(_model_cache_root)
 
 
+func start_traffic_for_player(target: Node3D = null) -> void:
+	# Called by Main after the player car and world have entered the scene tree.
+	player_car = target if target != null and is_instance_valid(target) else (get_tree().get_first_node_in_group("player_vehicle") as Node3D)
+	if player_car == null:
+		push_warning("[MSR Traffic] Player vehicle belum ditemukan; traffic belum dimulai.")
+		return
+	if not vehicles.is_empty():
+		_clear_traffic()
+	_traffic_initializing = true
+	_init_traffic()
+
+
 func set_quality_preset(preset: String) -> void:
 	var desired_count := 13
 	match preset:
@@ -335,8 +347,7 @@ func _spawn_vehicle(idx: int) -> Dictionary:
 	var direction := float(lane["dir"])
 	var player_z := player_car.global_position.z if player_car != null and is_instance_valid(player_car) else 0.0
 	var lane_count := SANDBOX_LANES.size() if _is_sandbox_mode() else LANES.size()
-	var lane_order := int(floor(float(idx) / float(lane_count)))
-	var spawn_dist := minf(82.0 + float(lane_order)*68.0 + rng.randf_range(0.0,12.0), SPAWN_RANGE_AHEAD)
+	var spawn_dist := rng.randf_range(SAFE_SPAWN_DIST, SPAWN_RANGE_AHEAD)
 	var spawn_z := _spawn_z_for_player(player_z,direction,spawn_dist)
 	var road_y := _get_road_surface_y(spawn_z)
 	root.position = Vector3(float(lane["x"]),road_y,spawn_z)
@@ -535,9 +546,9 @@ func _physics_process(delta: float) -> void:
 				var following_speed := float(other["speed"]) * 0.90
 				target_speed = minf(target_speed, lerpf(following_speed, target_speed, gap_factor))
 
-		var red_signal_ahead := _is_approaching_red_sandbox_signal(node,direction)
-		var signal_speed_cap := _get_sandbox_signal_speed_cap(node,direction)
-		target_speed = minf(target_speed,signal_speed_cap)
+		# Keep ambient traffic flowing. The sandbox signal props remain visual;
+		# their old stop logic could freeze every spawned car at the same crossing.
+		var red_signal_ahead := false
 
 		if absf(player_pos.x-node.global_position.x) < 2.0:
 			var player_gap := (player_pos.z-node.global_position.z)*direction
