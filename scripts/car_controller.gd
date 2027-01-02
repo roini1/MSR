@@ -679,17 +679,16 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	var speed_ratio := clampf(absf(_current_speed) / maxf(max_speed, 1.0), 0.0, 1.0)
 	if follow_cam_pivot != null:
 		_cam_yaw = lerp_angle(_cam_yaw, _target_cam_yaw, 1.0 - exp(-delta * 12.0))
 		_cam_pitch = lerpf(_cam_pitch, _target_cam_pitch, 1.0 - exp(-delta * 12.0))
 		follow_cam_pivot.rotation_degrees = Vector3(_cam_pitch, _cam_yaw, 0.0)
 	if follow_cam != null:
-		var speed_ratio := clampf(absf(_current_speed) / maxf(max_speed, 1.0), 0.0, 1.0)
 		var target_fov := _base_camera_fov + speed_ratio * 5.0
 		follow_cam.fov = lerpf(follow_cam.fov, target_fov, 1.0 - exp(-delta * 3.5))
 	_update_motion_blur(speed_ratio, delta)
 	if car_model != null:
-		var speed_ratio := clampf(absf(_current_speed) / maxf(max_speed, 1.0), 0.0, 1.0)
 		var target_roll := -_smoothed_steer * speed_ratio * (0.045 if not drift_input else 0.075)
 		_visual_roll = lerpf(_visual_roll, target_roll, 1.0 - exp(-delta * 5.5))
 		_visual_pitch = lerpf(_visual_pitch, -_smoothed_throttle * speed_ratio * 0.012 + _smoothed_brake * speed_ratio * 0.018, 1.0 - exp(-delta * 4.0))
