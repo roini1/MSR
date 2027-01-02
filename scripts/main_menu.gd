@@ -418,24 +418,17 @@ func _apply_audio_setting(bus_name: String, linear_value: float) -> void:
 
 
 func _apply_graphics_preset(preset: String) -> void:
-	var viewport := get_viewport()
-	match preset:
-		"potato":
-			viewport.scaling_3d_scale = 0.5
-			viewport.msaa_3d = Viewport.MSAA_DISABLED
-		"low":
-			viewport.scaling_3d_scale = 0.78
-			viewport.msaa_3d = Viewport.MSAA_DISABLED
-		"high":
-			viewport.scaling_3d_scale = 1.0
-			viewport.msaa_3d = Viewport.MSAA_4X
-		_:
-			viewport.scaling_3d_scale = 0.9
-			viewport.msaa_3d = Viewport.MSAA_2X
-	settings_config.set_value("graphics", "quality", preset)
+	var normalized := preset.to_lower().strip_edges()
+	if normalized not in ["potato", "low", "medium", "high", "extreme"]:
+		normalized = "medium"
+
+	# Use the same central preset logic as gameplay so menu and race settings match.
+	GraphicsManager.apply_quality_preset(get_viewport(), null, null, normalized)
+	settings_config.set_value("graphics", "quality", normalized)
+
 	var traffic_manager := get_node_or_null("/root/TrafficAI")
 	if traffic_manager != null and traffic_manager.has_method("set_quality_preset"):
-		traffic_manager.call("set_quality_preset", preset)
+		traffic_manager.call("set_quality_preset", normalized)
 	_save_settings()
 
 
@@ -514,11 +507,13 @@ func _build_settings_panel() -> void:
 	quality.add_item("Rendah • 78%", 1)
 	quality.add_item("Sedang • 90%", 2)
 	quality.add_item("Tinggi • 100%", 3)
-	var current_quality := str(settings_config.get_value("graphics", "quality", "medium"))
-	var quality_index := ["potato", "low", "medium", "high"].find(current_quality)
+	quality.add_item("EXTREME • ULTRA (125%)", 4)
+	var quality_presets := ["potato", "low", "medium", "high", "extreme"]
+	var current_quality := str(settings_config.get_value("graphics", "quality", "medium")).to_lower()
+	var quality_index := quality_presets.find(current_quality)
 	quality.select(quality_index if quality_index >= 0 else 2)
 	quality.item_selected.connect(func(index: int):
-		_apply_graphics_preset(["potato", "low", "medium", "high"][index])
+		_apply_graphics_preset(quality_presets[index])
 	)
 	column.add_child(quality)
 
