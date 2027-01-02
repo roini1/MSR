@@ -131,7 +131,7 @@ func start_for_player(player: Node3D) -> void:
 func _init_traffic() -> void:
 	_traffic_clock = 0.0
 	# Keep the explicitly supplied player reference. Group lookup can race scene startup.
-	if player_car == null or not is_instance_valid(player_car):
+	if player_car == null or not is_instance_valid(player_car) or not player_car.is_inside_tree():
 		player_car = get_tree().get_first_node_in_group("player_vehicle") as Node3D
 	if player_car == null:
 		_traffic_initializing = false
@@ -553,10 +553,12 @@ func _process(delta: float) -> void:
 		return
 
 	_traffic_clock += delta
+	if not is_instance_valid(player_car) or not player_car.is_inside_tree():
+		return
 	var player_pos := player_car.global_position
 	for vehicle in vehicles:
 		var node: Node3D = vehicle["node"]
-		if not is_instance_valid(node):
+		if not is_instance_valid(node) or not node.is_inside_tree():
 			continue
 		var direction := float(vehicle["dir"])
 		var lane_x := float(vehicle["lane_x"])
@@ -571,7 +573,7 @@ func _process(delta: float) -> void:
 			if float(other["dir"]) != direction:
 				continue
 			var other_node: Node3D = other["node"]
-			if not is_instance_valid(other_node):
+			if not is_instance_valid(other_node) or not other_node.is_inside_tree():
 				continue
 			if absf(other_node.global_position.x-node.global_position.x) > 1.65:
 				continue
