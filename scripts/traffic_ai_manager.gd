@@ -113,6 +113,7 @@ func set_quality_preset(preset: String) -> void:
 
 
 func start_for_player(player: Node3D) -> void:
+	# Single idempotent entry point; Main may call this from multiple startup paths.
 	if player == null or not is_instance_valid(player):
 		push_warning("[MSR Traffic] player vehicle belum tersedia.")
 		return
@@ -125,10 +126,15 @@ func start_for_player(player: Node3D) -> void:
 
 func _init_traffic() -> void:
 	_traffic_clock = 0.0
-	player_car = get_tree().get_first_node_in_group("player_vehicle") as Node3D
+	# Keep the explicitly supplied player reference. Group lookup can race scene startup.
+	if player_car == null or not is_instance_valid(player_car):
+		player_car = get_tree().get_first_node_in_group("player_vehicle") as Node3D
 	if player_car == null:
 		_traffic_initializing = false
+		push_warning("[MSR Traffic] init dibatalkan: player vehicle tidak ditemukan.")
 		return
+	# Never discard the tracking array while leaving old spawned nodes in the scene.
+	_clear_spawned_vehicle_nodes()
 	vehicles.clear()
 	for i in range(max_vehicles):
 		var vehicle := _spawn_vehicle(i)
@@ -138,11 +144,14 @@ func _init_traffic() -> void:
 	print("[MSR Traffic] initialized ", vehicles.size(), " vehicles; player=", player_car.name)
 
 
+func _clear_spawned_vehicle_nodes() -> void:
+	for child in get_children():
+		if child is Node3D and str(child.name).begins_with("Traffic_"):
+			child.queue_free()
+
+
 func _clear_traffic() -> void:
-	for vehicle in vehicles:
-		var node: Node3D = vehicle["node"]
-		if is_instance_valid(node):
-			node.queue_free()
+	_clear_spawned_vehicle_nodes()
 	vehicles.clear()
 
 	if _model_cache_root != null and is_instance_valid(_model_cache_root):
@@ -358,7 +367,11 @@ func _spawn_vehicle(idx: int) -> Dictionary:
 	var direction := float(lane["dir"])
 	var player_z := player_car.global_position.z if player_car != null and is_instance_valid(player_car) else 0.0
 	var lane_count := SANDBOX_LANES.size() if _is_sandbox_mode() else LANES.size()
-	var spawn_dist := rng.randf_range(SAFE_SPAWN_DIST, SPAWN_RANGE_AHEAD)
+	# Distribute initial traffic evenly along each lane. Random distances caused
+	# several long buses to overlap at spawn and form a permanent-looking queue.
+	var lane_count := SANDBOX_LANES.size() if _is_sandbox_mode() else LANES.size()
+	var lane_slot := int(idx / max(1,lane_count))
+	var spawn_dist := clampf(105.0 + float(lane_slot) * 82.0 + rng.randf_range(-7.0,7.0), SAFE_SPAWN_DIST, SPAWN_RANGE_AHEAD)
 	var spawn_z := _spawn_z_for_player(player_z,direction,spawn_dist)
 	var road_y := _get_road_surface_y(spawn_z)
 	root.position = Vector3(float(lane["x"]),road_y,spawn_z)
