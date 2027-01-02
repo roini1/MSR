@@ -21,6 +21,7 @@ var loading_done := false
 var load_failed := false
 var fake_progress := 0.0
 var wait_timer := 0.0
+var waiting_for_input := false
 
 func _ready() -> void:
 	_build_ui()
@@ -133,13 +134,6 @@ func _process(delta: float) -> void:
 		return
 
 	if loading_done:
-		wait_timer += delta
-		if wait_timer >= 0.25:
-			var packed := ResourceLoader.load_threaded_get(target_scene_path) as PackedScene
-			if packed != null:
-				get_tree().change_scene_to_packed(packed)
-			else:
-				_set_error("Scene selesai dimuat tetapi resource tidak valid.")
 		return
 
 	var status := ResourceLoader.load_threaded_get_status(target_scene_path, progress_array)
@@ -161,6 +155,20 @@ func _process(delta: float) -> void:
 		progress_bar.value = 100.0
 		percent_label.text = "100%"
 		status_label.text = "SIAP MELUNCUR!"
+		tip_label.text = "PRESS ANY KEY  •  " + TIPS[randi() % TIPS.size()]
+		waiting_for_input = true
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not waiting_for_input:
+		return
+	var accepted := event is InputEventKey or event is InputEventMouseButton or event is InputEventScreenTouch or event is InputEventJoypadButton
+	if accepted and event.is_pressed():
+		waiting_for_input = false
+		var packed := ResourceLoader.load_threaded_get(target_scene_path) as PackedScene
+		if packed != null:
+			get_tree().change_scene_to_packed(packed)
+		else:
+			_set_error("Scene selesai dimuat tetapi resource tidak valid.")
 
 func _set_error(message: String) -> void:
 	load_failed = true
