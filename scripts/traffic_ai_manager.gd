@@ -67,7 +67,8 @@ var _traffic_initializing: bool = false
 func _ready() -> void:
 	# Traffic is a world service: keep it ticking even when a menu/UI pauses the scene tree.
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	set_physics_process(true)
+	set_process(true)
+	set_physics_process(false)
 	rng.randomize()
 	_model_cache_root = Node3D.new()
 	_model_cache_root.name = "TrafficModelCache"
@@ -75,15 +76,18 @@ func _ready() -> void:
 
 
 func start_traffic_for_player(target: Node3D = null) -> void:
-	# Called by Main after the player car and world have entered the scene tree.
-	player_car = target if target != null and is_instance_valid(target) else (get_tree().get_first_node_in_group("player_vehicle") as Node3D)
-	if player_car == null:
+	# Main calls this after the player car and world are ready.
+	var resolved_player := target if target != null and is_instance_valid(target) else (get_tree().get_first_node_in_group("player_vehicle") as Node3D)
+	if resolved_player == null:
 		push_warning("[MSR Traffic] Player vehicle belum ditemukan; traffic belum dimulai.")
 		return
 	if not vehicles.is_empty():
 		_clear_traffic()
+	# _clear_traffic resets cached references, so assign the player afterwards.
+	player_car = resolved_player
 	_traffic_initializing = true
-	_init_traffic()
+	set_process(true)
+	call_deferred("_init_traffic")
 
 
 func set_quality_preset(preset: String) -> void:
@@ -531,7 +535,9 @@ func _spawn_z_for_player(player_z: float, direction: float, ahead_distance: floa
 	return player_z + direction * ahead_distance
 
 
-func _physics_process(delta: float) -> void:
+# Traffic visuals are transform-driven. Run on the render process so every
+# frame updates AnimatableBody3D transforms consistently on mobile.
+func _process(delta: float) -> void:
 	if player_car == null or not is_instance_valid(player_car):
 		player_car = get_tree().get_first_node_in_group("player_vehicle") as Node3D
 		if player_car == null:
@@ -596,6 +602,10 @@ func _physics_process(delta: float) -> void:
 			if absf(node.position.x-target_lane_x) < 0.08:
 				vehicle["lane_x"] = target_lane_x
 
+		# Ambient traffic must not settle at zero speed. A blocked vehicle first
+		# attempts a safe lane change; otherwise it keeps a crawl to avoid deadlock.
+		if target_speed > 0.0:
+			target_speed = maxf(target_speed, minf(4.0, float(vehicle["min_speed"]) * 0.45))
 		var current_speed := move_toward(float(vehicle["speed"]),target_speed,(8.0 if target_speed>float(vehicle["speed"]) else 15.0)*delta)
 		vehicle["speed"] = current_speed
 		var previous_z := node.global_position.z
