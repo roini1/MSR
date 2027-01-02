@@ -613,6 +613,9 @@ func _physics_process(delta: float) -> void:
 	var drift: bool = drift_input or Input.is_key_pressed(KEY_SPACE)
 	var nos: bool = (nitro_input or Input.is_key_pressed(KEY_SHIFT)) and nitro > 1.0
 	_update_transmission_state()
+	var audio_director := get_node_or_null("/root/MSRAudio")
+	if audio_director != null and audio_director.has_method("update_vehicle_audio"):
+		audio_director.call("update_vehicle_audio", _current_speed, raw_throttle, nos, drift, current_gear)
 
 	_smoothed_throttle = lerpf(_smoothed_throttle, raw_throttle, 1.0 - exp(-delta * 13.0))
 	_smoothed_brake = lerpf(_smoothed_brake, raw_brake, 1.0 - exp(-delta * 19.0))
