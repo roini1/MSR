@@ -366,7 +366,6 @@ func _spawn_vehicle(idx: int) -> Dictionary:
 
 	var direction := float(lane["dir"])
 	var player_z := player_car.global_position.z if player_car != null and is_instance_valid(player_car) else 0.0
-	var lane_count := SANDBOX_LANES.size() if _is_sandbox_mode() else LANES.size()
 	# Distribute initial traffic evenly along each lane. Random distances caused
 	# several long buses to overlap at spawn and form a permanent-looking queue.
 	var lane_count := SANDBOX_LANES.size() if _is_sandbox_mode() else LANES.size()
