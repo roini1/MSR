@@ -40,6 +40,8 @@ var vehicle_active: bool = true
 var car_model: Node3D = null
 var follow_cam_pivot: Node3D = null
 var follow_cam: Camera3D = null
+var _motion_blur_rect: ColorRect = null
+var _motion_blur_material: ShaderMaterial = null
 
 var front_steer_pivots: Array[Node3D] = []
 var front_spin_pivots: Array[Node3D] = []
@@ -290,12 +292,76 @@ func _ensure_camera() -> void:
 		follow_cam.far = 6500.0
 		follow_cam_pivot.add_child(follow_cam)
 
+	_setup_motion_blur()
 	_target_cam_yaw = _cam_yaw
 	_target_cam_pitch = _cam_pitch
 	_base_camera_fov = follow_cam.fov
 	follow_cam_pivot.rotation_degrees = Vector3(_cam_pitch, _cam_yaw, 0.0)
 	if vehicle_active:
 		follow_cam.make_current()
+
+
+func _setup_motion_blur() -> void:
+	if _motion_blur_rect != null and is_instance_valid(_motion_blur_rect):
+		return
+
+	var blur_layer := CanvasLayer.new()
+	blur_layer.name = "MSRMotionBlurLayer"
+	blur_layer.layer = 1
+	blur_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(blur_layer)
+
+	_motion_blur_rect = ColorRect.new()
+	_motion_blur_rect.name = "SpeedMotionBlur"
+	_motion_blur_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_motion_blur_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_motion_blur_rect.color = Color.WHITE
+	blur_layer.add_child(_motion_blur_rect)
+
+	var blur_shader := Shader.new()
+	blur_shader.code = """
+shader_type canvas_item;
+render_mode unshaded, blend_mix;
+uniform sampler2D screen_texture : hint_screen_texture, filter_linear, repeat_disable;
+uniform float blur_strength : hint_range(0.0, 0.008) = 0.0;
+void fragment() {
+	vec2 uv = SCREEN_UV;
+	vec2 radial = uv - vec2(0.5, 0.5);
+	float radial_len = length(radial);
+	vec2 direction = radial / max(radial_len, 0.001);
+	float amount = blur_strength * smoothstep(0.04, 0.72, radial_len);
+	vec4 color = texture(screen_texture, uv) * 0.24;
+	color += texture(screen_texture, uv + direction * amount * -2.0) * 0.12;
+	color += texture(screen_texture, uv + direction * amount * -1.0) * 0.18;
+	color += texture(screen_texture, uv + direction * amount * 1.0) * 0.18;
+	color += texture(screen_texture, uv + direction * amount * 2.0) * 0.12;
+	color += texture(screen_texture, uv + direction * amount * 3.0) * 0.08;
+	color += texture(screen_texture, uv + direction * amount * -3.0) * 0.08;
+	COLOR = vec4(color.rgb, 1.0);
+}
+"""
+	_motion_blur_material = ShaderMaterial.new()
+	_motion_blur_material.shader = blur_shader
+	_motion_blur_material.set_shader_parameter("blur_strength", 0.0)
+	_motion_blur_rect.material = _motion_blur_material
+
+
+func _update_motion_blur(speed_ratio: float, delta: float) -> void:
+	if _motion_blur_material == null:
+		return
+	# Gradual cinematic speed blur; keep it subtle at normal speeds and stronger under NOS.
+	var target_strength := 0.0
+	if absf(_current_speed) > 7.0:
+		target_strength = lerpf(0.00035, 0.0032, clampf(speed_ratio, 0.0, 1.0))
+	if nitro_input and nitro > 0.0:
+		target_strength = minf(0.0042, target_strength + 0.0010)
+	if not vehicle_active:
+		target_strength = 0.0
+	var current_strength := float(_motion_blur_material.get_shader_parameter("blur_strength"))
+	_motion_blur_material.set_shader_parameter(
+		"blur_strength",
+		lerpf(current_strength, target_strength, 1.0 - exp(-delta * 5.0))
+	)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -621,6 +687,7 @@ func _process(delta: float) -> void:
 		var speed_ratio := clampf(absf(_current_speed) / maxf(max_speed, 1.0), 0.0, 1.0)
 		var target_fov := _base_camera_fov + speed_ratio * 5.0
 		follow_cam.fov = lerpf(follow_cam.fov, target_fov, 1.0 - exp(-delta * 3.5))
+	_update_motion_blur(speed_ratio, delta)
 	if car_model != null:
 		var speed_ratio := clampf(absf(_current_speed) / maxf(max_speed, 1.0), 0.0, 1.0)
 		var target_roll := -_smoothed_steer * speed_ratio * (0.045 if not drift_input else 0.075)
