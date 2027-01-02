@@ -47,6 +47,10 @@ func _ready() -> void:
 		_build_madura_island_terrain()
 		_build_sandbox_road_network()
 		_build_madura_landmarks()
+		_build_city_blocks()
+		_build_salt_ponds()
+		_build_taneyan_compounds()
+		_build_roadside_bollards()
 		_build_madura_district_signs()
 		_build_madura_vegetation()
 	else:
@@ -297,8 +301,12 @@ func _sandbox_terrain_height(wx: float, wz: float) -> float:
 	var inland_distance := half_width - absf(wx)
 	var coast_blend := smoothstep(-42.0,38.0,inland_distance)
 	var raw_n := noise.get_noise_2d(wx,wz)
-	var hill_zone := smoothstep(150.0,430.0,absf(wx) + absf(wz + 320.0) * 0.10)
-	var inland_height := -0.12 + maxf(0.0,raw_n + 0.20) * 34.0 * hill_zone
+	# Madura layout (compressed): limestone hill spine inland on the -X side,
+	# flat southern coastal plain on +X where the towns and salt ponds sit.
+	# Hills grow taller toward Sumenep (-Z), like the real island.
+	var hill_zone := smoothstep(70.0, 300.0, -wx)
+	var east_factor := clampf((500.0 - wz) / 2200.0, 0.45, 1.25)
+	var inland_height := -0.12 + maxf(0.0, raw_n + 0.20) * 38.0 * hill_zone * east_factor
 	return lerpf(-5.5,inland_height,coast_blend)
 
 
@@ -676,6 +684,214 @@ func _build_madura_landmarks() -> void:
 	_build_warung(Vector3(-18.0,0.0,820.0),0.0)
 	_build_warung(Vector3(18.0,0.0,-700.0),PI)
 	_build_warung(Vector3(-18.0,0.0,-1450.0),0.0)
+
+
+func _make_building_material(seed_value: int, facade: Color) -> StandardMaterial3D:
+	# Original procedural facade: generated window grid for albedo plus a
+	# separate emission map where only lit windows glow, so blocks read as
+	# lived-in at night without any external texture.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var img := Image.create(160, 320, false, Image.FORMAT_RGB8)
+	img.fill(facade)
+	var glow := Image.create(160, 320, false, Image.FORMAT_RGB8)
+	glow.fill(Color(0.0, 0.0, 0.0))
+	for row in range(24):
+		for col in range(10):
+			var lit := rng.randf()
+			var rect := Rect2i(7 + col * 15, 7 + row * 13, 7, 6)
+			if lit > 0.68:
+				img.fill_rect(rect, Color(1.0, 0.78, 0.42))
+				glow.fill_rect(rect, Color(1.0, 0.72, 0.34))
+			elif lit > 0.58:
+				img.fill_rect(rect, Color(0.55, 0.72, 0.92))
+				glow.fill_rect(rect, Color(0.30, 0.45, 0.70))
+			else:
+				img.fill_rect(rect, Color(0.04, 0.06, 0.10))
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = ImageTexture.create_from_image(img)
+	mat.albedo_color = Color(0.32, 0.36, 0.44)
+	mat.roughness = 0.74
+	mat.metallic = 0.08
+	mat.emission_enabled = true
+	mat.emission = Color(1.0, 0.85, 0.55)
+	mat.emission_texture = ImageTexture.create_from_image(glow)
+	mat.emission_energy_multiplier = 0.95
+	return mat
+
+
+func _build_city_blocks() -> void:
+	# Structured open-world city districts flanking the main sandbox avenue:
+	# deterministic mid-rise blocks with lit windows, roofs and collision,
+	# kept clear of roads, the drift plaza and the spawn area.
+	var materials: Array[StandardMaterial3D] = [
+		_make_building_material(101, Color(0.07, 0.08, 0.11)),
+		_make_building_material(202, Color(0.10, 0.08, 0.07)),
+		_make_building_material(303, Color(0.05, 0.09, 0.10)),
+		_make_building_material(404, Color(0.11, 0.10, 0.09)),
+	]
+	var roof_mat := _make_pbr_mat(Color(0.08, 0.09, 0.11), 0.9)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 90210
+	var placed := 0
+	for side in [-1.0, 1.0]:
+		for row in range(26):
+			var bz := 760.0 - float(row) * 92.0 + rng.randf_range(-16.0, 16.0)
+			for depth in range(2):
+				var bx: float = side * (52.0 + float(depth) * 58.0 + rng.randf_range(-7.0, 7.0))
+				if _is_sandbox_road(bx, bz):
+					continue
+				if absf(bx - 140.0) < 82.0 and absf(bz + 320.0) < 82.0:
+					continue
+				if Vector2(bx, bz).distance_to(Vector2(-4.0, -19.0)) < 70.0:
+					continue
+				var ground_y := _sandbox_ground_height(bx, bz)
+				if ground_y < -1.0 or ground_y > 6.0:
+					continue
+				var width := rng.randf_range(18.0, 30.0)
+				var depth_size := rng.randf_range(18.0, 30.0)
+				var height := rng.randf_range(16.0, 46.0) * (1.0 - float(depth) * 0.18)
+				var building := MeshInstance3D.new()
+				building.name = "CityBlock_%02d" % placed
+				var mesh := BoxMesh.new()
+				mesh.size = Vector3(width, height, depth_size)
+				building.mesh = mesh
+				building.position = Vector3(bx, ground_y + height * 0.5 - 0.4, bz)
+				building.material_override = materials[placed % materials.size()]
+				building.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+				add_child(building)
+				var roof := MeshInstance3D.new()
+				var roof_mesh := BoxMesh.new()
+				roof_mesh.size = Vector3(width + 0.7, 0.7, depth_size + 0.7)
+				roof.mesh = roof_mesh
+				roof.position = Vector3(bx, ground_y + height - 0.05, bz)
+				roof.material_override = roof_mat
+				add_child(roof)
+				var body := StaticBody3D.new()
+				body.name = "CityBlockCollision"
+				body.position = building.position
+				var shape := CollisionShape3D.new()
+				var box := BoxShape3D.new()
+				box.size = mesh.size
+				shape.shape = box
+				body.add_child(shape)
+				add_child(body)
+				placed += 1
+
+
+func _build_salt_ponds() -> void:
+	# Geometric salt ponds (tambak garam) on the southern coastal plain
+	# between Sampang-Pamekasan and near Kalianget/Sumenep: shallow reflective
+	# rectangles with earthen bunds and white salt piles.
+	var water_mat := _make_pbr_mat(Color(0.16, 0.34, 0.46), 0.08, 0.55)
+	var bund_mat := _make_pbr_mat(Color(0.42, 0.36, 0.27), 0.95)
+	var salt_mat := _make_pbr_mat(Color(0.96, 0.97, 0.98), 0.55)
+	var pond_mesh := BoxMesh.new()
+	pond_mesh.size = Vector3(38.0, 0.12, 26.0)
+	var bund_mesh := BoxMesh.new()
+	bund_mesh.size = Vector3(40.0, 0.35, 28.0)
+	var pile_mesh := CylinderMesh.new()
+	pile_mesh.top_radius = 0.05
+	pile_mesh.bottom_radius = 1.5
+	pile_mesh.height = 1.3
+	pile_mesh.radial_segments = 10
+	var zones := [Vector2(-60.0, -520.0), Vector2(-1150.0, -1420.0)]
+	var index := 0
+	for zone in zones:
+		var pz: float = zone.x
+		while pz > zone.y:
+			for px in [340.0, 386.0]:
+				var bund := MeshInstance3D.new()
+				bund.name = "SaltPondBund_%02d" % index
+				bund.mesh = bund_mesh
+				bund.position = Vector3(px, 0.02, pz)
+				bund.material_override = bund_mat
+				add_child(bund)
+				var pond := MeshInstance3D.new()
+				pond.name = "SaltPond_%02d" % index
+				pond.mesh = pond_mesh
+				pond.position = Vector3(px, 0.16, pz)
+				pond.material_override = water_mat
+				add_child(pond)
+				if index % 3 == 0:
+					var pile := MeshInstance3D.new()
+					pile.name = "SaltPile"
+					pile.mesh = pile_mesh
+					pile.position = Vector3(px + 14.0, 0.75, pz + 8.0)
+					pile.material_override = salt_mat
+					add_child(pile)
+				index += 1
+			pz -= 34.0
+
+
+func _build_taneyan_compounds() -> void:
+	# Taneyan lanjhang family compounds: a row of houses around a long yard
+	# with a small langgar (prayer house) at one end, set back from the road.
+	var wall_mat := _make_pbr_mat(Color(0.82, 0.76, 0.64), 0.88)
+	var roof_mat := _make_pbr_mat(Color(0.52, 0.24, 0.15), 0.85)
+	var langgar_mat := _make_pbr_mat(Color(0.88, 0.89, 0.85), 0.8)
+	var dome_mat := _make_pbr_mat(Color(0.10, 0.45, 0.30), 0.45, 0.35)
+	for origin in [Vector3(-175.0, 0.0, 620.0), Vector3(-185.0, 0.0, -60.0), Vector3(-175.0, 0.0, -980.0), Vector3(185.0, 0.0, -1350.0)]:
+		for i in range(4):
+			var house_pos: Vector3 = origin + Vector3(float(i) * 13.0, 0.0, 0.0)
+			var gy := _sandbox_ground_height(house_pos.x, house_pos.z)
+			var house := MeshInstance3D.new()
+			house.name = "TaneyanHouse"
+			var hm := BoxMesh.new()
+			hm.size = Vector3(10.0, 3.6, 7.0)
+			house.mesh = hm
+			house.position = Vector3(house_pos.x, gy + 2.0, house_pos.z)
+			house.material_override = wall_mat
+			add_child(house)
+			var roof := MeshInstance3D.new()
+			var rm := PrismMesh.new()
+			rm.size = Vector3(11.4, 2.6, 8.4)
+			roof.mesh = rm
+			roof.position = Vector3(house_pos.x, gy + 5.1, house_pos.z)
+			roof.material_override = roof_mat
+			add_child(roof)
+		var langgar_pos: Vector3 = origin + Vector3(-16.0, 0.0, 0.0)
+		var lgy := _sandbox_ground_height(langgar_pos.x, langgar_pos.z)
+		var langgar := MeshInstance3D.new()
+		langgar.name = "TaneyanLanggar"
+		var lm := BoxMesh.new()
+		lm.size = Vector3(6.0, 3.4, 6.0)
+		langgar.mesh = lm
+		langgar.position = Vector3(langgar_pos.x, lgy + 1.9, langgar_pos.z)
+		langgar.material_override = langgar_mat
+		add_child(langgar)
+		var dome := MeshInstance3D.new()
+		var dm := SphereMesh.new()
+		dm.radius = 2.4
+		dm.height = 3.2
+		dome.mesh = dm
+		dome.position = Vector3(langgar_pos.x, lgy + 4.6, langgar_pos.z)
+		dome.material_override = dome_mat
+		add_child(dome)
+
+
+func _build_roadside_bollards() -> void:
+	# Reflective delineator bollards along the main avenue, batched as one
+	# MultiMesh draw call.
+	var xforms: Array[Transform3D] = []
+	for side in [-1.0, 1.0]:
+		var bz := 940.0
+		while bz > -1580.0:
+			var bx: float = side * 10.05
+			var at_crossing := false
+			for crossing_z in [800.0, 350.0, -180.0, -700.0, -1250.0, -1600.0]:
+				if absf(bz - crossing_z) < 13.0:
+					at_crossing = true
+			if not at_crossing:
+				xforms.append(Transform3D(Basis.IDENTITY, Vector3(bx, 0.42, bz)))
+			bz -= 36.0
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.09
+	mesh.bottom_radius = 0.13
+	mesh.height = 0.84
+	mesh.radial_segments = 8
+	var mat := _make_pbr_mat(Color(0.92, 0.94, 0.96), 0.35, 0.1, Color(1.0, 0.55, 0.18), 1.4)
+	_create_multimesh("RoadsideBollards", mesh, xforms, mat)
 
 
 func _build_madura_district_signs() -> void:

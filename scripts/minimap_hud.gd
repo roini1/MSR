@@ -64,11 +64,21 @@ func _find_focus_actor() -> Node3D:
 
 
 func _process(_delta: float) -> void:
+	# Autoload HUD must not draw over the loading screen or main menu. Check
+	# the scene tree as well as current_scene so embedded/test instances of
+	# the gameplay scene still get their minimap.
+	var in_gameplay := false
 	var cur := get_tree().current_scene
-	if cur != null and "main_menu" in cur.scene_file_path.to_lower():
-		panel.visible = false
+	if cur != null and cur.scene_file_path.ends_with("scenes/main.tscn"):
+		in_gameplay = true
+	else:
+		for child in get_tree().root.get_children():
+			if child.scene_file_path.ends_with("scenes/main.tscn"):
+				in_gameplay = true
+				break
+	panel.visible = in_gameplay
+	if not in_gameplay:
 		return
-	panel.visible = true
 
 	var focus := _find_focus_actor()
 	if focus == null:
@@ -81,12 +91,19 @@ func _process(_delta: float) -> void:
 	else:
 		if p.z > -100.0:
 			zone_label.text = "  SURABAYA"
-		elif p.z > -5438.0:
+		elif p.z > -5138.0:
 			zone_label.text = "  JEMBATAN SURAMADU"
 		else:
 			zone_label.text = "  MADURA"
-	coord_label.text = "(%d, %d)  " % [int(p.x), int(p.z)]
+	var destination := _destination()
+	coord_label.text = "Tujuan %d m  " % int(Vector2(p.x, p.z).distance_to(Vector2(destination.x, destination.z)))
 	canvas.queue_redraw()
+
+
+func _destination() -> Vector3:
+	# Navigation target: Drift Plaza in the sandbox city, the Madura end of
+	# the bridge in Suramadu mode.
+	return Vector3(140.0, 0.0, -320.0) if _is_sandbox_mode() else Vector3(0.0, 0.0, -5438.0)
 
 
 func _on_draw_map() -> void:
@@ -120,6 +137,16 @@ func _on_draw_map() -> void:
 			if Rect2(Vector2.ZERO, canvas.size).has_point(pt):
 				var col := Color(1.0, 0.78, 0.22) if v["kind"] == "truck" or v["kind"] == "bus" else Color(0.85, 0.92, 1.0)
 				canvas.draw_circle(pt, 2.8, col)
+
+	# Yellow route line and destination marker (clamped to the map edge with
+	# the remaining distance shown in the label below).
+	var destination := _destination()
+	var dest_rel := destination - p
+	var dest_pt := Vector2(c.x + dest_rel.x * scale_f, c.y + dest_rel.z * scale_f)
+	var dest_clamped := Vector2(clampf(dest_pt.x, 8.0, canvas.size.x - 8.0), clampf(dest_pt.y, 8.0, canvas.size.y - 8.0))
+	canvas.draw_line(c, dest_clamped, Color(1.0, 0.82, 0.16, 0.95), 3.0)
+	canvas.draw_circle(dest_clamped, 6.0, Color(1.0, 0.82, 0.16))
+	canvas.draw_circle(dest_clamped, 3.0, Color(0.10, 0.08, 0.02))
 
 	var yaw := player_car.global_rotation.y
 	var visual := player_car.find_child("RacerVisual", true, false) as Node3D

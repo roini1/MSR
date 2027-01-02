@@ -341,6 +341,50 @@ func _build_garage_panel() -> void:
 	)
 	content.add_child(nitro_btn)
 
+	var paint_row := HBoxContainer.new()
+	paint_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	content.add_child(paint_row)
+	var paint_prev := Button.new()
+	paint_prev.text = "◀ CAT"
+	paint_prev.pressed.connect(func():
+		var paint: Dictionary = GameState.cycle_paint(-1)
+		upgrade_notice_label.text = "CAT: %s" % str(paint["name"]).to_upper()
+	)
+	paint_row.add_child(paint_prev)
+	var paint_apply := Button.new()
+	paint_apply.text = "PAKAI CAT"
+	paint_apply.pressed.connect(func():
+		if GameState.apply_paint():
+			upgrade_notice_label.text = "CAT %s TERPASANG (berlaku di game)" % str(GameState.PAINT_COLORS[GameState.paint_index]["name"]).to_upper()
+		else:
+			upgrade_notice_label.text = "RP TIDAK CUKUP UNTUK CAT INI"
+		_refresh_ui()
+	)
+	paint_row.add_child(paint_apply)
+	var paint_next := Button.new()
+	paint_next.text = "CAT ▶"
+	paint_next.pressed.connect(func():
+		var paint: Dictionary = GameState.cycle_paint(1)
+		upgrade_notice_label.text = "CAT: %s" % str(paint["name"]).to_upper()
+	)
+	paint_row.add_child(paint_next)
+
+	var repair_btn := Button.new()
+	repair_btn.text = "PERBAIKI KERUSAKAN (Rp15.000)"
+	repair_btn.pressed.connect(func():
+		var car := get_tree().get_first_node_in_group("player_vehicle")
+		if GameState.cash_rp >= 15000:
+			GameState.cash_rp -= 15000
+			GameState.save_progress()
+			if car != null and car.has_method("repair_damage"):
+				car.call("repair_damage")
+			upgrade_notice_label.text = "KENDARAAN DIPERBAIKI"
+		else:
+			upgrade_notice_label.text = "RP TIDAK CUKUP UNTUK PERBAIKAN"
+		_refresh_ui()
+	)
+	content.add_child(repair_btn)
+
 
 func _attempt_garage_upgrade(upgrade_type: String) -> void:
 	if get_node_or_null("/root/GameState") == null:
@@ -531,6 +575,68 @@ func _build_settings_panel() -> void:
 	)
 	column.add_child(fps)
 
+	_add_setting_label(column, "WAKTU & CUACA (berlaku saat masuk game)")
+	var time_mode := OptionButton.new()
+	var time_modes := ["siang", "sore", "malam", "hujan"]
+	for label in ["Siang Terang", "Sore Emas", "Malam Neon", "Hujan"]:
+		time_mode.add_item(label)
+	var current_time := str(settings_config.get_value("graphics", "time_mode", "malam")).to_lower()
+	time_mode.select(maxi(time_modes.find(current_time), 0) if time_modes.has(current_time) else 2)
+	time_mode.item_selected.connect(func(index: int):
+		settings_config.set_value("graphics", "time_mode", time_modes[index])
+		_save_settings()
+	)
+	column.add_child(time_mode)
+
+	_add_setting_label(column, "KEPADATAN TRAFFIC")
+	var density := OptionButton.new()
+	var density_values := [0.4, 0.7, 1.0, 1.3, 1.6]
+	for label in ["Sepi", "Ringan", "Normal", "Padat", "Macet"]:
+		density.add_item(label)
+	var current_density := float(settings_config.get_value("gameplay", "traffic_density", 1.0))
+	var density_index := 2
+	for i in range(density_values.size()):
+		if absf(density_values[i] - current_density) < 0.16:
+			density_index = i
+	density.select(density_index)
+	density.item_selected.connect(func(index: int):
+		settings_config.set_value("gameplay", "traffic_density", density_values[index])
+		_save_settings()
+		var traffic_manager := get_node_or_null("/root/TrafficAI")
+		if traffic_manager != null and traffic_manager.has_method("set_traffic_density"):
+			traffic_manager.call("set_traffic_density", density_values[index])
+	)
+	column.add_child(density)
+
+	for toggle_data in [
+		["Bayangan Dinamis", "shadows", true],
+		["Ambient Occlusion (Forward+)", "ao", true],
+		["Motion Blur (High/Extreme)", "motion_blur", true],
+	]:
+		var toggle := CheckButton.new()
+		toggle.text = str(toggle_data[0])
+		toggle.button_pressed = bool(settings_config.get_value("graphics", str(toggle_data[1]), bool(toggle_data[2])))
+		var key := str(toggle_data[1])
+		toggle.toggled.connect(func(pressed: bool):
+			settings_config.set_value("graphics", key, pressed)
+			_save_settings()
+			_apply_graphics_preset(str(settings_config.get_value("graphics", "quality", "medium")))
+		)
+		column.add_child(toggle)
+
+	_add_setting_label(column, "SKALA RESOLUSI (override preset)")
+	var scale_slider := HSlider.new()
+	scale_slider.min_value = 0.4
+	scale_slider.max_value = 1.5
+	scale_slider.step = 0.05
+	scale_slider.value = float(settings_config.get_value("graphics", "resolution_scale", 0.9))
+	scale_slider.value_changed.connect(func(value: float):
+		settings_config.set_value("graphics", "resolution_scale", value)
+		_save_settings()
+		get_viewport().scaling_3d_scale = value
+	)
+	column.add_child(scale_slider)
+
 	_add_setting_label(column, "BAHASA")
 	var language := OptionButton.new()
 	language.add_item("Bahasa Indonesia", 0)
@@ -714,7 +820,8 @@ func _fit_dealer_preview_model(model: Node3D) -> void:
 	var fit_scale := 4.0 / longest
 	model.scale = Vector3.ONE * fit_scale
 	var center := (min_bound + max_bound) * 0.5
-	model.position = Vector3(-center.x, -min_bound.y, -center.z) * fit_scale
+	# Model yaw is 180 degrees, so the horizontal centre offset flips sign.
+	model.position = Vector3(center.x, -min_bound.y, center.z) * fit_scale
 
 
 func _collect_dealer_preview_meshes(node: Node, output: Array[MeshInstance3D]) -> void:
@@ -784,9 +891,11 @@ func _refresh_ui() -> void:
 			upgrade_notice_label.text = "MOBIL SHOWROOM  •  BELUM DIMILIKI"
 		for control in [engine_bar.get_parent(), handling_bar.get_parent(), nitro_bar.get_parent(), engine_btn, handling_btn, nitro_btn]:
 			control.visible = is_owned
-		engine_bar.value = GameState.get_engine_force()
-		handling_bar.value = GameState.get_steer_angle()
-		nitro_bar.value = GameState.get_nitro_boost()
+		# Bars describe the car being browsed in the dealer, not whichever car
+		# happens to be selected in the garage.
+		engine_bar.value = float(car.get("base_force", 3200.0)) + float(GameState.engine_level) * 450.0
+		handling_bar.value = float(car.get("base_steer", 0.44)) + float(GameState.handling_level) * 0.025
+		nitro_bar.value = float(car.get("base_nitro", 1.75)) + float(GameState.nitro_level) * 0.12
 		var engine_cost := GameState.get_upgrade_cost("engine")
 		var handling_cost := GameState.get_upgrade_cost("handling")
 		var nitro_cost := GameState.get_upgrade_cost("nitro")

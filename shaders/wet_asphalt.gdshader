@@ -74,6 +74,14 @@ void fragment() {
 	float grain = noise(world_pos.xz * 22.0) * 0.08 - 0.04;
 	col += vec3(grain);
 
+	// Retakan halus: garis gelap tipis dari punggungan noise berlapis,
+	// memudar di area genangan agar tetap terbaca sebagai aspal basah.
+	float crack_field = fbm(world_pos.xz * 1.15 + vec2(17.3, 4.1));
+	float crack = smoothstep(0.022, 0.0, abs(crack_field - 0.5)) * 0.20;
+	float crack_field2 = fbm(world_pos.xz * 2.6 + vec2(3.7, 29.2));
+	crack += smoothstep(0.018, 0.0, abs(crack_field2 - 0.52)) * 0.13;
+	col *= 1.0 - clamp(crack, 0.0, 0.30);
+
 	// Mask genangan air (fBM berlapis)
 	float n = fbm(world_pos.xz * puddle_scale);
 	float puddle = smoothstep(puddle_threshold, puddle_threshold + 0.16, n) * wetness;
@@ -101,7 +109,7 @@ void fragment() {
 	}
 
 	ALBEDO = col;
-	METALLIC = mix(0.03, 0.22, puddle);
+	METALLIC = mix(0.03, 0.38, puddle);
 	ROUGHNESS = clamp(rough, 0.02, 1.0);
 	SPECULAR = mix(0.45, 0.95, puddle);
 	NORMAL_MAP = clamp(final_n, 0.0, 1.0);

@@ -1,5 +1,5 @@
 ; Engine configuration file.
-; Godot 4.3 project settings.
+; Godot 4.8 project settings.
 
 config_version=5
 
@@ -13,7 +13,7 @@ boot_splash/fullsize=true
 boot_splash/use_filter=true
 run/main_scene="res://scenes/loading_screen.tscn"
 run/max_fps=60
-config/features=PackedStringArray("4.3", "Mobile")
+config/features=PackedStringArray("4.8", "Mobile")
 
 [autoload]
 
@@ -41,7 +41,7 @@ renderer/rendering_method="forward_plus"
 renderer/rendering_method.mobile="mobile"
 textures/vram_compression/import_etc2_astc=true
 textures/default_filters/anisotropic_filtering_level=4
-anti_aliasing/quality/msaa_3d=2
+anti_aliasing/quality/msaa_3d=0
 anti_aliasing/quality/screen_space_aa=1
 anti_aliasing/quality/use_taa=false
 scaling_3d/scale=0.9
@@ -55,4 +55,4 @@ lights_and_shadows/positional_shadow/atlas_quadrant_0_subdiv=1
 lights_and_shadows/positional_shadow/atlas_quadrant_1_subdiv=2
 lights_and_shadows/positional_shadow/atlas_quadrant_2_subdiv=3
 lights_and_shadows/positional_shadow/atlas_quadrant_3_subdiv=4
-mesh_lod/lod_change/threshold_pixels=0.0
+mesh_lod/lod_change/threshold_pixels=2.0

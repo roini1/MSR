@@ -29,6 +29,9 @@ void fragment() {
 	// Flake metalik halus di permukaan bodi
 	float flake = step(0.86, hash31(floor(local_pos * 180.0))) * flake_intensity;
 	paint += flake_color * flake * (1.0 - fresnel * 0.4);
+	// Langit malam terpantul lebih kuat di tepi bodi (fresnel), seperti
+	// clearcoat mobil asli di bawah lampu jalan.
+	paint += edge_tint * fresnel * fresnel * 0.55;
 
 	ALBEDO = paint;
 	METALLIC = metallic;

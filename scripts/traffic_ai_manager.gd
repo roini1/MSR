@@ -4,6 +4,8 @@ extends Node3D
 ## then normalises its measured bounds to a road-realistic length.
 
 var max_vehicles: int = 16
+var traffic_density: float = 1.0
+var _base_vehicle_count: int = 13
 var pedestrian_count: int = 8
 const SPAWN_RANGE_AHEAD: float = 420.0
 const DESPAWN_RANGE_BEHIND: float = 115.0
@@ -15,17 +17,17 @@ const PACK_2 := "res://assets/traffic/pack_traffic_bussid_part_2.glb"
 const BIKE_MODEL := "res://assets/traffic/low_poly_male_biker.glb"
 
 const LANES: Array[Dictionary] = [
-	{"x": -7.35, "dir": -1.0, "type": "mixed"},
+	{"x": -7.35, "dir": -1.0, "type": "motor"},
 	{"x": -3.25, "dir": -1.0, "type": "mixed"},
 	{"x":  3.25, "dir":  1.0, "type": "mixed"},
-	{"x":  7.35, "dir":  1.0, "type": "mixed"}
+	{"x":  7.35, "dir":  1.0, "type": "motor"}
 ]
 
 const SANDBOX_LANES: Array[Dictionary] = [
-	{"x": -6.3, "dir": -1.0, "type": "mixed"},
+	{"x": -6.3, "dir": -1.0, "type": "motor"},
 	{"x": -2.1, "dir": -1.0, "type": "mixed"},
 	{"x":  2.1, "dir":  1.0, "type": "mixed"},
-	{"x":  6.3, "dir":  1.0, "type": "mixed"}
+	{"x":  6.3, "dir":  1.0, "type": "motor"}
 ]
 
 const PRESETS: Array[Dictionary] = [
@@ -43,15 +45,15 @@ const PRESETS: Array[Dictionary] = [
 	{"name":"Pickup","pack":1,"models":["Pickup"],"kind":"truck","length":5.20,"min_spd":11.0,"max_spd":18.0,"gap":13.0,"weight":1.0,"wheel_radius":0.37},
 
 	{"name":"Tronton Kontainer","pack":2,"models":["Tronton","Container","banFL","banBR","banFR","banBL"],"kind":"truck","length":12.0,"min_spd":9.0,"max_spd":15.0,"gap":19.0,"weight":0.75,"wheel_radius":0.48},
-	{"name":"Mitsubishi Colt Diesel Modif","pack":2,"models":["FR.002","FL.002","RR.001","RL.001","body","headLight.001","brake.001","seinL.001","seinR.001"],"kind":"truck","length":6.8,"min_spd":10.0,"max_spd":17.0,"gap":14.0,"weight":1.1,"wheel_radius":0.42},
-	{"name":"Mitsubishi Colt Diesel Box","pack":2,"models":["FL.003","FR.003","RR.002","RL.002","headLight.002","brake.002","seinL.002","seinR.002","body.001"],"kind":"truck","length":6.8,"min_spd":10.0,"max_spd":17.0,"gap":14.0,"weight":1.0,"wheel_radius":0.42},
-	{"name":"TransJakarta","pack":2,"models":["TransJakarta_Body","TransJakarta_Wheel","TransJakarta_Wheel (1)","TransJakarta_Wheel (2)","TransJakarta_Wheel (3)","TransJakarta_Headlight","TransJakarta_TurnL","TransJakarta_TurnR","TransJakarta_Break","TransJakarta_Reverse"],"kind":"bus","length":11.5,"min_spd":10.0,"max_spd":17.0,"gap":18.0,"weight":0.75,"wheel_radius":0.45},
-	{"name":"Jetbus SHD","pack":2,"models":["Body.012","banFL.008","banBR.007","banFR.008","banBL.007","HDTurnL.004","HDTurnL.005","HDTurnL.006"],"kind":"bus","length":12.0,"min_spd":11.0,"max_spd":18.0,"gap":19.0,"weight":0.75,"wheel_radius":0.47},
-	{"name":"Jetbus HD","pack":2,"models":["Body.014","banFL.009","banBR.008","banFR.009","banBL.008"],"kind":"bus","length":12.0,"min_spd":11.0,"max_spd":18.0,"gap":19.0,"weight":0.6,"wheel_radius":0.47},
-	{"name":"Jetbus Premium","pack":2,"models":["Body.016","banFL.010","banBR.009","banFR.010","banBL.009"],"kind":"bus","length":12.0,"min_spd":11.0,"max_spd":18.0,"gap":19.0,"weight":0.6,"wheel_radius":0.47},
-	{"name":"Bus SHD Doa Mertua","pack":2,"models":["Body.018","banFL.011","banFR.011","banBL (1).002","banBR (1).002","banBR.010","banBL.010"],"kind":"bus","length":12.0,"min_spd":10.0,"max_spd":17.0,"gap":19.0,"weight":0.55,"wheel_radius":0.47},
-	{"name":"Bus Jetbus 5","pack":2,"models":["Body.020","banFL.012","banFR.012","banBL (1).003","banBR (1).003","banBR.011","banBL.011"],"kind":"bus","length":12.0,"min_spd":10.0,"max_spd":17.0,"gap":19.0,"weight":0.55,"wheel_radius":0.47},
-	{"name":"Motor Bebek","pack":3,"models":[],"keep_all":true,"kind":"motor","length":2.10,"min_spd":11.0,"max_spd":19.0,"gap":6.0,"weight":3.2,"wheel_radius":0.28}
+	{"name":"Mitsubishi Colt Diesel Modif","pack":2,"models":["FR_002","FL_002","RR_001","RL_001","body","headLight_001","brake_001","seinL_001","seinR_001"],"kind":"truck","length":6.8,"min_spd":10.0,"max_spd":17.0,"gap":14.0,"weight":1.1,"wheel_radius":0.42},
+	{"name":"Mitsubishi Colt Diesel Box","pack":2,"models":["FL_003","FR_003","RR_002","RL_002","headLight_002","brake_002","seinL_002","seinR_002","body_001"],"kind":"truck","length":6.8,"min_spd":10.0,"max_spd":17.0,"gap":14.0,"weight":1.0,"wheel_radius":0.42},
+	{"name":"TransJakarta","pack":2,"models":["TransJakarta_Body","TransJakarta","TransJakarta_Wheel (1)","TransJakarta_Wheel (2)","TransJakarta_Wheel (3)","TransJakarta_Headlight","TransJakarta_TurnL","TransJakarta_TurnR","TransJakarta_Break","TransJakarta_Reverse"],"kind":"bus","length":11.5,"min_spd":10.0,"max_spd":17.0,"gap":18.0,"weight":0.75,"wheel_radius":0.45},
+	{"name":"Jetbus SHD","pack":2,"models":["Body_012","banFL_008","banBR_007","banFR_008","banBL_007","HDTurnL_004","HDTurnL_005","HDTurnL_006"],"kind":"bus","length":12.0,"min_spd":11.0,"max_spd":18.0,"gap":19.0,"weight":0.75,"wheel_radius":0.47},
+	{"name":"Jetbus HD","pack":2,"models":["Body_014","banFL_009","banBR_008","banFR_009","banBL_008"],"kind":"bus","length":12.0,"min_spd":11.0,"max_spd":18.0,"gap":19.0,"weight":0.6,"wheel_radius":0.47},
+	{"name":"Jetbus Premium","pack":2,"models":["Body_016","banFL_010","banBR_009","banFR_010","banBL_009"],"kind":"bus","length":12.0,"min_spd":11.0,"max_spd":18.0,"gap":19.0,"weight":0.6,"wheel_radius":0.47},
+	{"name":"Bus SHD Doa Mertua","pack":2,"models":["Body_018","banFL_011","banFR_011","banBL (1)_002","banBR (1)_002","banBR_010","banBL_010"],"kind":"bus","length":12.0,"min_spd":10.0,"max_spd":17.0,"gap":19.0,"weight":0.55,"wheel_radius":0.47},
+	{"name":"Bus Jetbus 5","pack":2,"models":["Body_020","banFL_012","banFR_012","banBL (1)_003","banBR (1)_003","banBR_011","banBL_011"],"kind":"bus","length":12.0,"min_spd":10.0,"max_spd":17.0,"gap":19.0,"weight":0.55,"wheel_radius":0.47},
+	{"name":"Motor Bebek","pack":3,"models":[],"keep_all":true,"kind":"motor","length":2.10,"min_spd":11.0,"max_spd":19.0,"gap":6.0,"weight":5.0,"wheel_radius":0.28}
 ]
 
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -90,7 +92,26 @@ func start_traffic_for_player(target: Node3D = null) -> void:
 	call_deferred("_init_traffic")
 
 
+func set_traffic_density(density: float) -> void:
+	traffic_density = clampf(density, 0.3, 1.6)
+	_apply_vehicle_count()
+
+
+func _apply_vehicle_count() -> void:
+	var desired_count := clampi(int(round(float(_base_vehicle_count) * traffic_density)), 2, 26)
+	if desired_count == max_vehicles:
+		return
+	max_vehicles = desired_count
+	if not vehicles.is_empty():
+		_clear_traffic()
+		player_car = get_tree().get_first_node_in_group("player_vehicle") as Node3D
+		if player_car != null:
+			_traffic_initializing = true
+			call_deferred("_init_traffic")
+
+
 func set_quality_preset(preset: String) -> void:
+	traffic_density = GraphicsManager.load_saved_traffic_density()
 	var desired_count := 13
 	match preset:
 		"potato":
@@ -102,18 +123,14 @@ func set_quality_preset(preset: String) -> void:
 		"high":
 			desired_count = 16
 			pedestrian_count = 8
+		"extreme":
+			desired_count = 18
+			pedestrian_count = 8
 		_:
 			desired_count = 13
 			pedestrian_count = 7
-	if desired_count == max_vehicles:
-		return
-	max_vehicles = desired_count
-	if not vehicles.is_empty():
-		_clear_traffic()
-		player_car = get_tree().get_first_node_in_group("player_vehicle") as Node3D
-		if player_car != null:
-			_traffic_initializing = true
-			call_deferred("_init_traffic")
+	_base_vehicle_count = desired_count
+	_apply_vehicle_count()
 
 
 func start_for_player(player: Node3D) -> void:
@@ -151,7 +168,10 @@ func _init_traffic() -> void:
 func _clear_spawned_vehicle_nodes() -> void:
 	for child in get_children():
 		if child is Node3D and str(child.name).begins_with("Traffic_"):
-			child.queue_free()
+			# Free synchronously: queue_free() left same-named orphans that the
+			# next clear could no longer match by name.
+			remove_child(child)
+			child.free()
 
 
 func _clear_traffic() -> void:
@@ -224,7 +244,7 @@ func _collect_wheel_nodes(node: Node, output: Array[Node3D]) -> void:
 	for child in node.get_children():
 		if child is Node3D:
 			var low := str(child.name).to_lower()
-			if "ban" in low or "wheel" in low or "tire" in low or "tyre" in low:
+			if "ban" in low or "wheel" in low or "tire" in low or "tyre" in low or low.begins_with("fr_") or low.begins_with("fl_") or low.begins_with("rr_") or low.begins_with("rl_"):
 				output.append(child as Node3D)
 			else:
 				_collect_wheel_nodes(child, output)
@@ -300,7 +320,10 @@ func _load_preset_model(vehicle_root: Node3D, preset: Dictionary) -> Array[Node3
 	if template == null:
 		return []
 
-	var instance := template.duplicate() as Node3D
+	# The template is a pruned GLB scene instance. duplicate() with the default
+	# DUPLICATE_USE_INSTANTIATION flag re-instantiates the original scene and
+	# resurrects every pruned vehicle, so copy the pruned tree as-is instead.
+	var instance := template.duplicate(Node.DUPLICATE_SIGNALS | Node.DUPLICATE_GROUPS | Node.DUPLICATE_SCRIPTS) as Node3D
 	if instance == null:
 		return []
 	vehicle_root.add_child(instance)
@@ -358,7 +381,10 @@ func _spawn_vehicle(idx: int) -> Dictionary:
 	var preset: Dictionary = _pick_preset(str(lane["type"]))
 	var root := AnimatableBody3D.new()
 	root.name = "Traffic_%s_%02d" % [str(preset["name"]).replace(" ","_"),idx]
-	root.sync_to_physics = true
+	# Traffic is driven from _process. With sync_to_physics enabled the physics
+	# body stays at the origin and overwrites every _process transform, which
+	# left all traffic frozen at (0,0,0); keep the body following the node.
+	root.sync_to_physics = false
 	add_child(root)
 
 	var wheels := _load_preset_model(root,preset)
@@ -367,6 +393,7 @@ func _spawn_vehicle(idx: int) -> Dictionary:
 	if loaded_meshes.is_empty():
 		_build_fallback(root,preset)
 	_add_traffic_collision(root,preset)
+	_add_traffic_lamps(root,preset)
 
 	var direction := float(lane["dir"])
 	var player_z := player_car.global_position.z if player_car != null and is_instance_valid(player_car) else 0.0
@@ -376,6 +403,11 @@ func _spawn_vehicle(idx: int) -> Dictionary:
 	var lane_slot := int(idx / max(1,lane_count))
 	var spawn_dist := clampf(105.0 + float(lane_slot) * 82.0 + rng.randf_range(-7.0,7.0), SAFE_SPAWN_DIST, SPAWN_RANGE_AHEAD)
 	var spawn_z := _spawn_z_for_player(player_z,direction,spawn_dist)
+	# Never spawn on top of a vehicle that is already tracked in this lane.
+	var spawn_tries := 0
+	while not _is_lane_clear(float(lane["x"]), spawn_z, root, maxf(30.0, float(preset["length"]) + 18.0)) and spawn_tries < 8:
+		spawn_z += _player_forward_sign() * 34.0
+		spawn_tries += 1
 	var road_y := _get_road_surface_y(spawn_z)
 	root.position = Vector3(float(lane["x"]),road_y,spawn_z)
 	root.rotation.y = 0.0 if direction < 0.0 else PI
@@ -408,6 +440,9 @@ func _try_lane_change(vehicle: Dictionary, current_node: Node3D, player_pos: Vec
 		var candidate_x := float(lane["x"])
 		if absf(candidate_x - current_lane_x) < 2.0:
 			continue
+		# Cars/trucks never enter the dedicated motorcycle lane.
+		if str(lane.get("type", "mixed")) == "motor" and str(vehicle["kind"]) != "motor":
+			continue
 		var safe := true
 		if absf(player_pos.x-candidate_x) < 1.8 and absf(player_pos.z-current_node.global_position.z) < 34.0:
 			safe = false
@@ -433,6 +468,43 @@ func _is_sandbox_mode() -> bool:
 		var mode := str(get_node("/root/GameState").get("selected_mode")).to_lower()
 		return "sandbox" in mode or "madura" in mode
 	return false
+
+
+func _add_traffic_lamps(root: Node3D, preset: Dictionary) -> void:
+	# Night traffic needs visible head/tail lamps. Emissive boxes give the
+	# glow/bloom read without paying for a SpotLight per vehicle on mobile.
+	# Local front is -Z (spawn yaw flips the root for +Z travel).
+	var kind := str(preset["kind"])
+	var length := float(preset["length"])
+	var half_width := 0.42 if kind == "motor" else (0.95 if kind == "bus" or kind == "truck" else 0.68)
+	var lamp_y := 0.95 if kind == "bus" or kind == "truck" else 0.68
+	var head_mat := StandardMaterial3D.new()
+	head_mat.albedo_color = Color(1.0, 0.92, 0.72)
+	head_mat.emission_enabled = true
+	head_mat.emission = Color(1.0, 0.86, 0.55)
+	head_mat.emission_energy_multiplier = 4.5
+	var tail_mat := StandardMaterial3D.new()
+	tail_mat.albedo_color = Color(0.72, 0.05, 0.05)
+	tail_mat.emission_enabled = true
+	tail_mat.emission = Color(1.0, 0.06, 0.04)
+	tail_mat.emission_energy_multiplier = 3.2
+	var lamp_mesh := BoxMesh.new()
+	lamp_mesh.size = Vector3(0.34, 0.16, 0.07)
+	for side in [-1.0, 1.0]:
+		var head := MeshInstance3D.new()
+		head.name = "TrafficHeadlamp"
+		head.mesh = lamp_mesh
+		head.material_override = head_mat
+		head.position = Vector3(side * half_width, lamp_y, -length * 0.5 - 0.02)
+		head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(head)
+		var tail := MeshInstance3D.new()
+		tail.name = "TrafficTaillamp"
+		tail.mesh = lamp_mesh
+		tail.material_override = tail_mat
+		tail.position = Vector3(side * half_width, lamp_y + 0.08, length * 0.5 + 0.02)
+		tail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(tail)
 
 
 func _build_fallback(root: Node3D, preset: Dictionary) -> void:
@@ -531,8 +603,19 @@ func _add_traffic_collision(root: AnimatableBody3D, preset: Dictionary) -> void:
 	root.add_child(collision)
 
 
-func _spawn_z_for_player(player_z: float, direction: float, ahead_distance: float) -> float:
-	return player_z + direction * ahead_distance
+func _player_forward_sign() -> float:
+	if player_car != null and is_instance_valid(player_car):
+		var forward_z := -player_car.global_transform.basis.z.z
+		if absf(forward_z) > 0.2:
+			return signf(forward_z)
+	return -1.0
+
+
+func _spawn_z_for_player(player_z: float, _direction: float, ahead_distance: float) -> float:
+	# Always spawn ahead of the player (in the direction they face), for both
+	# same-direction and oncoming traffic. Spawning oncoming vehicles behind
+	# the player made them teleport into view in front of the car.
+	return player_z + _player_forward_sign() * ahead_distance
 
 
 # Traffic visuals are transform-driven. Run on the render process so every
@@ -575,7 +658,7 @@ func _process(delta: float) -> void:
 			var other_node: Node3D = other["node"]
 			if not is_instance_valid(other_node) or not other_node.is_inside_tree():
 				continue
-			if absf(other_node.global_position.x-node.global_position.x) > 1.65:
+			if absf(other_node.global_position.x-node.global_position.x) > 2.6:
 				continue
 			var forward_gap := (other_node.global_position.z-node.global_position.z)*direction
 			if forward_gap > 0.0 and forward_gap < safe_gap + float(other["length"]) * 1.8:
@@ -599,7 +682,9 @@ func _process(delta: float) -> void:
 
 		var target_lane_x := float(vehicle["target_lane_x"])
 		if absf(target_lane_x-lane_x) > 0.1:
-			target_speed = maxf(target_speed,float(vehicle["cruise_speed"])*0.92)
+			# Never override a full stop for the player/queue ahead.
+			if target_speed > 0.0:
+				target_speed = maxf(target_speed,float(vehicle["cruise_speed"])*0.92)
 			node.position.x = move_toward(node.position.x,target_lane_x,2.2*delta)
 			if absf(node.position.x-target_lane_x) < 0.08:
 				vehicle["lane_x"] = target_lane_x
@@ -642,23 +727,22 @@ func _process(delta: float) -> void:
 		vehicle["stuck_timer"] = stuck_timer
 
 		var relative_distance := (node.global_position.z-player_pos.z)*direction
-		if relative_distance < -DESPAWN_RANGE_BEHIND:
+		if relative_distance < -DESPAWN_RANGE_BEHIND or relative_distance > SPAWN_RANGE_AHEAD+45.0:
+			# Recycle far ahead of the player with a lane-clear check; never
+			# pop in close in front of the car.
 			var distance := rng.randf_range(SAFE_SPAWN_DIST, SPAWN_RANGE_AHEAD)
 			var new_z := _spawn_z_for_player(player_pos.z, direction, distance)
 			var tries := 0
 			while not _is_lane_clear(lane_x, new_z, node, maxf(28.0, float(vehicle["length"]) + 16.0)) and tries < 8:
-				new_z += direction * 30.0
+				new_z += _player_forward_sign() * 30.0
 				tries += 1
 			node.global_position.z = new_z
-			vehicle["road_y"] = _get_road_surface_y(node.global_position.z)
-			node.global_position.y = float(vehicle["road_y"])
 			vehicle["speed"] = rng.randf_range(float(vehicle["min_speed"]), float(vehicle["max_speed"]))
-		elif relative_distance > SPAWN_RANGE_AHEAD+45.0:
-			node.global_position.z = player_pos.z-direction*rng.randf_range(62.0,DESPAWN_RANGE_BEHIND)
-			vehicle["road_y"] = _get_road_surface_y(node.global_position.z)
-			node.global_position.y = float(vehicle["road_y"])
 
 		var ride_phase := _traffic_clock * (1.8 + current_speed * 0.035) + float(vehicle["ride_phase"])
+		# Deck height changes along the bridge approaches; recompute every
+		# frame or traffic floats/sinks by metres on the ramps.
+		vehicle["road_y"] = _get_road_surface_y(node.global_position.z)
 		node.position.y = float(vehicle["road_y"]) + sin(ride_phase) * 0.008
 		node.rotation.z = sin(ride_phase * 0.72) * 0.0018
 		var wheel_delta := current_speed/maxf(float(vehicle["wheel_radius"]),0.1)*delta

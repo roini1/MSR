@@ -245,11 +245,20 @@ func _process(delta: float) -> void:
 			continue
 		var direction := float(person["direction"])
 		var axis := str(person["axis"])
+		# Idle pedestrians used to be left behind forever once the player drove
+		# away; recycle anyone far from the player, walking or not.
+		if root.global_position.distance_to(player.global_position) > RECYCLE_DISTANCE + 25.0:
+			_place_person(person, false)
 		if not bool(person["idle"]):
 			if axis == "x":
 				root.position.x += direction * float(person["speed"]) * delta
 			else:
 				root.position.z += direction * float(person["speed"]) * delta
+			# Follow slopes/bridge ramps instead of keeping spawn height.
+			person["ground_timer"] = float(person.get("ground_timer", 0.0)) - delta
+			if float(person["ground_timer"]) <= 0.0:
+				person["ground_timer"] = 0.25
+				root.position.y = _ground_height(root.global_position.x, root.global_position.z) + 0.02
 			var relative := (root.global_position.x - player.global_position.x) if axis == "x" else (root.global_position.z - player.global_position.z)
 			if absf(relative) > RECYCLE_DISTANCE:
 				_place_person(person, false)

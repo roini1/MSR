@@ -22,6 +22,9 @@ var menu_btn: Button
 var speed_label: Label
 var gear_label: Label
 var nos_bar: ProgressBar
+var rpm_bar: ProgressBar
+var indicator_label: Label
+var camera_btn: Button
 
 var touch_buttons: Dictionary = {}
 var active_touches: Dictionary = {}
@@ -31,6 +34,8 @@ var gas_active: bool = false
 var brake_active: bool = false
 var drift_active: bool = false
 var nos_active: bool = false
+var _prev_signal_left: bool = false
+var _prev_signal_right: bool = false
 
 var joy_base: Control
 var joy_knob: Panel
@@ -140,7 +145,8 @@ func _auto_update_speedometer(delta: float) -> void:
 	for np in ["nos_amount", "nos_pct", "nitro_amount", "nitro", "nos"]:
 		if np in _car_ref:
 			var val: float = float(_car_ref.get(np))
-			nos_pct = val * 100.0 if val <= 1.05 else val
+			# Car nitro is already a 0-100 scale; do not rescale near-empty values.
+			nos_pct = clampf(val, 0.0, 100.0)
 			got_nos = true
 			break
 	if not got_nos:
@@ -151,6 +157,18 @@ func _auto_update_speedometer(delta: float) -> void:
 		nos_pct = _sim_nos
 
 	update_speedo(_smoothed_kmh, gear_str, nos_pct)
+	if rpm_bar != null and _car_ref.has_method("get_rpm"):
+		rpm_bar.value = clampf(float(_car_ref.call("get_rpm")), 0.0, 7500.0)
+	if indicator_label != null:
+		var signal := int(_car_ref.get("turn_signal")) if "turn_signal" in _car_ref else 0
+		var hazard := bool(_car_ref.get("hazard_lights")) if "hazard_lights" in _car_ref else false
+		var lamps := bool(_car_ref.get("headlights_on")) if "headlights_on" in _car_ref else true
+		var dmg := float(_car_ref.call("get_damage_percent")) if _car_ref.has_method("get_damage_percent") else 0.0
+		var blink := fposmod(Time.get_ticks_msec() / 1000.0, 0.9) < 0.5
+		var left := "◀" if blink and (hazard or signal < 0) else "·"
+		var right := "▶" if blink and (hazard or signal > 0) else "·"
+		indicator_label.text = "%s  %s  %s   RUSAK %d%%" % [left, "LAMPU" if lamps else "lampu mati", right, int(dmg)]
+		indicator_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.35) if dmg >= 60.0 else Color(0.82, 0.88, 0.96))
 
 
 func update_speedo(speed_kmh: float, gear: String, nos_pct: float = 100.0) -> void:
@@ -292,7 +310,7 @@ func _build_driving_controls() -> void:
 	speedo_panel = PanelContainer.new()
 	speedo_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	speedo_panel.offset_left = -138
-	speedo_panel.offset_top = -90
+	speedo_panel.offset_top = -132
 	speedo_panel.offset_right = 138
 	speedo_panel.offset_bottom = -26
 	speedo_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -342,6 +360,44 @@ func _build_driving_controls() -> void:
 	nos_bar.add_theme_stylebox_override("fill", fill_sb)
 	nos_bar.add_theme_stylebox_override("background", bg_sb)
 	vbox.add_child(nos_bar)
+
+	rpm_bar = ProgressBar.new()
+	rpm_bar.custom_minimum_size = Vector2(226, 5)
+	rpm_bar.max_value = 7500.0
+	rpm_bar.show_percentage = false
+	rpm_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var rpm_fill := StyleBoxFlat.new()
+	rpm_fill.bg_color = Color(1.0, 0.42, 0.22, 0.96)
+	rpm_fill.set_corner_radius_all(3)
+	var rpm_bg := StyleBoxFlat.new()
+	rpm_bg.bg_color = Color(1.0, 1.0, 1.0, 0.14)
+	rpm_bg.set_corner_radius_all(3)
+	rpm_bar.add_theme_stylebox_override("fill", rpm_fill)
+	rpm_bar.add_theme_stylebox_override("background", rpm_bg)
+	vbox.add_child(rpm_bar)
+
+	indicator_label = Label.new()
+	indicator_label.text = "·  LAMPU  ·   RUSAK 0%"
+	indicator_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	indicator_label.add_theme_font_size_override("font_size", 11)
+	indicator_label.add_theme_color_override("font_color", Color(0.82, 0.88, 0.96))
+	vbox.add_child(indicator_label)
+
+	# Camera + turn-signal touch controls (keyboard: C / Q / E / H / F).
+	camera_btn = _create_sys_button("KAMERA", Vector2(104, 44), Color(0.72, 0.82, 1.0, 0.85), 16, 13)
+	camera_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	camera_btn.offset_left = -176
+	camera_btn.offset_top = 84
+	camera_btn.offset_right = -22
+	camera_btn.offset_bottom = 128
+	camera_btn.pressed.connect(func():
+		var car := get_tree().get_first_node_in_group("player_vehicle")
+		if car != null and car.has_method("cycle_camera_mode"):
+			camera_btn.text = "KAMERA: " + str(car.call("cycle_camera_mode"))
+	)
+	driving_group.add_child(camera_btn)
+	_create_touch_pad("signal_left", "◀ SEIN", Color(1.0, 0.72, 0.24), 18, 12, driving_group, Vector4(28, -214, 150, -162), Control.PRESET_BOTTOM_LEFT)
+	_create_touch_pad("signal_right", "SEIN ▶", Color(1.0, 0.72, 0.24), 18, 12, driving_group, Vector4(166, -214, 288, -162), Control.PRESET_BOTTOM_LEFT)
 
 
 func _build_foot_controls() -> void:
@@ -463,14 +519,25 @@ func _input(event: InputEvent) -> void:
 func _recompute_driving_state() -> void:
 	var new_states: Dictionary = {
 		"left": false, "right": false, "gas": false,
-		"brake": false, "nos": false, "drift": false
+		"brake": false, "nos": false, "drift": false,
+		"signal_left": false, "signal_right": false
 	}
 
 	for pos in active_touches.values():
+		# Grown touch rects overlap at the borders; one touch activates only
+		# the nearest control instead of e.g. NOS+brake together.
+		var best_id := ""
+		var best_dist := INF
 		for id in touch_buttons.keys():
 			var p: Panel = touch_buttons[id]["panel"]
-			if p.get_global_rect().grow(14.0).has_point(pos):
-				new_states[id] = true
+			var rect := p.get_global_rect()
+			if rect.grow(14.0).has_point(pos):
+				var dist := rect.get_center().distance_squared_to(pos)
+				if dist < best_dist:
+					best_dist = dist
+					best_id = id
+		if best_id != "":
+			new_states[best_id] = true
 
 	for id in touch_buttons.keys():
 		var data: Dictionary = touch_buttons[id]
@@ -504,6 +571,17 @@ func _recompute_driving_state() -> void:
 		nos_active = new_states["nos"]
 		nos_changed.emit(nos_active)
 		_send_car_input(["nos_input", "nitro_input", "is_nos"], ["set_nos", "set_nitro"], ["nos", "nitro"], nos_active)
+
+	# Turn signals toggle on press edge, not while held.
+	for sig_id in ["signal_left", "signal_right"]:
+		var was: bool = _prev_signal_left if sig_id == "signal_left" else _prev_signal_right
+		if new_states[sig_id] and not was:
+			var car := get_tree().get_first_node_in_group("player_vehicle")
+			if car != null and car.has_method("set_turn_signal"):
+				car.call("set_turn_signal", -1 if sig_id == "signal_left" else 1)
+
+	_prev_signal_left = new_states["signal_left"]
+	_prev_signal_right = new_states["signal_right"]
 
 	if drift_active != new_states["drift"]:
 		drift_active = new_states["drift"]

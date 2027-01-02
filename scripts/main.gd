@@ -25,6 +25,8 @@ var btn_enter_car: Button = null
 var rain_particles: GPUParticles3D = null
 var quest_manager: Node3D = null
 var nearest_npc: Node3D = null
+var _adaptive_clock: float = 0.0
+var _adaptive_scale_floor: float = 0.4
 var quest_dialog: AcceptDialog = null
 
 
@@ -34,6 +36,7 @@ func _ready() -> void:
 	_find_or_create_hud()
 	_setup_top_system_buttons()
 	_setup_npc_quests()
+	Engine.max_fps = GraphicsManager.load_saved_fps()
 	_apply_game_quality_preset()
 	_setup_ambient_pedestrians()
 	call_deferred("_connect_hud_signals")
@@ -82,6 +85,10 @@ func _apply_game_quality_preset() -> void:
 			break
 
 	GraphicsManager.apply_quality_preset(viewport, target_env, target_light, preset)
+	GraphicsManager.apply_time_mode(target_env, target_light, GraphicsManager.load_saved_time_mode())
+	var far_distance := GraphicsManager.render_distance_for_preset(preset)
+	for cam_item in find_children("*", "Camera3D", true, false):
+		(cam_item as Camera3D).far = far_distance
 
 
 func _apply_rain_quality_budget() -> void:
@@ -94,6 +101,8 @@ func _apply_rain_quality_budget() -> void:
 			rain_particles.amount = 180
 		"high":
 			rain_particles.amount = 520
+		"extreme":
+			rain_particles.amount = 700
 		_:
 			rain_particles.amount = 320
 
@@ -348,6 +357,9 @@ func _setup_rain_fx() -> void:
 	rain_particles.draw_pass_1 = drop
 
 	add_child(rain_particles)
+	# Rain is weather, not a permanent night effect: only in Hujan mode.
+	rain_particles.emitting = GraphicsManager.load_saved_time_mode() == "hujan"
+	rain_particles.visible = rain_particles.emitting
 
 
 func _find_existing_player() -> CharacterBody3D:
@@ -537,6 +549,18 @@ func _setup_npc_quests() -> void:
 	var target_pos: Vector3 = base_pos + road_forward * 220.0
 	npc.set("target_pos", target_pos)
 	add_child(npc)
+	# The world collision was built this same frame and is not in the physics
+	# space yet, so a ground ray here always misses and left the NPC floating
+	# at the car's spawn height. Snap on the next physics frame instead.
+	call_deferred("_snap_npc_to_ground", npc)
+
+
+func _snap_npc_to_ground(npc: Node3D) -> void:
+	if npc == null or not is_instance_valid(npc) or not npc.is_inside_tree():
+		return
+	await get_tree().physics_frame
+	if not is_instance_valid(npc) or not npc.is_inside_tree():
+		return
 	# Suramadu deck can be far above sea level; cast from well above the bridge
 	# all the way below it so the NPC always stands on the actual road/terrain.
 	var origin := Vector3(npc.global_position.x, 420.0, npc.global_position.z)
@@ -569,6 +593,18 @@ func _setup_ambient_pedestrians() -> void:
 
 
 func _process(_delta: float) -> void:
+	# Adaptive resolution: if FPS stays well below target on a weak GPU,
+	# step the 3D scale down (never below the floor); recover slowly.
+	_adaptive_clock += _delta
+	if _adaptive_clock >= 2.5:
+		_adaptive_clock = 0.0
+		var fps := Engine.get_frames_per_second()
+		var viewport := get_viewport()
+		if viewport != null and fps > 0:
+			if fps < 24 and viewport.scaling_3d_scale > _adaptive_scale_floor:
+				viewport.scaling_3d_scale = maxf(_adaptive_scale_floor, viewport.scaling_3d_scale - 0.1)
+			elif fps >= 55 and viewport.scaling_3d_scale < 0.9:
+				viewport.scaling_3d_scale = minf(0.9, viewport.scaling_3d_scale + 0.05)
 	if not is_driving and btn_enter_car != null:
 		var can_reenter := player_on_foot != null and is_instance_valid(player_on_foot)
 		if can_reenter and "near_car" in player_on_foot:

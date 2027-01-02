@@ -255,6 +255,7 @@ func set_active(active: bool) -> void:
 	if not active:
 		velocity = Vector3.ZERO
 		move_input = Vector2.ZERO
+		drag_touch_idx = -1
 		is_running = false
 		jump_buffer_time = 0.0
 		coyote_time = 0.0
@@ -315,7 +316,7 @@ func set_heading_yaw(yaw_radians: float) -> void:
 	if cam_pivot != null:
 		cam_pivot.rotation_degrees = Vector3(cam_pitch,cam_yaw,0.0)
 	if visual_root != null:
-		visual_root.rotation.y = 0.0
+		visual_root.rotation.y = yaw_radians
 
 
 func set_move_input(direction: Vector2) -> void:
@@ -339,6 +340,7 @@ func exit_car(car_node: Node3D) -> void:
 	is_active = true
 	visible = true
 	near_car = true
+	set_physics_process(true)
 
 	if car_node.has_method("stop_for_exit"):
 		car_node.call("stop_for_exit")
@@ -442,9 +444,9 @@ func _physics_process(delta: float) -> void:
 	var input_vec: Vector2 = move_input
 	if input_vec.length() < 0.05:
 		input_vec = Vector2(
-			Input.get_axis("ui_left", "ui_right"),
-			Input.get_axis("ui_up", "ui_down")
-		)
+			Input.get_axis("ui_left", "ui_right") + (1.0 if Input.is_key_pressed(KEY_D) else 0.0) - (1.0 if Input.is_key_pressed(KEY_A) else 0.0),
+			Input.get_axis("ui_up", "ui_down") + (1.0 if Input.is_key_pressed(KEY_S) else 0.0) - (1.0 if Input.is_key_pressed(KEY_W) else 0.0)
+		).limit_length(1.0)
 
 	cam_pivot.rotation_degrees = Vector3(cam_pitch, cam_yaw, 0.0)
 	var yaw_basis := Basis(Vector3.UP, deg_to_rad(cam_yaw))

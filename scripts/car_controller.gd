@@ -75,8 +75,30 @@ var throttle_input: float = 0.0
 var brake_input: float = 0.0
 var steer_input: float = 0.0
 var drift_input: bool = false
+var handbrake_input: bool = false
 var nitro_input: bool = false
 var nitro: float = 100.0
+
+# Camera modes: 0 chase, 1 hood/first-person, 2 cockpit, 3 cinematic.
+var camera_mode: int = 0
+const CAMERA_MODE_NAMES: Array[String] = ["CHASE", "HOOD", "COCKPIT", "CINEMATIC"]
+var _cinematic_clock: float = 0.0
+var _prev_cam_button: bool = false
+
+# Turn signals: -1 left, 0 off, 1 right. Hazard overrides both sides.
+var turn_signal: int = 0
+var hazard_lights: bool = false
+var headlights_on: bool = true
+var _signal_clock: float = 0.0
+var _signal_left_materials: Array[StandardMaterial3D] = []
+var _signal_right_materials: Array[StandardMaterial3D] = []
+var _brake_materials: Array[StandardMaterial3D] = []
+var _paint_materials: Array[ShaderMaterial] = []
+
+# Visual damage accumulated from hard collisions (0-100%).
+var damage_percent: float = 0.0
+var _collision_cooldown: float = 0.0
+var _tire_smoke: Array[GPUParticles3D] = []
 
 
 func _ready() -> void:
@@ -349,6 +371,20 @@ void fragment() {
 func _update_motion_blur(speed_ratio: float, delta: float) -> void:
 	if _motion_blur_material == null:
 		return
+	# Full-screen radial blur is a High/Extreme effect; Potato/Low/Medium
+	# must not pay a screen-texture copy every frame. A saved user toggle
+	# (graphics/motion_blur) can also disable it at any preset.
+	var preset := GraphicsManager.load_saved_preset()
+	var enabled := preset == "high" or preset == "extreme"
+	if enabled:
+		var config := ConfigFile.new()
+		if config.load(GraphicsManager.SETTINGS_PATH) == OK:
+			enabled = bool(config.get_value("graphics", "motion_blur", true))
+	if _motion_blur_rect != null:
+		_motion_blur_rect.visible = enabled
+	if not enabled:
+		_motion_blur_material.set_shader_parameter("blur_strength", 0.0)
+		return
 	# Gradual cinematic speed blur; keep it subtle at normal speeds and stronger under NOS.
 	var target_strength := 0.0
 	if absf(_current_speed) > 7.0:
@@ -364,9 +400,43 @@ func _update_motion_blur(speed_ratio: float, delta: float) -> void:
 	)
 
 
+func cycle_camera_mode() -> String:
+	camera_mode = (camera_mode + 1) % CAMERA_MODE_NAMES.size()
+	return CAMERA_MODE_NAMES[camera_mode]
+
+
+func set_turn_signal(side: int) -> void:
+	# Pressing the same side again cancels, like a real indicator stalk.
+	turn_signal = 0 if turn_signal == side else clampi(side, -1, 1)
+	_signal_clock = 0.0
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not vehicle_active or follow_cam_pivot == null:
 		return
+
+	if event is InputEventKey:
+		var key := event as InputEventKey
+		if key.pressed and not key.echo:
+			match key.keycode:
+				KEY_C, KEY_V:
+					cycle_camera_mode()
+				KEY_Q:
+					set_turn_signal(-1)
+				KEY_E:
+					set_turn_signal(1)
+				KEY_H:
+					hazard_lights = not hazard_lights
+					_signal_clock = 0.0
+				KEY_F:
+					headlights_on = not headlights_on
+					_apply_headlight_state()
+			return
+	if event is InputEventJoypadButton:
+		var joy := event as InputEventJoypadButton
+		if joy.pressed and joy.button_index == JOY_BUTTON_Y:
+			cycle_camera_mode()
+			return
 
 	if event is InputEventScreenTouch:
 		var touch: InputEventScreenTouch = event as InputEventScreenTouch
@@ -455,10 +525,58 @@ func _create_dynamic_rear_lights() -> void:
 
 
 func _update_dynamic_rear_lights(brake_strength: float) -> void:
-	if brake_light_material != null:
-		brake_light_material.emission_energy_multiplier = 2.6 if brake_strength > 0.08 else 0.42
+	var energy := 3.4 if brake_strength > 0.08 else 0.55
+	for mat in _brake_materials:
+		if is_instance_valid(mat):
+			mat.emission_energy_multiplier = energy
+	if brake_light_material != null and _brake_materials.is_empty():
+		brake_light_material.emission_energy_multiplier = energy
 	if reverse_light_material != null:
 		reverse_light_material.emission_energy_multiplier = 1.35 if _current_speed < -0.35 else 0.05
+
+
+func _apply_headlight_state() -> void:
+	for lamp_name in ["Headlight_L", "Headlight_R"]:
+		var lamp := find_child(lamp_name, true, false) as SpotLight3D
+		if lamp != null:
+			lamp.visible = headlights_on
+
+
+func _update_turn_signals(delta: float) -> void:
+	_signal_clock += delta
+	var blink_on := fposmod(_signal_clock, 0.9) < 0.5
+	var left_on := blink_on and (hazard_lights or turn_signal < 0)
+	var right_on := blink_on and (hazard_lights or turn_signal > 0)
+	for mat in _signal_left_materials:
+		if is_instance_valid(mat):
+			mat.emission_energy_multiplier = 3.2 if left_on else 0.08
+	for mat in _signal_right_materials:
+		if is_instance_valid(mat):
+			mat.emission_energy_multiplier = 3.2 if right_on else 0.08
+
+
+func get_rpm() -> float:
+	# RPM derived from gear band + throttle so HUD/audio agree with the
+	# transmission state instead of being a decorative number.
+	if current_gear == "N":
+		return 900.0 + _smoothed_throttle * 2600.0
+	var kmh := absf(_current_speed) * 3.6
+	var band := Vector2(0.0, 59.0)
+	match current_gear:
+		"2": band = Vector2(48.0, 108.0)
+		"3": band = Vector2(94.0, 166.0)
+		"4": band = Vector2(150.0, 259.0)
+		"R": band = Vector2(0.0, 29.0)
+	var ratio := clampf(inverse_lerp(band.x, band.y, kmh), 0.0, 1.0)
+	return lerpf(1400.0, 6800.0, ratio) + _smoothed_throttle * 250.0
+
+
+func get_damage_percent() -> float:
+	return damage_percent
+
+
+func repair_damage() -> void:
+	damage_percent = 0.0
 
 
 func _upgrade_car_visuals() -> void:
@@ -495,6 +613,56 @@ func _upgrade_car_visuals() -> void:
 
 	_create_dynamic_rear_lights()
 	_create_dynamic_front_lights()
+	_create_tire_smoke()
+	_apply_headlight_state()
+
+
+func _create_tire_smoke() -> void:
+	if not _tire_smoke.is_empty():
+		return
+	# Particle budget follows the saved graphics preset; Potato/Low get a
+	# token amount so drift feedback exists without GPU cost.
+	var preset := GraphicsManager.load_saved_preset()
+	var amount := 10
+	match preset:
+		"low": amount = 18
+		"medium": amount = 32
+		"high": amount = 48
+		"extreme": amount = 64
+	for side in [-0.78, 0.78]:
+		var smoke := GPUParticles3D.new()
+		smoke.name = "TireSmoke_%s" % ("L" if side < 0.0 else "R")
+		smoke.amount = amount
+		smoke.lifetime = 0.9
+		smoke.emitting = false
+		smoke.local_coords = false
+		smoke.visibility_aabb = AABB(Vector3(-6, -2, -6), Vector3(12, 6, 12))
+		smoke.position = Vector3(side, 0.18, 1.45)
+		var process := ParticleProcessMaterial.new()
+		process.direction = Vector3(0.0, 1.0, 0.6)
+		process.spread = 28.0
+		process.initial_velocity_min = 1.2
+		process.initial_velocity_max = 3.2
+		process.gravity = Vector3(0.0, 1.4, 0.0)
+		process.scale_min = 0.35
+		process.scale_max = 0.9
+		process.color = Color(0.82, 0.84, 0.88, 0.34)
+		smoke.process_material = process
+		var puff := SphereMesh.new()
+		puff.radius = 0.32
+		puff.height = 0.5
+		puff.radial_segments = 8
+		puff.rings = 4
+		var puff_mat := StandardMaterial3D.new()
+		puff_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		puff_mat.albedo_color = Color(0.82, 0.84, 0.88, 0.30)
+		puff_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		puff_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		puff_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		puff.material = puff_mat
+		smoke.draw_pass_1 = puff
+		add_child(smoke)
+		_tire_smoke.append(smoke)
 
 
 func _matches_any(text: String, hints: Array[String]) -> bool:
@@ -506,6 +674,11 @@ func _matches_any(text: String, hints: Array[String]) -> bool:
 
 func _build_car_paint_material(source: StandardMaterial3D, shader: Shader) -> ShaderMaterial:
 	var base: Color = source.albedo_color
+	# Garage paint selection (GameState.car_tint) overrides the authored
+	# colour only when the player explicitly picked a custom paint.
+	var state := get_node_or_null("/root/GameState")
+	if state != null and bool(state.get("paint_custom")):
+		base = state.get("car_tint") as Color
 	if base.v < 0.18:
 		base = base.lightened(0.14)
 	var edge: Color = base.lightened(0.32).lerp(Color(0.68, 0.78, 0.96), 0.35)
@@ -540,10 +713,49 @@ func _apply_clearcoat_recursive(node: Node, paint_shader: Shader = null) -> void
 						and _matches_any(m_low, PAINT_MAT_HINTS)
 					)
 					if is_paint:
-						mi.set_surface_override_material(s, _build_car_paint_material(src, paint_shader))
+						var paint_mat := _build_car_paint_material(src, paint_shader)
+						mi.set_surface_override_material(s, paint_mat)
+						_paint_materials.append(paint_mat)
 						continue
 					var sm: StandardMaterial3D = src.duplicate() as StandardMaterial3D
-					if not is_transparent and not _matches_any(n_low, NON_GLOSS_HINTS) and not _matches_any(m_low, NON_GLOSS_HINTS):
+					# Glass: dark, mirror-like and semi-transparent so the HDRI sky
+					# reflects in the windows instead of flat opaque plastic.
+					var is_glass := is_transparent or _matches_any(m_low, ["glass", "vitres", "kaca", "window", "windshield"]) or _matches_any(n_low, ["glass", "vitres", "kaca", "windshield"])
+					if is_glass:
+						sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+						sm.albedo_color = Color(0.05, 0.09, 0.14, clampf(sm.albedo_color.a, 0.42, 0.62))
+						sm.metallic = 0.92
+						sm.roughness = 0.06
+						sm.clearcoat_enabled = true
+						sm.clearcoat = 1.0
+						sm.clearcoat_roughness = 0.03
+					# Authored lamp lenses glow at night (warm front, red rear).
+					var lamp_hint := m_low + " " + n_low
+					if _matches_any(lamp_hint, ["headlight", "head_light", "headlamp", "front_light", "lampu_depan"]):
+						sm.emission_enabled = true
+						sm.emission = Color(1.0, 0.88, 0.62)
+						sm.emission_energy_multiplier = 3.2
+					elif _matches_any(lamp_hint, ["taillight", "tail_light", "tail_lamp", "rear_light", "brake", "lampu_belakang", "lumire_rouge", "lumiere_rouge"]):
+						sm.emission_enabled = true
+						sm.emission = Color(1.0, 0.07, 0.05)
+						sm.emission_energy_multiplier = 0.55
+						# Keep a live reference so braking actually brightens
+						# the authored lenses (previously never assigned).
+						_brake_materials.append(sm)
+						if brake_light_material == null:
+							brake_light_material = sm
+					if _matches_any(lamp_hint, ["signal", "sein", "indicator", "lumire_orange", "lumiere_orange", "turn_l", "turn_r", "turnl", "turnr"]):
+						sm.emission_enabled = true
+						sm.emission = Color(1.0, 0.55, 0.05)
+						sm.emission_energy_multiplier = 0.08
+						if _matches_any(lamp_hint, ["signal_l", "seinl", "turn_l", "turnl", "left", "_l_", "_l."]):
+							_signal_left_materials.append(sm)
+						elif _matches_any(lamp_hint, ["signal_r", "seinr", "turn_r", "turnr", "right", "_r_", "_r."]):
+							_signal_right_materials.append(sm)
+						else:
+							_signal_left_materials.append(sm)
+							_signal_right_materials.append(sm)
+					if not is_transparent and not is_glass and not _matches_any(n_low, NON_GLOSS_HINTS) and not _matches_any(m_low, NON_GLOSS_HINTS):
 						if sm.albedo_color.v < 0.25 and sm.metallic > 0.35:
 							sm.albedo_color = sm.albedo_color.lightened(0.18)
 						sm.clearcoat_enabled = true
@@ -607,10 +819,21 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector3.ZERO
 		return
 
-	var raw_throttle: float = maxf(throttle_input, 1.0 if Input.is_action_pressed("ui_up") else 0.0)
-	var raw_brake: float = maxf(brake_input, 1.0 if Input.is_action_pressed("ui_down") else 0.0)
-	var raw_steer: float = clampf(steer_input + Input.get_axis("ui_right", "ui_left"), -1.0, 1.0)
-	var drift: bool = drift_input or Input.is_key_pressed(KEY_SPACE)
+	# Keyboard, touch (via *_input vars) and gamepad (triggers + left
+	# stick, A/B as fallback) all feed the same smoothed inputs.
+	var pad_throttle := 0.0
+	var pad_brake := 0.0
+	var pad_steer := 0.0
+	if Input.get_connected_joypads().size() > 0:
+		pad_throttle = maxf(Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT), 1.0 if Input.is_joy_button_pressed(0, JOY_BUTTON_A) else 0.0)
+		pad_brake = maxf(Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT), 1.0 if Input.is_joy_button_pressed(0, JOY_BUTTON_B) else 0.0)
+		var stick := Input.get_joy_axis(0, JOY_AXIS_LEFT_X)
+		if absf(stick) > 0.14:
+			pad_steer = -stick
+	var raw_throttle: float = maxf(throttle_input, maxf(pad_throttle, 1.0 if Input.is_action_pressed("ui_up") or Input.is_key_pressed(KEY_W) else 0.0))
+	var raw_brake: float = maxf(brake_input, maxf(pad_brake, 1.0 if Input.is_action_pressed("ui_down") or Input.is_key_pressed(KEY_S) else 0.0))
+	var raw_steer: float = clampf(steer_input + pad_steer + Input.get_axis("ui_right", "ui_left") + (1.0 if Input.is_key_pressed(KEY_A) else 0.0) - (1.0 if Input.is_key_pressed(KEY_D) else 0.0), -1.0, 1.0)
+	var drift: bool = drift_input or handbrake_input or Input.is_key_pressed(KEY_SPACE) or (Input.get_connected_joypads().size() > 0 and Input.is_joy_button_pressed(0, JOY_BUTTON_X))
 	var nos: bool = (nitro_input or Input.is_key_pressed(KEY_SHIFT)) and nitro > 1.0
 	_update_transmission_state()
 	var audio_director := get_node_or_null("/root/MSRAudio")
@@ -624,6 +847,8 @@ func _physics_process(delta: float) -> void:
 	var brake := _smoothed_brake
 	var steer_in := _smoothed_steer
 	_update_dynamic_rear_lights(brake)
+	if brake > 0.75 and absf(_current_speed) > 14.0 and audio_director != null and audio_director.has_method("play_brake_screech"):
+		audio_director.call("play_brake_screech", clampf(absf(_current_speed) / 40.0, 0.2, 1.0))
 
 	if nos:
 		nitro = maxf(0.0, nitro - 32.0 * delta)
@@ -646,6 +871,10 @@ func _physics_process(delta: float) -> void:
 	else:
 		var coast_ratio := clampf(absf(_current_speed) / maxf(max_speed,1.0),0.0,1.0)
 		var drag_strength := coast_drag * (0.15 + coast_ratio * coast_ratio)
+		# Engine braking: lifting off in gear decelerates noticeably
+		# harder than aerodynamic drag alone, strongest in low gears.
+		if current_gear != "N" and absf(_current_speed) > 2.0:
+			drag_strength += 1.6 * _gear_torque_factor
 		_current_speed = move_toward(_current_speed, 0.0, drag_strength * delta)
 	_current_speed = clampf(_current_speed, -reverse_speed, target_max)
 	_update_transmission_state()
@@ -673,6 +902,28 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= gravity * delta
 
 	move_and_slide()
+	# Sync the simulated speed with what physics actually achieved, so
+	# hitting a wall/traffic does not leave speedometer/gear/audio at
+	# full speed while the car is stopped.
+	_collision_cooldown = maxf(0.0, _collision_cooldown - delta)
+	if get_slide_collision_count() > 0:
+		var achieved := velocity.x * forward_dir.x + velocity.z * forward_dir.z
+		if absf(achieved) < absf(_current_speed):
+			var impact := absf(_current_speed) - absf(achieved)
+			_current_speed = achieved
+			# Hard impacts accumulate visual damage and a collision thud;
+			# gentle scrapes below ~14 km/h of speed loss are ignored.
+			if impact > 4.0 and _collision_cooldown <= 0.0:
+				damage_percent = clampf(damage_percent + (impact - 3.0) * 1.6, 0.0, 100.0)
+				_collision_cooldown = 0.6
+				var audio := get_node_or_null("/root/MSRAudio")
+				if audio != null and audio.has_method("play_collision"):
+					audio.call("play_collision", clampf(impact / 18.0, 0.15, 1.0))
+	# Tire smoke while drifting, handbraking at speed, or doing a burnout.
+	var smoking := vehicle_active and ((drift and absf(_current_speed) > 6.0) or (throttle > 0.7 and brake > 0.3 and absf(_current_speed) < 3.0))
+	for smoke in _tire_smoke:
+		if is_instance_valid(smoke):
+			smoke.emitting = smoking
 	if is_on_floor() and absf(velocity.y) < 0.08:
 		velocity.y = 0.0
 
@@ -681,15 +932,58 @@ func _physics_process(delta: float) -> void:
 	_update_wheel_visuals(delta, _current_speed, target_steer_rad)
 
 
+func _apply_camera_mode(delta: float, speed_ratio: float) -> void:
+	if follow_cam_pivot == null or follow_cam == null:
+		return
+	_cinematic_clock += delta
+	var blend := 1.0 - exp(-delta * 7.0)
+	match camera_mode:
+		1: # Hood / first-person: fixed to the body, no orbit.
+			follow_cam_pivot.rotation_degrees = Vector3.ZERO
+			follow_cam.position = follow_cam.position.lerp(Vector3(0.0, -0.42, -1.55), blend)
+			follow_cam.rotation_degrees = Vector3(-2.0, 0.0, 0.0)
+			follow_cam.near = 0.05
+		2: # Cockpit: driver eye point; interior stays visible.
+			follow_cam_pivot.rotation_degrees = Vector3.ZERO
+			follow_cam.position = follow_cam.position.lerp(Vector3(-0.38, -0.28, 0.25), blend)
+			follow_cam.rotation_degrees = Vector3(-3.0, 0.0, 0.0)
+			follow_cam.near = 0.03
+		3: # Cinematic: slow low orbit that keeps the car framed.
+			var yaw := sin(_cinematic_clock * 0.16) * 55.0
+			follow_cam_pivot.rotation_degrees = Vector3(-6.0, yaw, 0.0)
+			follow_cam.position = follow_cam.position.lerp(Vector3(0.0, -0.75, 6.8), blend)
+			follow_cam.rotation_degrees = Vector3(-2.0, 0.0, 0.0)
+			follow_cam.near = 0.1
+		_: # Chase with touch/mouse orbit + wall clipping guard.
+			_cam_yaw = lerp_angle(_cam_yaw, _target_cam_yaw, 1.0 - exp(-delta * 12.0))
+			_cam_pitch = lerpf(_cam_pitch, _target_cam_pitch, 1.0 - exp(-delta * 12.0))
+			follow_cam_pivot.rotation_degrees = Vector3(_cam_pitch, _cam_yaw, 0.0)
+			var desired := Vector3(0.0, 0.85, 5.8)
+			# Pull the camera in when geometry blocks the pivot->camera ray
+			# so it does not clip through walls/barriers.
+			var space := get_world_3d().direct_space_state
+			if space != null and is_inside_tree():
+				var from := follow_cam_pivot.global_position
+				var to := follow_cam_pivot.to_global(desired)
+				var query := PhysicsRayQueryParameters3D.create(from, to)
+				query.exclude = [get_rid()]
+				var hit := space.intersect_ray(query)
+				if not hit.is_empty():
+					var dist := from.distance_to(hit.position as Vector3)
+					desired = desired.normalized() * maxf(dist - 0.35, 1.2)
+			follow_cam.position = follow_cam.position.lerp(desired, blend)
+			follow_cam.rotation_degrees = Vector3(-4.0, 0.0, 0.0)
+			follow_cam.near = 0.1
+	var target_fov := _base_camera_fov + speed_ratio * 5.0
+	if camera_mode == 3:
+		target_fov = 52.0
+	follow_cam.fov = lerpf(follow_cam.fov, target_fov, 1.0 - exp(-delta * 3.5))
+
+
 func _process(delta: float) -> void:
 	var speed_ratio := clampf(absf(_current_speed) / maxf(max_speed, 1.0), 0.0, 1.0)
-	if follow_cam_pivot != null:
-		_cam_yaw = lerp_angle(_cam_yaw, _target_cam_yaw, 1.0 - exp(-delta * 12.0))
-		_cam_pitch = lerpf(_cam_pitch, _target_cam_pitch, 1.0 - exp(-delta * 12.0))
-		follow_cam_pivot.rotation_degrees = Vector3(_cam_pitch, _cam_yaw, 0.0)
-	if follow_cam != null:
-		var target_fov := _base_camera_fov + speed_ratio * 5.0
-		follow_cam.fov = lerpf(follow_cam.fov, target_fov, 1.0 - exp(-delta * 3.5))
+	_apply_camera_mode(delta, speed_ratio)
+	_update_turn_signals(delta)
 	_update_motion_blur(speed_ratio, delta)
 	if car_model != null:
 		var target_roll := -_smoothed_steer * speed_ratio * (0.045 if not drift_input else 0.075)
@@ -737,6 +1031,9 @@ func set_vehicle_active(active: bool) -> void:
 	vehicle_active = active
 	if not active:
 		stop_for_exit()
+		var audio_director := get_node_or_null("/root/MSRAudio")
+		if audio_director != null and audio_director.has_method("stop_engine_audio"):
+			audio_director.call("stop_engine_audio")
 	elif follow_cam != null:
 		follow_cam.make_current()
 

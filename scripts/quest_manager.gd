@@ -74,10 +74,14 @@ func check_player_or_car_pos(world_pos: Vector3) -> void:
 			if bool(q.get("done", false)):
 				continue
 			var target: Vector3 = q.get("target", Vector3.ZERO)
-			if Vector2(world_pos.x, world_pos.z).distance_to(Vector2(target.x, target.z)) <= 12.0:
+			if Vector2(world_pos.x, world_pos.z).distance_to(Vector2(target.x, target.z)) <= 12.0 and absf(world_pos.y - target.y) <= 8.0:
 				q["done"] = true
 				var reward := int(q.get("reward", 0))
-				if has_node("/root/GameState") and get_node("/root/GameState").has_method("add_cash"):
+				var quest_id := str(q.get("id", ""))
+				var game_state := get_node_or_null("/root/GameState")
+				if game_state != null and game_state.has_method("mark_quest_completed") and not bool(game_state.call("mark_quest_completed", quest_id)):
+					reward = 0
+				if reward > 0 and has_node("/root/GameState") and get_node("/root/GameState").has_method("add_cash"):
 					get_node("/root/GameState").call("add_cash", reward)
 					cash_rp = int(get_node("/root/GameState").get("cash_rp"))
 				else:

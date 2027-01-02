@@ -175,12 +175,25 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		var packed := ResourceLoader.load_threaded_get(target_scene_path) as PackedScene
 		if packed != null:
-			get_tree().change_scene_to_packed(packed)
+			var change_err := get_tree().change_scene_to_packed(packed)
+			if change_err != OK:
+				_set_error("Gagal berpindah scene: %s" % error_string(change_err))
 		else:
 			_set_error("Scene selesai dimuat tetapi resource tidak valid.")
 
 func _set_error(message: String) -> void:
 	load_failed = true
+	waiting_for_input = false
+	# Never leave the player on a dead-end error screen.
+	if get_node_or_null("RetryButton") == null:
+		var retry := Button.new()
+		retry.name = "RetryButton"
+		retry.text = "COBA LAGI"
+		retry.custom_minimum_size = Vector2(220, 56)
+		retry.set_anchors_preset(Control.PRESET_CENTER)
+		retry.position = Vector2(-110, 90)
+		retry.pressed.connect(func() -> void: get_tree().reload_current_scene())
+		add_child(retry)
 	if is_instance_valid(status_label):
 		status_label.text = message
 		status_label.add_theme_color_override("font_color", Color(1.0, 0.35, 0.32))

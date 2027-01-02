@@ -42,8 +42,16 @@ func _scan_and_build_materials() -> void:
 	for f in files:
 		var low := f.to_lower()
 		if low.ends_with(".exr") or low.ends_with(".hdr"):
-			sky_tex = load(TEX_DIR + f) as Texture2D
+			sky_tex = _load_texture(TEX_DIR + f)
 			break
+
+
+func _load_texture(path: String) -> Texture2D:
+	# Guard against un-imported textures (fresh clone before editor import)
+	# so startup does not spam "No loader found" errors.
+	if not ResourceLoader.exists(path):
+		return null
+	return load(path) as Texture2D
 
 
 func _build_wet_asphalt(files: PackedStringArray) -> Material:
@@ -63,14 +71,17 @@ func _build_wet_asphalt(files: PackedStringArray) -> Material:
 	for file_name in files:
 		var low := file_name.to_lower()
 		var path := TEX_DIR + file_name
+		var texture := _load_texture(path)
+		if texture == null:
+			continue
 		if low == "asphalt_albedo.jpg":
-			material.set_shader_parameter("albedo_tex", load(path))
+			material.set_shader_parameter("albedo_tex", texture)
 			material.set_shader_parameter("use_albedo_tex", true)
 		elif low == "asphalt_normal.jpg":
-			material.set_shader_parameter("normal_tex", load(path))
+			material.set_shader_parameter("normal_tex", texture)
 			material.set_shader_parameter("use_normal_tex", true)
 		elif low == "asphalt_rough.jpg":
-			material.set_shader_parameter("roughness_tex", load(path))
+			material.set_shader_parameter("roughness_tex", texture)
 			material.set_shader_parameter("use_roughness_tex", true)
 	return material
 
@@ -106,7 +117,7 @@ func _build_pbr(files: PackedStringArray, keywords: Array[String], uv_scale: Vec
 
 	var mat := StandardMaterial3D.new()
 	if albedo_path != "":
-		mat.albedo_texture = load(albedo_path) as Texture2D
+		mat.albedo_texture = _load_texture(albedo_path)
 	mat.uv1_triplanar = true
 	mat.uv1_world_triplanar = true
 	mat.uv1_scale = uv_scale
@@ -115,10 +126,10 @@ func _build_pbr(files: PackedStringArray, keywords: Array[String], uv_scale: Vec
 
 	if normal_path != "":
 		mat.normal_enabled = true
-		mat.normal_texture = load(normal_path) as Texture2D
+		mat.normal_texture = _load_texture(normal_path)
 		mat.normal_scale = 1.0
 	if rough_path != "":
-		mat.roughness_texture = load(rough_path) as Texture2D
+		mat.roughness_texture = _load_texture(rough_path)
 
 	return mat
 
