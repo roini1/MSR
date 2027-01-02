@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="700" viewBox="0 0 1200 700">
+<defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#07111f"/><stop offset="1" stop-color="#111b30"/></linearGradient><linearGradient id="red" x2="1" y2="1"><stop stop-color="#ff5b48"/><stop offset="1" stop-color="#a80720"/></linearGradient><filter id="glow"><feGaussianBlur stdDeviation="8" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+<rect width="1200" height="700" fill="url(#bg)"/>
+<path d="M0 500 Q300 380 600 510 T1200 450 V700 H0Z" fill="#0c1728"/>
+<path d="M0 560 L1200 420" stroke="#283c58" stroke-width="3"/>
+<path d="M0 600 L1200 460" stroke="#e51d37" stroke-width="5" opacity=".8"/>
+<g transform="translate(600 260)" filter="url(#glow)"><path d="M-260 0 L-195 -105 L-40 -145 L115 -105 L260 0 L205 25 L-205 25Z" fill="none" stroke="url(#red)" stroke-width="15" stroke-linejoin="round"/><path d="M-125 -90 L-65 -125 L85 -125 L145 -90Z" fill="#162b43" stroke="#d7e5f4" stroke-width="5"/><path d="M-300 55 H300" stroke="#e51d37" stroke-width="10"/><text x="0" y="170" text-anchor="middle" font-family="Arial,sans-serif" font-size="112" font-weight="900" letter-spacing="8" fill="#f5f7fb">MSR</text></g>
+<text x="600" y="590" text-anchor="middle" font-family="Arial,sans-serif" font-size="34" font-weight="700" letter-spacing="10" fill="#f04452">MADURA STREET RACING</text>
+<text x="600" y="640" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" letter-spacing="5" fill="#9eb0c9">DRIVE • EXPLORE • FEEL THE REAL MADURA</text>
+</svg>
