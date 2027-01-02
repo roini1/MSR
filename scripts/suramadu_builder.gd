@@ -1220,8 +1220,9 @@ func _build_suramadu_bridge() -> void:
 	_build_suramadu_pylon_1to1(PYLON_2_Z, concrete, dark_concrete, cable_mat, led_red, led_blue, beacon_mat, sea_y)
 	_build_suramadu_toll_gate(SURAMADU_START_Z - 60.0, _get_bridge_height(SURAMADU_START_Z - 60.0), concrete, led_blue, lamp_glow)
 
-	var fin_z: float = SURAMADU_END_Z + 90.0
-	_build_finish_gate(fin_z, _get_bridge_height(fin_z), concrete, _make_pbr_mat(Color(0.16, 0.94, 0.48), 0.2, 0.0, Color(0.16, 0.94, 0.48), 5.0))
+	# Decorative arch is moved beyond the Madura bridgehead, not across the exit.
+	var fin_z: float = SURAMADU_END_Z - 420.0
+	_build_finish_gate(fin_z, 0.25, concrete, _make_pbr_mat(Color(0.16, 0.94, 0.48), 0.2, 0.0, Color(0.16, 0.94, 0.48), 5.0))
 
 
 
@@ -1236,7 +1237,7 @@ func _build_suramadu_endpoints() -> void:
 	_build_bridgehead_land(Vector3(0.0, -1.0, SURAMADU_START_Z + 210.0), Vector3(760.0, 14.0, 420.0), land_mat)
 	_build_bridgehead_land(Vector3(0.0, -1.0, SURAMADU_END_Z - 230.0), Vector3(900.0, 14.0, 460.0), land_mat)
 	_build_bridgehead_access_road(SURAMADU_START_Z + 110.0, 220.0, road_mat, curb_mat)
-	_build_bridgehead_access_road(SURAMADU_END_Z - 110.0, 220.0, road_mat, curb_mat)
+	_build_bridgehead_access_road(SURAMADU_END_Z - 650.0, 1300.0, road_mat, curb_mat)
 	_build_bridgehead_sign(Vector3(-24.0, 0.0, SURAMADU_START_Z + 150.0), "SURABAYA", "TAMBAK WEDI • KENJERAN", Color(0.12, 0.34, 0.58))
 	_build_bridgehead_sign(Vector3(24.0, 0.0, SURAMADU_END_Z - 165.0), "MADURA", "BANGKALAN • LABANG", Color(0.12, 0.42, 0.28))
 
