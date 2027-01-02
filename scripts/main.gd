@@ -31,10 +31,6 @@ var quest_dialog: AcceptDialog = null
 func _ready() -> void:
 	_find_or_create_world()
 	_find_or_create_car()
-	# Explicit startup hand-off prevents the traffic autoload missing the player.
-	var traffic_manager := get_node_or_null("/root/TrafficAI")
-	if traffic_manager != null and car != null and traffic_manager.has_method("start_for_player"):
-		traffic_manager.call_deferred("start_for_player", car)
 	_find_or_create_hud()
 	_setup_top_system_buttons()
 	_setup_npc_quests()
