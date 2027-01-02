@@ -60,6 +60,19 @@ static func apply_quality_preset(viewport: Viewport, target_env: Environment, ta
 				RenderingServer.directional_shadow_atlas_set_size(1024, true)
 
 	if target_env != null:
+		# Atmospheric scattering and volumetric haze are quality-scaled for Android.
+		# High enables richer depth; medium uses a lighter fog volume; low disables it.
+		target_env.fog_aerial_perspective = 0.42
+		target_env.fog_sky_affect = 0.36
+		target_env.volumetric_fog_enabled = q == Quality.HIGH or q == Quality.MEDIUM
+		if target_env.volumetric_fog_enabled:
+			target_env.volumetric_fog_density = 0.012 if q == Quality.HIGH else 0.006
+			target_env.volumetric_fog_albedo = Color(0.56, 0.66, 0.78)
+			target_env.volumetric_fog_emission = Color(0.025, 0.04, 0.07)
+			target_env.volumetric_fog_emission_energy = 0.12
+			target_env.volumetric_fog_length = 180.0 if q == Quality.HIGH else 95.0
+			target_env.volumetric_fog_detail_spread = 2.0
+			target_env.volumetric_fog_sky_affect = 0.28
 		match q:
 			Quality.POTATO:
 				target_env.glow_enabled = false
