@@ -1235,7 +1235,9 @@ func _build_suramadu_endpoints() -> void:
 	# Bridge deck and access roads meet at Y=6m. Raise both bridgehead
 	# platforms so the road does not end above the ground and drop into the sea.
 	_build_bridgehead_land(Vector3(0.0, -1.0, SURAMADU_START_Z + 210.0), Vector3(760.0, 14.0, 420.0), land_mat)
-	_build_bridgehead_land(Vector3(0.0, -1.0, SURAMADU_END_Z - 230.0), Vector3(900.0, 14.0, 460.0), land_mat)
+	# Madura-side terrain must cover the complete 1.3km access road, not stop
+	# 230m after the deck and leave the remaining road hanging over the sea.
+	_build_bridgehead_land(Vector3(0.0, -1.0, SURAMADU_END_Z - 650.0), Vector3(1800.0, 14.0, 1300.0), land_mat)
 	_build_bridgehead_access_road(SURAMADU_START_Z + 110.0, 220.0, road_mat, curb_mat)
 	_build_bridgehead_access_road(SURAMADU_END_Z - 650.0, 1300.0, road_mat, curb_mat)
 	_build_bridgehead_sign(Vector3(-24.0, 0.0, SURAMADU_START_Z + 150.0), "SURABAYA", "TAMBAK WEDI • KENJERAN", Color(0.12, 0.34, 0.58))
